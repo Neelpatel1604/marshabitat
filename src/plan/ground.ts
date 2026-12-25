@@ -18,9 +18,11 @@ export function measure(height: HeightAt, lon: number, lat: number, radius: numb
   const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(lat * RAD)
   const at = (e: number, n: number) => height(lon + e * dLon, lat + n * dLat)
   const slopes: number[] = []
-  const step = Math.max(2.5, radius / 6), half = over / 2
+  // Counted from the middle, so that even a very small object has a point under it.
+  const step = Math.max(2.5, radius / 6), half = over / 2, count = Math.floor(radius / step + 1e-6)
   let top = -Infinity
-  for (let e = -radius; e <= radius + 1e-6; e += step) for (let n = -radius; n <= radius + 1e-6; n += step) {
+  for (let i = -count; i <= count; i++) for (let j = -count; j <= count; j++) {
+    const e = i * step, n = j * step
     if (e * e + n * n > radius * radius + 1e-6) continue
     const h = at(e, n), a = at(e + half, n), b = at(e - half, n), c = at(e, n + half), d = at(e, n - half)
     if (h === null || a === null || b === null || c === null || d === null) return null

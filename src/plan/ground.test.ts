@@ -24,3 +24,7 @@ test('one small bump does not fail a whole pad', () => {
 
 test('missing ground anywhere underneath means unknown', () =>
   expect(measure((lon) => (east(lon) > 12 ? null : 0), lon0, lat0, 15, 10)).toBe(null))
+
+test('tiny objects still get a height and slope', () => {
+  for (const r of [0.5, 1, 3]) expect(measure(() => 7, lon0, lat0, r, 10)).toEqual({ slope: 0, top: 7 })
+})
