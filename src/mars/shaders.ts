@@ -31,6 +31,27 @@ export const tileFragment = /* glsl */ `
   uniform sampler2D uColor, uGray, uDetail;
   uniform vec3 uColorUv, uGrayUv, uDetailUv;
   uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
+  // Things placed on the ground: rounded bars that cast shadows, and distance rings.
+  uniform int uBars, uRings;
+  uniform vec3 uBarA[12], uBarB[12];
+  uniform float uBarR[12];
+  uniform vec4 uRing[8];
+  /** How much direct sun reaches p past the placed objects. */
+  float sunlit(vec3 p) {
+    float light = 1.0;
+    for (int i = 0; i < 12; i++) {
+      if (i >= uBars) break;
+      vec3 d = uBarB[i] - uBarA[i], r = p - uBarA[i];
+      float e = dot(d, d), b = dot(uSun, d), f = dot(d, r), c = dot(uSun, r);
+      float k = e - b * b;
+      float s = max(k > 1e-4 * e ? (b * f - c * e) / k : 0.0, 0.0);
+      float u = clamp((b * s + f) / e, 0.0, 1.0);
+      s = max(dot(uBarA[i] + d * u - p, uSun), 0.0);
+      float gap = length(p + uSun * s - uBarA[i] - d * u);
+      light = min(light, smoothstep(uBarR[i] - 0.2 - s * 0.006, uBarR[i] + 0.2 + s * 0.006, gap));
+    }
+    return light;
+  }
   varying vec2 vUv; varying vec3 vN; varying vec3 vP;
   vec2 at(vec3 t) { return vUv * t.x + t.yz; }
   void main() {
@@ -64,10 +85,15 @@ export const tileFragment = /* glsl */ `
     albedo = hue * mix(far, near, photo);
     vec3 n = normalize(vN);
     float day = daylight(vP);
-    float sun = max(dot(n, uSun), 0.0);
+    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0);
     vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     lit = mix(lit, DUST * day, f * 0.86);
+    for (int i = 0; i < 8; i++) {
+      if (i >= uRings) break;
+      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max(fwidth(off) * 1.4, 0.8);
+      lit = mix(lit, vec3(0.35, 0.66, 0.85), 0.85 * (1.0 - smoothstep(w, w * 2.0, off)));
+    }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
   }
