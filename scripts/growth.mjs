@@ -39,7 +39,7 @@ check('moving the habitat to a later ship is saved', (await saved()).ships.lengt
 await press('2031'); t = await text()
 check('people landing with their home get a warning', /Not safe for 4 people to land/.test(t) && /Room\. Space for 0 of 4/.test(t), t.slice(0, 300))
 await press('2028'); await press('Close growth'); await calm()
-check('the plan card counts what has landed', /7 of 8 objects landed/.test(await text()))
+check('the plan card counts what has landed', /2028 ships.*7 of 8 objects are there/.test(await text()))
 check('what comes later is a faint name with its year', (await page.$$eval('.pins .later', (l) => l.map((e) => e.textContent).join())) === 'Habitat 1 · 2031')
 /** The map around a spot, as raw pixels, without names or panels. */
 const look = async (p) => {
@@ -56,6 +56,14 @@ const is = [await look(home), await look(other)], moved = [change(was[0], is[0])
 check('it appears on the map in its year', moved[0] > 8 && moved[1] < 2 && !(await page.$('.pins .later')), `changed ${moved.map((v) => v.toFixed(1))}`)
 await press('Undo'); check('undo puts it back on its first ship', (await saved()).ships.length === 2 && /8 of 8/.test(await text()))
 
+await row('Growth over time')
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mars-plan')); p.settings = { payload: 50 }; localStorage.setItem('mars-plan', JSON.stringify(p)) })
+await page.reload(); await calm(); await row('Growth over time')
+check('a ship that is too heavy is not called ready', /1 ship, 56 t \| ship too heavy/.test(await text()), (await text()).match(/2028 \|[^|]*\|[^|]*\|[^|]*/g)?.at(-1))
+await press('2028'); check('and says so', /Too heavy/.test(await text()))
+await load({ version: 1, items, links: links.map((l) => ({ ...l, window: 1 })), settings: { crew: 4 } })
+await row('Growth over time'); check('a cable drawn while looking at a later year still counts for earlier buildings', /4 people \| ready/.test(await text()))
+await press('2031'); await press('Close growth')
 await press('Later'); await press('Living'); await press('Habitat'); await calm()
 const [x, y] = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.width * 0.55, r.height * 0.3] })
 await page.mouse.click(x, y); await wait(400)
