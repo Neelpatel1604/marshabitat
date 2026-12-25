@@ -13,7 +13,7 @@ import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, 
 
 const FILES = import.meta.glob<string>('./lines/*.glb', { query: '?url&no-inline', import: 'default', eager: true })
 /** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
-const SPAN = { cable: 8, water: 6, fuel: 6 }, HIGH = { cable: 1.15, water: 0.95, fuel: 0.95 }
+const SPAN = { cable: 8, water: 6, fuel: 6 }, HIGH = { cable: 1.7, water: 0.95, fuel: 0.95 }
 /** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
 const FAR: Record<string, number> = { span: 75, span_lo: 900, stand: 90, stand_lo: 500, bend: 400, dive: 400, end: 700, post: 90, post_lo: 700, rocks: 130 }
 /** Beyond this distance a coloured line is drawn as well. */
@@ -22,11 +22,17 @@ const THIN = { road: 1400, cable: 140, water: 230, fuel: 230 }
 const ACROSS = [[-5.5, -0.2], [-5.0, 0.16], [-4.6, 0.3], [-4.2, 0.17], [-3.8, 0.1], [-2.85, 0.1], [-1.9, 0.1], [-0.95, 0.1], [0, 0.11], [0.95, 0.1], [1.9, 0.1], [2.85, 0.1], [3.8, 0.1], [4.2, 0.17], [4.6, 0.3], [5.0, 0.16], [5.5, -0.2]]
 
 interface Part { name: string; at: Vec3; turn: THREE.Quaternion; stretch: number; size: number }
-interface Built { key: string; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; origin: Vec3 }
+interface Built { key: string; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
 type Pieces = Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>
 interface Batch { meshes: THREE.InstancedMesh[]; room: number }
 
+interface Streak { from: Spot; to: Spot; width: number; dark: number }
 export interface Draft { kind: LinkKind; from: string | null; pts: Spot[] }
+
+/** Metres a shadow moves east and north for each metre of height. The sun is always 34° up near the ground. */
+const CAST = [1.31, -0.695]
+/** Width and darkness of the shadow under each kind of line. */
+const DARK = { cable: [0.52, 0.3], water: [0.42, 0.5], fuel: [0.86, 0.45] }
 
 const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
 
@@ -48,6 +54,7 @@ export class LinkView {
   private seen = -1
   private when = 0
   private roadMat: THREE.ShaderMaterial | null = null
+  private shadeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide })
   private look = ''
 
   constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
@@ -86,7 +93,7 @@ export class LinkView {
       const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => f.east[i] * e + f.north[i] * n) as Vec3)).normalize()
       parts.push({ name, at: put(s, up), turn: facing(d, new THREE.Vector3(...f.up)), stretch: 1, size })
     }
-    let road: THREE.Mesh | null = null
+    let road: THREE.Mesh | null = null, shade: THREE.Mesh | null = null
     const others = links.filter((o) => o.kind === 'road' && o !== l).map((o) => course(o, items))
     if (l.kind === 'road') {
       road = this.pave(l, c, others, height, planet)
@@ -100,6 +107,7 @@ export class LinkView {
       })
     } else if (c.length > 1) {
       const kind = l.kind, H = HIGH[kind], under = crossings(c, others), total = lengthOf(c)
+      const streaks: Streak[] = []
       const hidden = (s: number) => under.some(([a, b]) => s > a && s < b)
       let before = 0, last: [number, number] | null = null
       for (let i = 0; i + 1 < c.length; i++) {
@@ -121,7 +129,9 @@ export class LinkView {
             const s0 = spot(a + ((b - a) * j) / count), s1 = spot(a + ((b - a) * (j + 1)) / count)
             const p = put(s0, H), q = put(s1, H), way = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), long = way.length()
             parts.push({ name: 'span', at: p, turn: facing(way.normalize(), new THREE.Vector3(...localFrame(s0.lon, s0.lat).up)), stretch: long / SPAN[kind], size: 1 })
-            if (j) add('stand', s0, dir)
+            const cast = shift(s0, CAST[0] * H, CAST[1] * H), end = shift(s1, CAST[0] * H, CAST[1] * H)
+            streaks.push({ from: cast, to: end, width: DARK[kind][0], dark: DARK[kind][1] })
+            if (j) { add('stand', s0, dir); streaks.push({ from: s0, to: cast, width: kind === 'cable' ? 0.3 : 0.5, dark: 0.32 }) }
           }
         }
         for (const [a, b] of under) {
@@ -133,13 +143,43 @@ export class LinkView {
       const [e, n] = offset(c[0], c[1]), [e2, n2] = offset(c.at(-2)!, c.at(-1)!)
       if (l.from) add('end', c[0], [-e, -n])
       if (l.to) add('end', c.at(-1)!, [e2, n2])
+      for (const [on, s, k] of [[l.from, c[0], [-e, -n]], [l.to, c.at(-1)!, [e2, n2]]] as const) if (on) {
+        const len = Math.hypot(k[0], k[1]), mid = shift(s, k[0] / len, k[1] / len), tall = kind === 'cable' ? 2 : 1.2
+        streaks.push({ from: mid, to: shift(mid, CAST[0] * tall, CAST[1] * tall), width: 1.4, dark: 0.45 })
+      }
+      if (streaks.length) shade = this.shade(streaks, c[0], height)
     }
     const w = walk(c, 10), up = l.kind === 'road' ? 0.5 : HIGH[l.kind]
     return {
-      key, parts, road, origin: toXYZ(first.lon, first.lat, 0),
+      key, parts, road, shade, origin: toXYZ(first.lon, first.lat, 0),
       strip: w.map(({ at }) => put(at, up)),
       steep: w.map(({ s }) => !!steep?.steep.some(([a, b]) => s > a - 5 && s < b + 5)),
     }
+  }
+
+  /** Soft dark strips on the ground, where the sun is blocked. */
+  private shade(streaks: Streak[], first: Spot, height: (s: Spot) => number) {
+    const o = toXYZ(first.lon, first.lat, 0), pos: number[] = [], col: number[] = [], index: number[] = []
+    for (const { from, to, width, dark } of streaks) {
+      const [e, n] = offset(from, to), l = Math.hypot(e, n) || 1, rows = Math.max(1, Math.ceil(l / 1.6))
+      for (let i = 0; i <= rows; i++) {
+        const s = shift(from, (e * i) / rows, (n * i) / rows)
+        ;[-0.75, -0.3, 0.3, 0.75].forEach((x, k) => {
+          const q = shift(s, (n / l) * x * width, (-e / l) * x * width), p = toXYZ(q.lon, q.lat, height(q) + 0.05), j = pos.length / 3
+          pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2])
+          col.push(0.05, 0.015, 0.01, k === 0 || k === 3 ? 0 : dark)
+          if (i && k) index.push(j - 5, j - 4, j, j - 5, j, j - 1)
+        })
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4))
+    g.setIndex(index)
+    const m = new THREE.Mesh(g, this.shadeMat)
+    m.frustumCulled = false
+    m.renderOrder = 1
+    return m
   }
 
   /** The road surface: packed in the middle, with loose soil pushed to both sides. */
@@ -200,11 +240,12 @@ export class LinkView {
       this.forget(l.id)
       const b = this.build(l, key, links, items, height, planet, p ?? null)
       if (b.road) this.roads.add(b.road)
+      if (b.shade) this.roads.add(b.shade)
       this.built.set(l.id, b)
       changed = true
     }
     for (const id of this.built.keys()) if (!live.has(id)) { this.forget(id); changed = true }
-    for (const b of this.built.values()) b.road?.position.set(b.origin[0] - eye[0], b.origin[1] - eye[1], b.origin[2] - eye[2])
+    for (const b of this.built.values()) for (const m of [b.road, b.shade]) m?.position.set(b.origin[0] - eye[0], b.origin[1] - eye[1], b.origin[2] - eye[2])
 
     const look = `${selected}|${JSON.stringify(draft)}`
     const moved = this.anchor ? dist(this.anchor, eye) : Infinity
@@ -319,7 +360,7 @@ export class LinkView {
 
   private forget(id: string) {
     const b = this.built.get(id)
-    if (b?.road) { this.roads.remove(b.road); b.road.geometry.dispose() }
+    for (const m of [b?.road, b?.shade]) if (m) { this.roads.remove(m); m.geometry.dispose() }
     this.built.delete(id)
   }
 
@@ -328,7 +369,7 @@ export class LinkView {
     for (const b of this.batches.values()) for (const m of b.meshes) m.dispose()
     for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) { q.geometry.dispose(); q.material.dispose() }
     for (const o of [this.thin, this.bold]) { o.geometry.dispose(); o.material.dispose() }
-    this.roadMat?.dispose()
+    this.roadMat?.dispose(); this.shadeMat.dispose()
   }
 }
 

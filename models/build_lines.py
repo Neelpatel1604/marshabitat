@@ -23,7 +23,7 @@ from kit import *  # noqa: E402,F403
 from kit import TAU  # noqa: E402
 
 LENGTH = {"cable": 8.0, "water": 6.0, "fuel": 6.0}
-HIGH = {"cable": 1.15, "water": 0.95, "fuel": 0.95}
+HIGH = {"cable": 1.7, "water": 0.95, "fuel": 0.95}
 
 
 def jacket(): return look("Jacket", (.66, .67, .68), "metal")
@@ -172,7 +172,7 @@ def cable_stand():
             tube("Leg joint", q - Vector((0, 0, .035)), q + Vector((0, 0, .035)), .036, iron(), 10)
             lathe("Pad", [(.11, -.02), (.115, .02), (.09, .04), (.035, .055), (.03, .08)], [dark()], 16).location = (sx * .42, sy * .36, 0)
             tube("Spike", (sx * .42, sy * .36, -.6), (sx * .42, sy * .36, 0), .018, iron(), 6)
-        for q in (.22, .55):
+        for q in (.18, .45, .7):
             a, b = Vector((sx * .42, -.36, .06)), Vector((sx * .10, -.05, top))
             c, d = Vector((sx * .42, .36, .06)), Vector((sx * .10, .05, top))
             tube("Brace", a.lerp(b, q), c.lerp(d, q), .011, steel(), 6)
@@ -217,10 +217,10 @@ def cable_bend():
 def cable_dive():
     h = HIGH["cable"]
     for s in (-1, 1):
-        sweep(curve((s * CX, 0, h), (s * CX, .55, h), (s * CX, .75, .75), (s * CX, .8, -.5), 18), .038, rubber(), 10)
+        sweep(curve((s * CX, 0, h), (s * CX, .55, h), (s * CX, .75, .95), (s * CX, .8, -1.1), 20), .038, rubber(), 10)
         sweep([(s * CX, .796, z / 30) for z in range(-12, 13)], .062, grey(), 12, True, .007)
         clamp_ring(0, s * CX, h, .038, alu(), .07, False)
-    sweep(curve((0, 0, h - .02), (0, .5, h - .02), (0, .74, .7), (0, .8, -.5), 14), .016, blue(), 6)
+    sweep(curve((0, 0, h - .02), (0, .5, h - .02), (0, .74, .9), (0, .8, -1.1), 16), .016, blue(), 6)
     collar(.8, .36, .26, yellow())
     # The frame that takes the pull of the hanging cable.
     for s in (-1, 1):
@@ -237,7 +237,7 @@ def cable_dive():
 
 def collar(y, w, d, mat):
     """A block that guides a line into the ground, with a painted edge."""
-    box("Collar", (0, y, .02), (w * 2, d * 2, .26), sinter(), .035)
+    box("Collar", (0, y, -.35), (w * 2, d * 2, 1.0), sinter(), .035)
     box("Collar plate", (0, y, .155), (w * 1.7, d * 1.6, .025), steel(), .006)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -259,7 +259,7 @@ def marker(x, y, mat):
 
 def cabinet(y, w, d, h, mat, name="Cabinet"):
     """A closed cabinet with doors on the outer side, vents, handles and a small roof."""
-    box(name + " plinth", (0, y, .02), (w + .22, d + .22, .3), sinter(), .035)
+    box(name + " plinth", (0, y, -.45), (w + .22, d + .22, 1.24), sinter(), .035)
     box(name + " base", (0, y, .2), (w + .04, d + .04, .08), grey(), .01)
     box(name, (0, y, .24 + h / 2), (w, d, h), mat, .025)
     box(name + " roof", (0, y, .27 + h), (w + .14, d + .16, .05), grey(), .012)
@@ -289,7 +289,7 @@ def cabinet(y, w, d, h, mat, name="Cabinet"):
 
 def cable_end():
     h = HIGH["cable"]
-    cabinet(1.0, 1.25, .6, 1.35, cloth(), "Switch cabinet")
+    cabinet(1.0, 1.25, .6, 1.95, cloth(), "Switch cabinet")
     f = .7
     box("Gland plate", (0, f - .02, h), (.62, .05, .24), steel(), .008)
     bolts((0, f - .03, h), (0, 1, 0), .14, 8, .01, .03)
@@ -303,12 +303,12 @@ def cable_end():
     box("End beam", (0, 0, h - .08), (.66, .06, .06), alu(), .01)
     for s in (-1, 1):
         insulator(s * CX, 0, h - .055, .035)
-    tag((-.3, f - .03, .24 + 1.35 * .76), (0, -1, 0), yellow(), .26, .2)
+    tag((-.3, f - .03, .24 + 1.95 * .5), (0, -1, 0), yellow(), .26, .2)
     for i in range(3):              # to the building, underground
         x = -.3 + i * .3
-        sweep(curve((x, 1.3, .62), (x, 1.62, .62), (x, 1.72, .4), (x, 1.74, -.5), 12), .05, grey(), 10, True, .006)
-    tube("Aerial", (.5, 1.2, 1.6), (.5, 1.2, 2.15), .01, dark(), 6)
-    lathe("Beacon", [(.05, 0), (.05, .05), (.04, .10), (.01, .115)], [reflect()], 14).location = (-.48, 1.14, 1.66)
+        sweep(curve((x, 1.3, .62), (x, 1.62, .62), (x, 1.72, .3), (x, 1.74, -1.3), 14), .05, grey(), 10, True, .006)
+    tube("Aerial", (.5, 1.2, 2.2), (.5, 1.2, 2.75), .01, dark(), 6)
+    lathe("Beacon", [(.05, 0), (.05, .05), (.04, .10), (.01, .115)], [reflect()], 14).location = (-.48, 1.14, 2.26)
 
 
 # ------------------------------------------------------------------ Pipes
@@ -448,7 +448,7 @@ def fuel_bend(): bend_cover(.56, HIGH["fuel"], red())
 
 def pipe_dive(xs, h, r, bands, wide):
     for x, band in zip(xs, bands):
-        pts = curve((x, 0, h), (x, .62, h), (x, .82, .8), (x, .86, -.6), 22)
+        pts = curve((x, 0, h), (x, .62, h), (x, .82, .8), (x, .86, -1.3), 24)
         sweep(pts, r, jacket(), 26)
         for i in (4, 8, 12, 15):     # straps where the jacket sections meet
             d = (pts[i + 1] - pts[i - 1]).normalized()
@@ -503,7 +503,7 @@ def pipe_end(xs, h, r, bands, wide, cab):
         along((x, 0, h), (x, .25, h), [(0, 0), (0, r * 1.08), (.05, r * 1.08), (.05, r), (.25, r)], [jacket()], 28)
         bolts((x, .03, h), (0, 1, 0), r * .92, 10, .013, .045, iron())
         valve(x, .45, h, r * .78, band)
-        pts = curve((x, .65, h), (x, 1.12, h), (x, 1.3, .8), (x, 1.32, -.6), 18)
+        pts = curve((x, .65, h), (x, 1.12, h), (x, 1.3, .8), (x, 1.32, -1.3), 20)
         sweep(pts, r, jacket(), 26)
         for i in (3, 8, 12):
             d = (pts[i + 1] - pts[i - 1]).normalized()
@@ -514,7 +514,7 @@ def pipe_end(xs, h, r, bands, wide, cab):
     pipe_stand(xs, h, r, wide * .9, bands[-1])
     # Control box beside the valves, with its wiring.
     bx = wide + .52
-    box("Control plinth", (bx, .62, .02), (.62, .5, .26), sinter(), .03)
+    box("Control plinth", (bx, .62, -.35), (.62, .5, 1.0), sinter(), .03)
     for s in (-1, 1):
         tube("Control leg", (bx + s * .2, .62, .1), (bx + s * .2, .62, .62), .022, grey(), 10)
     box("Control box", (bx, .62, .98), (.56, .3, .74), cab, .02)
