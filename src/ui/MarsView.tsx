@@ -6,7 +6,7 @@ import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
 import { LABELS } from '../places'
-import { title } from '../plan/catalog'
+import { CATALOG, title } from '../plan/catalog'
 import type { GroundOf, Warning } from '../plan/checks'
 import { PlanView } from '../plan/PlanView'
 import { usePlan } from '../plan/store'
@@ -103,7 +103,10 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
       v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
       const facing = -(v.x * s.up[0] + v.y * s.up[1] + v.z * s.up[2]) > -60
       v.project(cam)
-      const show = facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
+      // Up close the object itself can be tapped, so its name gets out of the way.
+      const away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
+      const big = (CATALOG[s.p.kind].radius * 2 * size.height) / away > 110 && s.p.id !== chosen
+      const show = !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
       el.style.visibility = show ? 'visible' : 'hidden'
       if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
     }
