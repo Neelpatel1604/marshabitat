@@ -4,6 +4,7 @@ import { CATALOG, KINDS, title, type Kind, type Placed } from './catalog'
 import { metresApart } from './checks'
 import { canJoin, LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
 import { corners, course, covers, nearest } from './route'
+import { parseSettings, START, type SettingKey, type Settings } from './settings'
 
 const KEY = 'mars-plan'
 const VERSION = 1
@@ -40,17 +41,21 @@ export function parseLinks(text: string | null, items: Placed[]): Link[] {
     })
   } catch { return [] }
 }
-export const writePlan = (items: Placed[], links: Link[] = []) => JSON.stringify({ version: VERSION, items, links })
+/** Reads the numbers that were changed from their starting values. */
+export function readSettings(text: string | null): Partial<Settings> {
+  try { const d = JSON.parse(text ?? ''); return d?.version === VERSION ? parseSettings(d.settings) : {} } catch { return {} }
+}
+export const writePlan = (items: Placed[], links: Link[] = [], settings: Partial<Settings> = {}) => JSON.stringify({ version: VERSION, items, links, settings })
 
 /** Everything that is saved and undone together. */
-interface Doc { items: Placed[]; links: Link[] }
+interface Doc { items: Placed[]; links: Link[]; settings: Partial<Settings> }
 export interface Drawing { draw: LinkKind; from: string | null; pts: Spot[] }
 
 function read(): Doc {
-  try { const t = localStorage.getItem(KEY), items = parsePlan(t); return { items, links: parseLinks(t, items) } } catch { return { items: [], links: [] } }
+  try { const t = localStorage.getItem(KEY), items = parsePlan(t); return { items, links: parseLinks(t, items), settings: readSettings(t) } } catch { return { items: [], links: [], settings: {} } }
 }
-function keep({ items, links }: Doc) {
-  try { localStorage.setItem(KEY, writePlan(items, links)); return true } catch { return false }
+function keep({ items, links, settings }: Doc) {
+  try { localStorage.setItem(KEY, writePlan(items, links, settings)); return true } catch { return false }
 }
 
 /** A Starship tapped near the middle of a pad stands exactly on it. */
@@ -63,6 +68,8 @@ function snap(kind: Kind, at: { lon: number; lat: number }, items: Placed[], sel
 export interface PlanState {
   items: Placed[]
   links: Link[]
+  /** Only the numbers that differ from their starting values. */
+  settings: Partial<Settings>
   past: Doc[]
   future: Doc[]
   /** An object, or a road, cable or pipe. */
@@ -83,15 +90,21 @@ export interface PlanState {
   finish(): void
   turn(id: string, by: number): void
   remove(id: string): void
+  /** Changes one number. Moving the same slider again is one step to undo. */
+  adjust(key: SettingKey, value: number): void
+  resetSettings(): void
   undo(): void
   redo(): void
 }
 
 export const usePlan = create<PlanState>((set, get) => {
   const first = read()
+  /** The number being changed now, if that was the last thing done. */
+  let sliding: SettingKey | null = null
   const change = (next: Partial<Doc>, extra: Partial<PlanState> = {}) => {
-    const { items, links, past } = get(), doc = { items, links, ...next }
-    set({ ...doc, past: [...past.slice(-99), { items, links }], future: [], kept: keep(doc), note: '', ...extra })
+    const { items, links, settings, past } = get(), doc = { items, links, settings, ...next }
+    sliding = null
+    set({ ...doc, past: [...past.slice(-99), { items, links, settings }], future: [], kept: keep(doc), note: '', ...extra })
   }
   /** Saves the line being drawn. */
   const save = (d: Drawing, to: string | null) => {
@@ -103,9 +116,10 @@ export const usePlan = create<PlanState>((set, get) => {
   const step = (from: 'past' | 'future') => {
     const s = get(), list = s[from], next = list.at(-1)
     if (!next) return
+    sliding = null
     const to = from === 'past' ? 'future' : 'past'
     set({
-      ...next, [from]: list.slice(0, -1), [to]: [...s[to], { items: s.items, links: s.links }], kept: keep(next), tool: null, note: '',
+      ...next, [from]: list.slice(0, -1), [to]: [...s[to], { items: s.items, links: s.links, settings: s.settings }], kept: keep(next), tool: null, note: '',
       selected: [...next.items, ...next.links].some((p) => p.id === s.selected) ? s.selected : null,
     } as Partial<PlanState>)
   }
@@ -171,6 +185,13 @@ export const usePlan = create<PlanState>((set, get) => {
       })
       change({ items: next, links: kept }, { selected: null, tool: null })
     },
+    adjust(key, value) {
+      const { items, links, settings: { [key]: _, ...rest } } = get(), settings = parseSettings({ ...rest, ...(value === START[key] ? {} : { [key]: value }) })
+      if (sliding === key) { set({ settings, kept: keep({ items, links, settings }) }); return }
+      change({ settings })
+      sliding = key
+    },
+    resetSettings: () => change({ settings: {} }),
     undo() {
       const { tool } = get()
       // While drawing, undo takes back the last tap.
