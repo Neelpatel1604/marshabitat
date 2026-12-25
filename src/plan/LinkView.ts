@@ -13,16 +13,16 @@ import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, 
 
 const FILES = import.meta.glob<string>('./lines/*.glb', { query: '?url&no-inline', import: 'default', eager: true })
 /** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
-const SPAN = { cable: 8, water: 6, fuel: 6 }, HIGH = { cable: 1.7, water: 0.95, fuel: 0.95 }
+const SPAN = { cable: 8, water: 6, gas: 6 }, HIGH = { cable: 1.7, water: 0.95, gas: 0.95 }
 /** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
 const FAR: Record<string, number> = { span: 75, span_lo: 900, stand: 90, stand_lo: 500, bend: 400, dive: 400, end: 700, post: 90, post_lo: 700, rocks: 130 }
 /** Beyond this distance a coloured line is drawn as well. */
-const THIN = { road: 1400, cable: 140, water: 230, fuel: 230 }
+const THIN = { road: 1400, cable: 140, water: 230, gas: 230 }
 /** Metres across a road, and how high each point is above the ground. */
 const ACROSS = [[-5.5, -0.2], [-5.0, 0.16], [-4.6, 0.3], [-4.2, 0.17], [-3.8, 0.1], [-2.85, 0.1], [-1.9, 0.1], [-0.95, 0.1], [0, 0.11], [0.95, 0.1], [1.9, 0.1], [2.85, 0.1], [3.8, 0.1], [4.2, 0.17], [4.6, 0.3], [5.0, 0.16], [5.5, -0.2]]
 
 interface Part { name: string; at: Vec3; turn: THREE.Quaternion; stretch: number; size: number }
-interface Built { key: string; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
+interface Built { key: string; ground: number[]; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
 type Pieces = Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>
 interface Batch { meshes: THREE.InstancedMesh[]; room: number }
 
@@ -32,7 +32,7 @@ export interface Draft { kind: LinkKind; from: string | null; pts: Spot[] }
 /** Metres a shadow moves east and north for each metre of height. The sun is always 34° up near the ground. */
 const CAST = [1.31, -0.695]
 /** Width and darkness of the shadow under each kind of line. */
-const DARK = { cable: [0.52, 0.3], water: [0.42, 0.5], fuel: [0.86, 0.45] }
+const DARK = { cable: [0.52, 0.3], water: [0.42, 0.5], gas: [0.86, 0.45] }
 
 const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
 
@@ -45,6 +45,8 @@ export class LinkView {
   settled = true
   private models = new Map<LinkKind, Pieces | null>()
   private built = new Map<string, Built>()
+  /** Lines waiting for their turn to follow finer ground. */
+  private behind = new Set<string>()
   private batches = new Map<string, Batch>()
   private parts = new THREE.Group()
   private roads = new THREE.Group()
@@ -86,15 +88,15 @@ export class LinkView {
   }
 
   /** Everything needed to draw one line, worked out from the ground as it is loaded now. */
-  private build(l: Link, key: string, links: Link[], items: Placed[], height: (s: Spot) => number, planet: Planet, steep: Profile | null): Built {
-    const parts: Part[] = [], c = course(l, items), first = c[0] ?? { lon: 0, lat: 0 }
+  private build(l: Link, key: string, ground: number[], links: Link[], items: Placed[], paths: Map<string, Spot[]>, height: (s: Spot) => number, planet: Planet, steep: Profile | null): Built {
+    const parts: Part[] = [], c = paths.get(l.id)!, first = c[0] ?? { lon: 0, lat: 0 }
     const put = (s: Spot, up: number) => toXYZ(s.lon, s.lat, height(s) + up)
     const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1) => {
       const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => f.east[i] * e + f.north[i] * n) as Vec3)).normalize()
       parts.push({ name, at: put(s, up), turn: facing(d, new THREE.Vector3(...f.up)), stretch: 1, size })
     }
     let road: THREE.Mesh | null = null, shade: THREE.Mesh | null = null
-    const others = links.filter((o) => o.kind === 'road' && o !== l).map((o) => course(o, items))
+    const others = links.filter((o) => o.kind === 'road' && o !== l).map((o) => paths.get(o.id)!)
     if (l.kind === 'road') {
       road = this.pave(l, c, others, height, planet)
       const clear = (s: Spot) => !items.some((p) => covers(p, s, 1)) && !others.some((r) => (nearest(r, s)?.d ?? 99) < 7)
@@ -151,7 +153,7 @@ export class LinkView {
     }
     const w = walk(c, 10), up = l.kind === 'road' ? 0.5 : HIGH[l.kind]
     return {
-      key, parts, road, shade, origin: toXYZ(first.lon, first.lat, 0),
+      key, ground, parts, road, shade, origin: toXYZ(first.lon, first.lat, 0),
       strip: w.map(({ at }) => put(at, up)),
       steep: w.map(({ s }) => !!steep?.steep.some(([a, b]) => s > a - 5 && s < b + 5)),
     }
@@ -186,16 +188,18 @@ export class LinkView {
   private pave(l: Link, c: Spot[], others: Spot[][], height: (s: Spot) => number, planet: Planet) {
     const w = walk(c, Math.max(1.5, lengthOf(c) / 2500)), wide = ACROSS.length
     const o = toXYZ(c[0].lon, c[0].lat, 0), pos = new Float32Array(w.length * wide * 3), road = new Float32Array(w.length * wide * 2), index: number[] = []
-    w.forEach(({ at, dir: [e, n], s }, i) => ACROSS.forEach(([x, up], k) => {
+    let close: Spot[][] = []
+    // Only roads that come close to a spot need the exact check for each point.
+    w.forEach(({ at, dir: [e, n], s }, i) => { const near = i % 8 === 0 ? (close = others.filter((r) => (nearest(r, at)?.d ?? 99) < 30)) : close; ACROSS.forEach(([x, up], k) => {
       const q = shift(at, n * x, -e * x), edge = Math.abs(x) > 4
       // Where two roads meet there is no soil edge, so that both stay open.
-      const open = edge && others.some((r) => (nearest(r, q)?.d ?? 99) < 5.2)
+      const open = edge && near.some((r) => (nearest(r, q)?.d ?? 99) < 5.2)
       const lump = edge && up > 0 ? (hash(i * 1.7 + k * 13) - 0.4) * 0.14 : 0
       const p = toXYZ(q.lon, q.lat, height(q) + (open ? -0.3 : up + lump) + (l.n % 7) * 0.012), j = i * wide + k
       pos.set([p[0] - o[0], p[1] - o[1], p[2] - o[2]], j * 3)
       road.set([x, s], j * 2)
       if (i && k) index.push(j - wide - 1, j - wide, j, j - wide - 1, j, j - 1)
-    }))
+    }) })
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('road', new THREE.BufferAttribute(road, 2))
@@ -230,21 +234,31 @@ export class LinkView {
     if (redo) { this.seen = planet.version; this.when = now }
     this.settled = !fresh || redo
     if (!this.settled) setTimeout(() => this.onChange(), 120)
-    const bases = sites.map((s) => s.h.toFixed(1)).join(), roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(course(l, items))).join()
-    let changed = false
+    const bases = sites.map((s) => s.h.toFixed(1)).join(), paths = new Map(links.map((l) => [l.id, course(l, items)]))
+    const roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(paths.get(l.id))).join()
+    let changed = false, late = false
     const live = new Set<string>()
     for (const l of links) {
       live.add(l.id)
-      const p = steep(l), key = `${this.seen}|${bases}|${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`
-      if (this.built.get(l.id)?.key === key) continue
+      const p = steep(l), key = `${bases}|${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`, old = this.built.get(l.id)
+      if (old?.key === key && !redo && !this.behind.has(l.id)) continue
+      // Finer ground elsewhere changes nothing here, so look at the heights along the line first.
+      const ground = walk(paths.get(l.id)!, 4).map(({ at }) => height(at))
+      if (old?.key === key) {
+        if (ground.length === old.ground.length && ground.every((h, i) => Math.abs(h - old.ground[i]) < 0.03)) { this.behind.delete(l.id); continue }
+        // A few lines per frame, so that the view keeps moving smoothly.
+        if (performance.now() - now > 7) { this.behind.add(l.id); late = true; continue }
+      }
+      this.behind.delete(l.id)
       this.forget(l.id)
-      const b = this.build(l, key, links, items, height, planet, p ?? null)
+      const b = this.build(l, key, ground, links, items, paths, height, planet, p ?? null)
       if (b.road) this.roads.add(b.road)
       if (b.shade) this.roads.add(b.shade)
       this.built.set(l.id, b)
       changed = true
     }
     for (const id of this.built.keys()) if (!live.has(id)) { this.forget(id); changed = true }
+    if (late) { this.settled = false; this.onChange() }
     for (const b of this.built.values()) for (const m of [b.road, b.shade]) m?.position.set(b.origin[0] - eye[0], b.origin[1] - eye[1], b.origin[2] - eye[2])
 
     const look = `${selected}|${JSON.stringify(draft)}`
@@ -362,6 +376,7 @@ export class LinkView {
     const b = this.built.get(id)
     for (const m of [b?.road, b?.shade]) if (m) { this.roads.remove(m); m.geometry.dispose() }
     this.built.delete(id)
+    this.behind.delete(id)
   }
 
   dispose() {
