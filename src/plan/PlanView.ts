@@ -42,6 +42,7 @@ export class PlanView {
   onChange = () => {}
   onError = (_e: Error) => {}
   private models = new Map<Kind, THREE.Group | null>()
+  private later = new Set<string>()
   private made = new Map<string, THREE.Object3D>()
   private env: THREE.WebGLRenderTarget
   private basis = new THREE.Matrix4()
@@ -61,19 +62,22 @@ export class PlanView {
     loadModel(k).then((m) => { this.models.set(k, m); this.onChange() }, (e: Error) => this.onError(e))
   }
 
-  update(planet: Planet, eye: Vec3, sun: Vec3, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null) {
+  update(planet: Planet, eye: Vec3, sun: Vec3, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>) {
     this.sun.position.set(...sun).multiplyScalar(1000)
     const seat = (p: Placed) => ground(p)?.top ?? planet.groundAt(p.lon, p.lat)?.height ?? 0
     if (focus) this.load(focus)
-    const pads = items.filter((p) => p.kind === 'pad')
+    // Things that have not landed yet keep their place, but are not drawn.
+    this.later = later
+    const present = later.size ? items.filter((p) => !later.has(p.id)) : items
+    const pads = present.filter((p) => p.kind === 'pad')
     /** Height to stand on: the drawn ground, or the top of a pad. */
     const floor = (lon: number, lat: number) => {
       const pad = pads.find((o) => metresApart(o, { lon, lat }) < 22)
       return pad ? seat(pad) + PAD_TOP : planet.groundAt(lon, lat)?.height ?? 0
     }
     this.shown = items.map((p) => {
-      this.load(p.kind)
-      const on = padUnder(p, items), info = CATALOG[p.kind]
+      if (!later.has(p.id)) this.load(p.kind)
+      const on = padUnder(p, present), info = CATALOG[p.kind]
       // Things on wheels, feet or separate posts follow the ground as it is drawn.
       const h = on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1
       return { p, h, base: toXYZ(p.lon, p.lat, h), top: toXYZ(p.lon, p.lat, h + CATALOG[p.kind].height), up: localFrame(p.lon, p.lat).up }
@@ -99,7 +103,7 @@ export class PlanView {
       }
       if (o) {
         // Too small to see from far away.
-        o.visible = d < Math.min(4e5, info.radius * 5000)
+        o.visible = !later.has(p.id) && d < Math.min(4e5, info.radius * 5000)
         if (o.visible) {
           o.position.set(...rel)
           let up = f.up
@@ -121,7 +125,7 @@ export class PlanView {
           })
         }
       }
-      if (d < Math.min(2e4, info.radius * 1200) && model) for (const b of info.shadow) {
+      if (d < Math.min(2e4, info.radius * 1200) && model && !later.has(p.id)) for (const b of info.shadow) {
         if (bars >= 24) break
         const put = (v: Vec3, to: THREE.Vector3) => to.set(...([0, 1, 2].map((i) => rel[i] + x[i] * v[0] + f.up[i] * v[1] + z[i] * v[2]) as Vec3))
         put(b.a, marks.uBarA.value[bars]); put(b.b, marks.uBarB.value[bars])
@@ -145,6 +149,7 @@ export class PlanView {
     const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(...dir))
     let best: string | null = null, close = Infinity
     for (const s of this.shown) {
+      if (this.later.has(s.p.id)) continue
       const rel = (v: Vec3) => new THREE.Vector3(v[0] - eye[0], v[1] - eye[1], v[2] - eye[2])
       const a = rel(s.base), b = rel(s.top), { radius, height, mobile } = CATALOG[s.p.kind]
       const d = a.length()

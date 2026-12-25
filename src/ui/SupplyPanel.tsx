@@ -35,15 +35,22 @@ function Numbers({ onBack }: { onBack: () => void }) {
 }
 
 /** Says whether the base has enough of everything, and what would fix it. */
-export function SupplyPanel({ supply, onClose }: { supply: Supply; onClose: () => void }) {
+export function SupplyPanel({ supply, year, waiting, onClose }: { supply: Supply; year: number | null; waiting: boolean; onClose: () => void }) {
   const [numbers, setNumbers] = useState(false)
   if (numbers) return <Numbers onBack={() => setNumbers(false)} />
-  const all = report(supply), lines = [...all.filter((l) => l.state === 'short'), ...all.filter((l) => l.state === 'ok')], short = lines.filter((l) => l.state === 'short').length
+  const all = report(supply).filter((l) => !waiting || l.name !== 'Fuel to fly home'), lines = [...all.filter((l) => l.state === 'short'), ...all.filter((l) => l.state === 'ok')], short = lines.filter((l) => l.state === 'short').length
+  if (!supply.crew) return (
+    <section className="card supply" aria-label="Supply check">
+      <div className="top"><h2>Supply check</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
+      <p>Nobody lives here{year ? ` in ${year}` : ''}, and nobody is on the way. Add a ship with people under Growth over time.</p>
+    </section>
+  )
   const { tending, robots } = supply.food, crew = Math.max(0, tending - robots) / Math.max(1, supply.crew)
   const top = Math.max(1, ...WEATHERS.flatMap((w) => [supply.power[w].made, supply.power[w].need]))
   return (
     <section className="card supply" aria-label="Supply check">
-      <div className="top"><h2>Supplies for {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
+      <div className="top"><h2>{waiting ? 'Ready for the next' : 'Supplies for'} {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
+      {year && <p className="soft">Counts what is finished before the ships after {year} land.</p>}
       <p role="status" className={short ? 'bad' : 'fine'}>{short ? `${short} of ${lines.length} fall short.` : 'This base has enough of everything we check.'}</p>
       <ul className="checks">
         {lines.map((l) => (
