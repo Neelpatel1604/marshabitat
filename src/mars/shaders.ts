@@ -91,8 +91,8 @@ export const tileFragment = /* glsl */ `
     lit = mix(lit, DUST * day, f * 0.86);
     for (int i = 0; i < 8; i++) {
       if (i >= uRings) break;
-      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max(fwidth(length(vP - uRing[i].xyz)) * 1.6, 0.8);
-      lit = mix(lit, vec3(0.22, 0.62, 0.95), 0.95 * (1.0 - smoothstep(w, w * 2.0, off)));
+      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max(fwidth(length(vP - uRing[i].xyz)) * 2.6, 0.8);
+      lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, off)));
     }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
