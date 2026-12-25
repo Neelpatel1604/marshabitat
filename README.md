@@ -31,6 +31,10 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 - `npm test` runs the unit tests.
 - `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
 
+## Plan
+
+See [docs/plan](docs/plan/README.md) for every step, its phases, and what is done.
+
 ## Research
 
 See [docs/research.md](docs/research.md) for findings, sources and open questions.
