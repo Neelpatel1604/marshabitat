@@ -1,0 +1,31 @@
+# Step 2: First buildings
+
+**Status:** in progress on `feat/first-buildings`
+
+**Goal:** go from looking at Mars to planning on it.
+
+## Phases
+
+- [ ] **Models:** Starship, landing pad and habitat, made in Blender at real size
+- [ ] **Placing:** pick an object, then tap the ground
+- [ ] **Editing:** select, move, turn, delete, undo and redo
+- [ ] **Warnings:** too steep, too close, overlapping, or no detailed ground. Each says why
+- [ ] **Keeping the plan:** still there after closing the page
+- [ ] **Testing:** laptop and phone sizes
+
+## Rules used
+
+| Rule | Limit | Source |
+|---|---|---|
+| Slope under a Starship or pad | 5° over 10 m | Golombek et al. 2021 |
+| Slope under a habitat | 15° over 20 m | NASA exploration zone paper, table on page 11 |
+| Starship or pad to a habitat | at least 1 km | NASA exploration zone paper, page 10 |
+| Starship or pad to another one | at least 1 km | The same rule, which covers "other infrastructure". Applying it between pads is our reading |
+
+A Starship standing on a pad is allowed. The pad is checked instead.
+
+Warnings advise. They never stop you placing something.
+
+## What is our own design
+
+SpaceX has not published a final pad or habitat design that we found. The pad, the habitat and the Starship's landing legs are our own designs. The Starship's 52.1 m height and 9 m width are published figures.
