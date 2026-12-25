@@ -26,10 +26,12 @@ export class OrbitView {
   private flight: { from: View; to: View; start: number; ms: number; hop: number } | null = null
   private goal: number | null = null
   private pointers = new Map<number, { x: number; y: number }>()
+  /** True while the view is still easing to the height of the ground. */
+  private settling = false
   private button = 0
   private press: { x: number; y: number; at: number } | null = null
 
-  get moving() { return this.flight !== null || this.goal !== null }
+  get moving() { return this.settling || this.flight !== null || this.goal !== null }
 
   flyTo(to: View, ms = 3200) {
     const from = { ...this.view }
@@ -79,7 +81,8 @@ export class OrbitView {
     const g = this.ground(v.lon, v.lat)
     if (g !== null) {
       const d = g - this.targetHeight
-      this.targetHeight += Math.abs(d) < v.range * 0.0005 || Math.abs(d) > v.range ? d : d * 0.25
+      this.settling = Math.abs(d) >= v.range * 0.0005 && Math.abs(d) <= v.range
+      this.targetHeight += this.settling ? d * 0.25 : d
     }
     const { east, north, up } = localFrame(v.lon, v.lat)
     const target = toXYZ(v.lon, v.lat, this.targetHeight)
