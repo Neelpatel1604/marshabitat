@@ -64,7 +64,7 @@ await fly({ ...over, range: 20000 }); const farOut = await card()
 check('the warning is the same at every zoom', seen === closeUp && seen === farOut)
 
 await fly(over)
-await press('Move'); await tap(c.lon + 1300 * E, c.lat + 200 * M)
+await press('Move'); await tap(c.lon + 1300 * E, c.lat - 200 * M)
 check('moving it away clears the distance warning', !(await card()).includes('Too close'), await card())
 const faced = (await plan())[2].heading
 await press('Turn right'); await press('Turn right')
