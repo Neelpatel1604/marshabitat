@@ -89,9 +89,12 @@ export const tileFragment = /* glsl */ `
     vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     lit = mix(lit, DUST * day, f * 0.86);
+    // Pixel size has to be read outside the loop.
+    vec3 stepX = dFdx(vP), stepY = dFdy(vP);
     for (int i = 0; i < 8; i++) {
       if (i >= uRings) break;
-      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max(fwidth(length(vP - uRing[i].xyz)) * 2.6, 0.8);
+      vec3 out1 = normalize(vP - uRing[i].xyz);
+      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max((abs(dot(stepX, out1)) + abs(dot(stepY, out1))) * 1.3, 0.5);
       lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, off)));
     }
     gl_FragColor = vec4(lit, 1.0);
