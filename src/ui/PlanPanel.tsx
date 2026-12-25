@@ -113,8 +113,10 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
         {!!todo && <span className="todo-text">{todo} still to connect</span>}
       </button>
       <YearStepper shown={items.length} total={every.length} />
-      <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b><i aria-hidden="true">›</i></button>
-      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short ? 'bad' : 'fine'}>{short ? `${short} short` : 'enough'}</span><i aria-hidden="true">›</i></button>
+      <div className="pair">
+      <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
+      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short ? 'bad' : 'fine'}>{short ? `${short} short` : 'enough'}</span></button>
+      </div>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">
         {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}

@@ -106,8 +106,9 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .todo-text { color: var(--sky); }
 .row .main { background: var(--rust); }
 .row .main:hover { background: #bd5534; }
-.supplies { width: 100%; border-top: 1px solid #ffffff1c; }
-.supplies i { margin-left: auto; font-style: normal; font-size: 22px; line-height: 1; color: var(--soft); }
+.pair { display: flex; gap: 6px; padding: 6px 0 8px; }
+.supplies { flex: 1 1 auto; padding: 0 11px; border-radius: 10px; background: #ffffff1c; gap: 0 8px; justify-content: center; white-space: nowrap; font-size: 15px; }
+.supplies:hover { background: #ffffff30; }
 .card.supply { max-height: min(64vh, 640px); padding-bottom: 14px; }
 .supply h3 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; }
 .supply a { color: var(--sky); text-underline-offset: 3px; }
@@ -136,7 +137,8 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 @media (min-width: 900px) { .corner:has(.supply) { width: 430px; } }
 /* On a phone the panel needs the room, so the map buttons step aside. */
 @media (max-width: 480px) { .stage:has(.supply) .tools { display: none; } }
-.supplies + .supplies { border-top: 0; }
+/* On a phone the ice view needs the room to show the map. */
+@media (max-width: 480px) { .corner:has(.ice) :is(.pair, .stepper) { display: none; } }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #ffffff1c; }
 .stepper button { width: 44px; background: none; font-size: 26px; line-height: 1; }
 .stepper button:first-child { margin-left: -12px; }
