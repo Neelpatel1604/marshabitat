@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
 import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
-import { CATALOG, KINDS, type Kind, type Placed } from '../plan/catalog'
+import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check } from '../plan/checks'
 import { usePlan } from '../plan/store'
 import { useGround } from '../plan/useGround'
+import { BuildPicker } from './BuildPicker'
 import { MarsView, PLACE_RANGE, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
 
@@ -30,6 +31,8 @@ export function App() {
   const [target, setTarget] = useState<Place | 'planet' | null>(null)
   const [about, setAbout] = useState(false)
   const [touched, setTouched] = useState(false)
+  /** Which group of objects is open for picking. */
+  const [group, setGroup] = useState<string | null>(null)
   const [noModels, setNoModels] = useState(false)
   const { items, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
@@ -37,19 +40,19 @@ export function App() {
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
-  useEffect(() => { orbit.onUser = () => { setTouched(true); setTarget(null) } }, [orbit])
+  useEffect(() => { orbit.onUser = () => { setTouched(true); setTarget(null); setGroup(null) } }, [orbit])
   const onRead = useCallback((r: Reading) => setRead(r), [])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (tool) pick(null); else select(null) }
+      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else select(null) }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [undo, redo, pick, select, remove, selected, tool, about])
+  }, [undo, redo, pick, select, remove, selected, tool, about, group])
 
   const goTo = (p: Placed) => {
     const { height, radius } = CATALOG[p.kind]
@@ -58,9 +61,9 @@ export function App() {
   }
   /** Detailed ground is only at the first base so far, so placing starts there. */
   const build = (kind: Kind) => {
-    const on = tool && 'place' in tool && tool.place === kind
-    pick(on ? null : { place: kind })
-    if (!on && (!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
+    setGroup(null)
+    pick({ place: kind })
+    if ((!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
   }
   const go = (p: Place) => {
     setTarget(p); setTouched(true)
@@ -106,7 +109,7 @@ export function App() {
       {read?.ready && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
-          <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} />
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} />}
         </div>
       )}
       </div>
@@ -123,9 +126,9 @@ export function App() {
         )}
         <div className="places build" role="group" aria-label="Build">
           <span>Build</span>
-          {KINDS.map((k) => {
-            const on = !!tool && 'place' in tool && tool.place === k
-            return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => build(k)} disabled={!read?.ready}>{CATALOG[k].name}</button>
+          {GROUPS.map((g) => {
+            const on = group === g.name || (!group && !!tool && 'place' in tool && g.kinds.includes(tool.place))
+            return <button key={g.name} className={on ? 'on' : ''} aria-expanded={group === g.name} onClick={() => setGroup(group === g.name ? null : g.name)} disabled={!read?.ready}>{g.name}</button>
           })}
         </div>
         <div className="places" role="group" aria-label="Go to">
@@ -147,8 +150,8 @@ export function App() {
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain, NASA/JPL/MSSS/USGS</dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
-              <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. Its legs, the landing pad and the habitat are our own designs.</dd>
-              <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Habitat slope and the 1 km landing distance from NASA’s exploration zone paper.</dd>
+              <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
+              <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>

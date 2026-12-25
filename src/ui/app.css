@@ -49,6 +49,11 @@ header p { margin: 6px 0 0; max-width: 40ch; }
 .list button { width: 100%; background: none; padding: 0 8px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 .card .list { margin: 0 -8px 4px; }
 
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.picker button { display: grid; justify-items: center; gap: 2px; padding: 6px 4px 8px; border-radius: 12px; background: #ffffff14; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.picker button:hover { background: #ffffff28; }
+.picker img { width: 96px; height: 70px; }
+
 .tools { position: absolute; right: 12px; top: 12px; display: grid; border-radius: 12px; overflow: hidden; background: var(--ground); }
 .tools button { width: 48px; height: 48px; background: none; font-weight: 700; font-size: 18px; display: grid; place-items: center; }
 .tools button + button { border-top: 1px solid #ffffff1c; }

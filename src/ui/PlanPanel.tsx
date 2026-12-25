@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CATALOG, title, type Placed } from '../plan/catalog'
-import type { Warning } from '../plan/checks'
+import { gap, type Warning } from '../plan/checks'
 import { usePlan } from '../plan/store'
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -13,11 +13,12 @@ export function PlanPanel({ warnings, high, goTo }: { warnings: Map<string, Warn
 
   if (tool) {
     const moving = 'move' in tool ? items.find((p) => p.id === tool.move) : null
+    const kind = moving?.kind ?? ('place' in tool ? tool.place : null)
     const name = moving ? title(moving) : 'place' in tool ? CATALOG[tool.place].name : ''
     return (
       <section className="card" aria-label="Placing">
         <p role="status">{high ? 'Zoom in closer to place things.' : <>Tap the ground {moving ? 'where it should go' : 'to place it'}: <b>{name}</b></>}</p>
-        {!high && items.some((p) => CATALOG[p.kind].landing) && <p className="soft">Blue circles are 1 km around things that need space from it.</p>}
+        {!high && kind && items.some((p) => p.id !== moving?.id && gap(kind, p.kind)) && <p className="soft">Blue circles are 1 km around things that need space from it.</p>}
         <div className="row"><button onClick={() => pick(null)}>Cancel</button></div>
       </section>
     )
