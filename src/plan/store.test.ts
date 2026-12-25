@@ -1,0 +1,54 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+
+const site = { lon: -167.95, lat: 39.82 }
+const M = 1 / 59274
+let store: typeof import('./store')
+const disk = new Map<string, string>()
+beforeEach(async () => {
+  disk.clear()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) })
+  vi.resetModules()
+  store = await import('./store')
+})
+const s = () => store.usePlan.getState()
+const place = (kind: 'starship' | 'pad' | 'habitat', at = site) => { s().pick({ place: kind }); s().tapGround(at) }
+
+test('placing selects the object and numbers each kind', () => {
+  place('pad'); place('pad', { ...site, lat: 39.85 }); place('habitat')
+  expect(s().items.map((p) => [p.kind, p.n])).toEqual([['pad', 1], ['pad', 2], ['habitat', 1]])
+  expect(s().selected).toBe(s().items[2].id)
+  expect(s().tool).toBe(null)
+})
+test('a tap with no tool only clears the selection', () => {
+  place('pad'); s().tapGround(site)
+  expect(s().items.length).toBe(1)
+  expect(s().selected).toBe(null)
+})
+test('a Starship snaps to a pad and moves with it', () => {
+  place('pad'); place('starship', { ...site, lat: site.lat + 15 * M })
+  expect(s().items[1].lat).toBe(site.lat)
+  s().pick({ move: s().items[0].id }); s().tapGround({ ...site, lat: 39.85 })
+  expect(s().items.map((p) => p.lat)).toEqual([39.85, 39.85])
+})
+test('undo and redo cover place, turn and delete', () => {
+  place('habitat'); const id = s().items[0].id
+  s().turn(id, -15); expect(s().items[0].heading).toBe(345)
+  s().remove(id); expect(s().items).toEqual([])
+  s().undo(); expect(s().items[0].heading).toBe(345)
+  s().undo(); expect(s().items[0].heading).toBe(0)
+  s().undo(); expect(s().items).toEqual([])
+  s().redo(); s().redo(); expect(s().items[0].heading).toBe(345)
+})
+test('the plan is still there next time', async () => {
+  place('pad'); vi.resetModules()
+  expect((await import('./store')).usePlan.getState().items.length).toBe(1)
+})
+test('says so when the browser will not store the plan', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') } })
+  place('pad'); expect(s().kept).toBe(false); expect(s().items.length).toBe(1)
+})
+test('damaged saves are ignored', () => {
+  expect(store.parsePlan('{oops')).toEqual([])
+  expect(store.parsePlan('{"version":9,"items":[]}')).toEqual([])
+  expect(store.parsePlan('{"version":1,"items":[{"id":"a","kind":"castle","n":1,"lon":0,"lat":0,"heading":0},null]}')).toEqual([])
+})
