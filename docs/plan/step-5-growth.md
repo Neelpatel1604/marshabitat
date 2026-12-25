@@ -1,6 +1,6 @@
 # Step 5: Growth over time
 
-**Status:** done on `feat/growth`, waiting to be merged
+**Status:** done and merged
 
 **Goal:** plan the base launch window by launch window. Windows open about every 26 months. Years are when ships leave Earth. They land 6 to 13 months later.
 

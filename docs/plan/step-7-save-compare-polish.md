@@ -1,4 +1,4 @@
-# Step 6: Save, compare and polish
+# Step 7: Save, compare and polish
 
 **Status:** not started
 
