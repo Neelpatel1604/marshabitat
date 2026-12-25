@@ -2,7 +2,7 @@
 
 **Status:** done on `feat/growth`, waiting to be merged
 
-**Goal:** plan the base launch window by launch window. Windows open about every 26 months.
+**Goal:** plan the base launch window by launch window. Windows open about every 26 months. Years are when ships leave Earth. They land 6 to 13 months later.
 
 ## Phases
 
