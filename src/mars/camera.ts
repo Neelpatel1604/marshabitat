@@ -15,6 +15,8 @@ export class OrbitView {
   view: View = { ...GLOBE }
   onChange = () => {}
   onUser = () => {}
+  /** A quick press in one spot, in pixels from the top left of the map. */
+  onTap = (_x: number, _y: number) => {}
   /** Closest allowed range at a place. */
   minRange: (lon: number, lat: number) => number = () => 500
   ground: (lon: number, lat: number) => number | null = () => null
@@ -25,6 +27,7 @@ export class OrbitView {
   private goal: number | null = null
   private pointers = new Map<number, { x: number; y: number }>()
   private button = 0
+  private press: { x: number; y: number; at: number } | null = null
 
   get moving() { return this.flight !== null || this.goal !== null }
 
@@ -100,11 +103,13 @@ export class OrbitView {
       el.setPointerCapture(e.pointerId)
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       this.button = e.button
+      this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, at: performance.now() } : null
       begin()
     }
     const move = (e: PointerEvent) => {
       const p = this.pointers.get(e.pointerId)
       if (!p) return
+      if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 8) this.press = null
       const dx = e.clientX - p.x, dy = e.clientY - p.y
       const v = this.view
       if (this.pointers.size === 1) {
@@ -125,7 +130,16 @@ export class OrbitView {
       p.x = e.clientX; p.y = e.clientY
       this.onChange()
     }
-    const lift = (e: PointerEvent) => { this.pointers.delete(e.pointerId); if (this.pointers.size) this.button = 0 }
+    const lift = (e: PointerEvent) => {
+      this.pointers.delete(e.pointerId)
+      if (this.pointers.size) this.button = 0
+      const p = this.press
+      this.press = null
+      if (p && e.type === 'pointerup' && performance.now() - p.at < 600) {
+        const b = el.getBoundingClientRect()
+        this.onTap(p.x - b.left, p.y - b.top)
+      }
+    }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       this.onUser()
