@@ -2,7 +2,7 @@
 
 A browser-based tool for planning a Mars city on real Martian terrain, and checking whether the plan works.
 
-**Status:** steps 1 and 2 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place a Starship, landing pad and habitat and get warnings about bad spots.
+**Status:** steps 1, 2 and half of step 3 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place 14 kinds of buildings, vehicles and robots and get warnings about bad spots.
 
 ## Purpose
 
