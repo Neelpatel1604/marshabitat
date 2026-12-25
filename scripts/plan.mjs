@@ -64,7 +64,7 @@ await fly({ ...over, range: 20000 }); const farOut = await card()
 check('the warning is the same at every zoom', seen === closeUp && seen === farOut)
 
 await fly(over)
-await press('Move'); await tap(c.lon + 1300 * E, c.lat - 200 * M)
+await press('Move'); await tap(c.lon + 900 * E, c.lat - 600 * M)
 check('moving it away clears the distance warning', !(await card()).includes('Too close'), await card())
 const faced = (await plan())[2].heading
 await press('Turn right'); await press('Turn right')
@@ -89,8 +89,8 @@ for (const [i, name] of Object.keys(GROUP).slice(3).entries()) {
   await build(name); await tap(c.lon + (e + (i % 4) * 400) * E, c.lat + (700 + Math.floor(i / 4) * 300) * M)
 }
 const all = await plan()
-check('every kind of object can be placed', new Set(all.map((o) => o.kind)).size === 14, `${all.length} objects`)
-await build('Reactor'); await tap(c.lon + 900 * E, c.lat + 500 * M)
+check('every kind of object can be placed', new Set(all.map((o) => o.kind)).size === 14, `${all.length} objects: ${all.map((o) => o.kind).join(' ')}`)
+await build('Reactor'); await tap(c.lon + 900 * E, c.lat + 200 * M)
 check('a reactor near people gets a warning', /Too close to Habitat 1: \d+ m.*radiation/.test(await card()), await card())
 await press('Undo')
 await build('Robot team'); await tap(c.lon + 45 * E, c.lat)

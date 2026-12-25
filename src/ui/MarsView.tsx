@@ -2,13 +2,17 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
+import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
 import { LABELS } from '../places'
 import { CATALOG, title } from '../plan/catalog'
 import type { GroundOf, Warning } from '../plan/checks'
+import { type Link } from '../plan/links'
+import { LinkView } from '../plan/LinkView'
 import { PlanView } from '../plan/PlanView'
+import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
 
 const FOV = 48
@@ -17,20 +21,21 @@ export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void }
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null }
 type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props & Boxes) {
+function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, pins }: Props & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
-  const { items, selected, tool } = usePlan()
+  const { items, links, selected, tool } = usePlan()
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
+  const lines = useMemo(() => new LinkView(), [])
   const last = useRef(0)
   const v = useMemo(() => new THREE.Vector3(), [])
 
   useEffect(() => {
-    planet.onChange = orbit.onChange = plan.onChange = () => invalidate()
-    plan.onError = onModelError
+    planet.onChange = orbit.onChange = plan.onChange = lines.onChange = () => invalidate()
+    plan.onError = lines.onError = onModelError
     orbit.ground = (lon, lat) => planet.groundAt(lon, lat)?.height ?? null
     orbit.minRange = (lon, lat) => {
       const t = lonLatToTile(lon, lat, 14)
@@ -40,24 +45,39 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
-    return () => { off(); planet.dispose(); plan.dispose() }
-  }, [planet, plan, orbit, gl, invalidate, src, onModelError])
+    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose() }
+  }, [planet, plan, lines, orbit, gl, invalidate, src, onModelError])
 
-  useEffect(() => { invalidate() }, [items, selected, tool, ground, invalidate])
+  useEffect(() => {
+    if (ice) planet.marks.uIce.value = ice.map.texture
+    planet.marks.uIceDepth.value = ice?.depth ?? -1
+    invalidate()
+  }, [ice?.map, ice?.depth, planet, invalidate])
+
+  useEffect(() => { invalidate() }, [items, links, selected, tool, ground, steep, invalidate])
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
       const s = usePlan.getState(), eye = orbit.position
       const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(camera).normalize()
       const dir: [number, number, number] = [d.x, d.y, d.z]
-      const id = s.tool ? null : plan.hit(eye, dir)
-      if (id) { s.select(id); return }
+      const id = s.tool && !('draw' in s.tool) ? null : plan.hit(eye, dir)
+      const drawing = !!s.tool && 'draw' in s.tool
+      if (drawing) {
+        // Rovers and robots move about, so taps go past them to the ground.
+        const p = orbit.view.range <= PLACE_RANGE && s.items.find((o) => o.id === id)
+        if (p && !CATALOG[p.kind].mobile) { s.tapObject(p.id); return }
+      } else if (id) { s.select(id); return }
+      if (!s.tool && orbit.view.range < 1.5e5) {
+        const line = lines.hit(x, y, eye, camera, size)
+        if (line) { s.select(line); return }
+      }
       if (s.tool && orbit.view.range > PLACE_RANGE) return
       const at = planet.hit(eye, dir)
       // New objects turn their front towards you, to the nearest 15 degrees.
       if (at) s.tapGround(at, (Math.round(orbit.view.heading / 15) * 15 + 540) % 360)
     }
-  }, [orbit, plan, planet, camera, size])
+  }, [orbit, plan, lines, planet, camera, size])
 
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera
@@ -75,8 +95,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     const chosen = tool && 'move' in tool ? tool.move : selected
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
     const nearest = plan.update(planet, eye, sun, items, ground, focus, chosen)
+    lines.update(planet, eye, orbit.altitude, items, plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     // Objects can stand much closer to the camera than the ground below it.
-    cam.near = Math.max(0.3, Math.min(alt * 0.12, Math.max(0.5, nearest - 70)))
+    cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     planet.update(cam, eye, sun, size.height * gl.getPixelRatio())
@@ -125,7 +146,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     }
     if (orbit.moving) invalidate()
     ;(window as unknown as { mars: object }).mars = {
-      idle: planet.ready && planet.idle && !orbit.moving, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
+      idle: planet.ready && planet.idle && !orbit.moving && lines.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
       view: orbit.view,
       /** Place on the ground under a pixel, for tests. */
@@ -140,7 +161,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
       },
     }
   })
-  return <><primitive object={planet.group} /><primitive object={plan.group} /></>
+  return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /></>
 }
 
 export function MarsView(props: Props) {
@@ -165,7 +186,7 @@ export function MarsView(props: Props) {
       </div>
       <div className={tool ? 'pins off' : 'pins'} ref={pins}>
         {items.map((p) => (
-          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.length ? ' bad' : ''}`} onClick={() => select(p.id)}>
+          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link') ? ' bad' : ''}`} onClick={() => select(p.id)}>
             <span>{title(p)}</span>
           </button>
         ))}

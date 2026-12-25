@@ -3,6 +3,8 @@ import { CELLS, decodeHeights, SIDE } from '../mars/heights'
 import type { PackStore } from '../mars/packs'
 import { CATALOG, type Placed } from './catalog'
 import type { Ground } from './checks'
+import type { Spot } from './links'
+import { profile, shift, walk, type Profile } from './route'
 
 /**
  * Checks always read this one level, about 2.5 m between points. It is in both the full and
@@ -50,17 +52,12 @@ export class SiteGround {
     return p
   }
 
-  async under(p: Placed): Promise<Ground | null> {
-    const { radius, slope } = CATALOG[p.kind]
-    const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(p.lat * RAD)
-    const over = slope?.over ?? 10
-    const r = radius + over / 2 + 3, tiles = new Map<string, Float32Array | null>()
-    // Tiles are over 150 m wide, so the corners and middle find every tile needed.
-    await Promise.all([[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]].map(async ([e, n]) => {
-      const lon = p.lon + e * dLon, lat = p.lat + n * dLat
-      tiles.set(tileKey(lonLatToTile(lon, lat, LEVEL)), await this.tile(lon, lat))
-    }))
-    return measure((lon, lat) => {
+  /** Loads the tiles that hold these spots, and returns a way to read heights near them. */
+  private async heights(spots: Spot[]): Promise<HeightAt> {
+    const tiles = new Map<string, Float32Array | null>()
+    const ids = new Map(spots.map((s) => [tileKey(lonLatToTile(s.lon, s.lat, LEVEL)), s]))
+    await Promise.all([...ids].map(async ([k, s]) => { tiles.set(k, await this.tile(s.lon, s.lat)) }))
+    return (lon, lat) => {
       const id = lonLatToTile(lon, lat, LEVEL), h = tiles.get(tileKey(id))
       if (!h) return null
       const b = tileBox(id), step = (b.east - b.west) / CELLS
@@ -68,6 +65,20 @@ export class SiteGround {
       const c = Math.floor(x), q = Math.floor(y), fx = x - c, fy = y - q
       const v = (i: number, j: number) => h[(q + 1 + j) * SIDE + c + 1 + i]
       return (v(0, 0) * (1 - fx) + v(1, 0) * fx) * (1 - fy) + (v(0, 1) * (1 - fx) + v(1, 1) * fx) * fy
-    }, p.lon, p.lat, radius, over)
+    }
+  }
+
+  async under(p: Placed): Promise<Ground | null> {
+    const { radius, slope } = CATALOG[p.kind], over = slope?.over ?? 10, r = radius + over / 2 + 3
+    // Tiles are over 150 m wide, so the corners and middle find every tile needed.
+    const height = await this.heights([[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]].map(([e, n]) => shift(p, e, n)))
+    return measure(height, p.lon, p.lat, radius, over)
+  }
+
+  /** How steep a road is, from the same heights at every zoom. */
+  async road(c: Spot[]): Promise<Profile | null> {
+    const near = walk(c, 5).flatMap(({ at, dir: [e, n] }) => [shift(at, e * 5, n * 5), shift(at, -e * 5, -n * 5), shift(at, n * 4, -e * 4), shift(at, -n * 4, e * 4)])
+    const height = await this.heights(near)
+    return profile(c, (s) => height(s.lon, s.lat))
   }
 }

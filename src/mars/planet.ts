@@ -73,7 +73,7 @@ export class Planet {
   private frame = 0
   private live = new Set<Tile>()
   private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-  private shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 } }
+  readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 } }
   /** Uniforms for shadows and rings of placed objects, relative to the camera. */
   readonly marks = {
     uBars: { value: 0 }, uRings: { value: 0 },
@@ -81,12 +81,15 @@ export class Planet {
     uBarB: { value: Array.from({ length: 24 }, () => new THREE.Vector3(0, 1, 0)) },
     uBarR: { value: new Array<number>(24).fill(0) },
     uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uIce: { value: new THREE.Texture() as THREE.Texture }, uIceDepth: { value: -1 },
   }
   private sky: THREE.Mesh
   private frustum = new THREE.Frustum()
   private m = new THREE.Matrix4()
   private sphere = new THREE.Sphere()
   failed = 0
+  /** Goes up whenever finer ground has loaded. */
+  version = 0
 
   constructor(private src: Sources, private cap = 700, private anisotropy = 4) {
     this.blank.needsUpdate = true
@@ -193,6 +196,7 @@ export class Planet {
       if (!t.layers.colour) throw new Error('No colour image')
       this.build(t)
       t.state = 'ready'
+      this.version++
       this.live.add(t)
     } catch (e) {
       this.failed++

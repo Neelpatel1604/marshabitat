@@ -8,7 +8,7 @@ Version 1 is a first base for about 12 people at Erebus Montes, planned on real 
 |---|---|---|
 | [1. Mars map](step-1-mars-map.md) | A 3D globe that zooms to detailed ground | Done |
 | [2. First buildings](step-2-first-buildings.md) | Place a Starship, landing pad and habitat | Done |
-| [3. Full base](step-3-full-base.md) | Everything a crew of 12 needs, with robots | Half done: 3A waiting to be merged, 3B not started |
+| [3. Full base](step-3-full-base.md) | Everything a crew of 12 needs, with robots | Done, second half waiting to be merged |
 | [4. Supply checks](step-4-supply-checks.md) | Is there enough power, water, air, food and fuel? | Not started |
 | [5. Growth over time](step-5-growth.md) | Deliveries at each launch window | Not started |
 | [6. Save, compare, polish](step-6-save-compare-polish.md) | Keep and compare plans, on any device | Not started |

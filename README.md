@@ -2,7 +2,7 @@
 
 A browser-based tool for planning a Mars city on real Martian terrain, and checking whether the plan works.
 
-**Status:** steps 1, 2 and half of step 3 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place 14 kinds of buildings, vehicles and robots and get warnings about bad spots.
+**Status:** steps 1 to 3 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place 14 kinds of buildings, vehicles and robots and get warnings about bad spots. You can join them with roads, power cables and pipes, and see where there are signs of buried ice.
 
 ## Purpose
 
@@ -33,7 +33,9 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 - `node scripts/drag.mjs http://localhost:5173` checks that dragging holds the ground and touchpad zoom is steady.
 - `node scripts/plan.mjs http://localhost:5173 phone` checks placing objects, at `laptop` or `phone` size.
 
-The 3D objects are made by `models/build_models.py` in Blender 5.1. The command is at the top of that file.
+- `node scripts/lines.mjs http://localhost:5173 phone` checks roads, cables, pipes and the ice view.
+
+The 3D objects are made by `models/build_models.py` and `models/build_lines.py` in Blender 5.1. The command is at the top of each file. `pipeline/build_ice.py` packs the ice map.
 
 ## Plan
 

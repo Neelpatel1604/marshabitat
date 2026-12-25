@@ -11,7 +11,7 @@ export interface Ground {
 /** null means there is no detailed ground there. undefined means it has not been measured yet. */
 export type GroundOf = (p: Placed) => Ground | null | undefined
 
-export interface Warning { type: 'slope' | 'distance' | 'overlap' | 'unknown'; text: string }
+export interface Warning { type: 'slope' | 'distance' | 'overlap' | 'unknown' | 'link'; text: string }
 
 const RAD = Math.PI / 180
 export function metresApart(a: { lon: number; lat: number }, b: { lon: number; lat: number }) {
