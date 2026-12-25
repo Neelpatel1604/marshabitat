@@ -8,6 +8,8 @@ import { tonnes } from '../plan/growth'
 import { ShipPicker, YearStepper } from './GrowthPanel'
 import type { Now } from './MarsView'
 import { usePlan, type Drawing } from '../plan/store'
+import type { Safety } from '../plan/safety'
+import { WINDOWS } from '../plan/growth'
 import { rating } from '../plan/supply'
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -46,11 +48,11 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number | null; onSupplies: () => void; now: Now; onGrowth: () => void }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupplies, now, onGrowth }: Props) {
-  const { items: every, links: lines, view, settings, tool, selected, kept, pick, select, turn, remove } = usePlan()
+export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample }: Props) {
+  const { items: every, links: lines, view, settings, tool, selected, kept, pick, select, turn, remove, loadExample } = usePlan()
   const [open, setOpen] = useState(false)
   const items = every.filter((p) => !now.later.has(p.id)), links = now.links
   const one = every.find((p) => p.id === selected), line = lines.find((l) => l.id === selected)
@@ -101,7 +103,13 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
       </section>
     )
   }
-  if (!every.length && !lines.length) return null
+  if (!every.length && !lines.length) return (
+    <section className="card small start" aria-label="Start a plan">
+      <p>Pick something to build below, or start from a base that robots build before anyone arrives.</p>
+      <div className="row"><button className="main" onClick={() => { loadExample(); onExample() }}>Load an example base</button></div>
+    </section>
+  )
+  const crew = safe.crews[0], fails = crew?.checks.filter((c) => !c.ok).length ?? 0
   const all = [...items.map((p) => p.id), ...links.map((l) => l.id)]
   const bad = all.filter((id) => wrong(warnings.get(id))).length, todo = all.filter((id) => loose(warnings.get(id))).length
   const state = (id: string) => { const w = warnings.get(id); return wrong(w) ? <span className="bad">{count(wrong(w), 'warning')}</span> : loose(w) ? <span className="todo-text">to connect</span> : null }
@@ -115,8 +123,9 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
       <YearStepper shown={items.length} total={every.length} />
       <div className="pair">
       <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
-      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short === null ? 'no people' : short ? `${short} short` : 'enough'}</span></button>
+      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short ? `${short} short` : 'enough'}</span></button>
       </div>
+      <button className="sum supplies safe" onClick={onSafety}><b>Safe to send people?</b><span className={crew && !fails ? 'fine' : 'bad'}>{crew ? fails ? `${WINDOWS[crew.window].year}: ${count(fails, 'check')} ${fails === 1 ? 'fails' : 'fail'}` : `${WINDOWS[crew.window].year}: all checks pass` : safe.earliest !== null ? `base ready for ${WINDOWS[safe.earliest].year}` : 'not yet'}</span></button>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">
         {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}
