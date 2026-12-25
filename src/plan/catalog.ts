@@ -11,6 +11,8 @@ export interface KindInfo {
   /** Footprint, as a circle on the ground, in metres. */
   radius: number
   height: number
+  /** Levelled ground it stands on, in metres side to side and front to back. Lines and roads stop at its edge. */
+  foot?: { w: number; d: number; round?: boolean }
   /** Things that drive or walk have no slope limit here, because we found no source for one. */
   slope: { limit: number; over: number; why: string } | null
   /** Rockets land here. */
@@ -35,57 +37,57 @@ const bar = (a: Vec3, b: Vec3, r: number) => ({ a, b, r })
 export const CATALOG: Record<Kind, KindInfo> = {
   starship: {
     name: 'Starship', note: '52 m tall and 9 m wide. The legs and cargo lift are our own design.',
-    radius: 8, height: 54, landing: true, slope: landing('It could tip over when landing.'),
+    radius: 8, height: 54, foot: { w: 11, d: 11, round: true }, landing: true, slope: landing('It could tip over when landing.'),
     shadow: [bar([0, 6, 0], [0, 46, 0], 4.5), bar([0, 46, 0], [0, 52, 0], 2)],
   },
   pad: {
     name: 'Landing pad', note: '60 m across, with a wall that catches debris. Our own design.',
-    radius: 30, height: 3, landing: true, slope: landing('It would need a lot of digging to level.'), shadow: [],
+    radius: 30, height: 3, foot: { w: 60, d: 60, round: true }, landing: true, slope: landing('It would need a lot of digging to level.'), shadow: [],
   },
   habitat: {
     name: 'Habitat', note: 'Made for 4 people, so a crew of 12 needs three. Soil on the side modules helps block radiation. Our own design.',
-    radius: 18, height: 12, crewed: true, slope: building,
+    radius: 18, height: 12, foot: { w: 31, d: 19 }, crewed: true, slope: building,
     shadow: [bar([-11, 2.7, 0], [11, 2.7, 0], 2.8), bar([0, 2, 0], [0, 4.8, 0], 4)],
   },
   greenhouse: {
     name: 'Greenhouse', note: 'Three tunnels with about 285 m² of growing beds. Our own design.',
-    radius: 22, height: 4.2, crewed: true, slope: building,
+    radius: 22, height: 4.2, foot: { w: 31, d: 34 }, crewed: true, slope: building,
     shadow: [bar([-9.4, .8, 13], [-9.4, .8, -5], 3.2), bar([0, .8, 13], [0, .8, -5], 3.2), bar([9.4, .8, 13], [9.4, .8, -5], 3.2)],
   },
   storage: {
     name: 'Storage', note: 'Cargo boxes and covered shelves for food, parts and tools. Our own design.',
-    radius: 16, height: 6, slope: building,
+    radius: 16, height: 6, foot: { w: 27, d: 20 }, slope: building,
     shadow: [bar([-8, 2.6, 6], [-8, 2.6, 1], 2.4), bar([5.4, 4.5, 6], [5.4, 4.5, -1], .8)],
   },
   solar: {
     name: 'Solar field', note: '12 tables with about 1,000 m² of panels, tilted south towards the sun.',
-    radius: 29, height: 4, slope: building,
+    radius: 29, height: 4, foot: { w: 46, d: 42 }, slope: building,
     parts: [-16.5, -5.5, 5.5, 16.5].flatMap((s) => [-15, 0, 15].map((e): [number, number, number] => [e, s, 0])),
     shadow: [-16.5, -5.5, 5.5, 16.5].map((s) => bar([-21, 2.2, s], [21, 2.2, s], 1.3)),
   },
   reactor: {
     name: 'Reactor', note: 'Makes 40 kW day and night. Based on a NASA design for the Moon, 17.6 m tall with its radiator open.',
-    radius: 7, height: 17.6, nuclear: true, slope: building,
+    radius: 7, height: 17.6, foot: { w: 12.6, d: 12.6, round: true }, nuclear: true, slope: building,
     shadow: [bar([-2.4, 3, 0], [-2.4, 15.8, 0], 1.9), bar([2.4, 3, 0], [2.4, 15.8, 0], 1.9)],
   },
   well: {
     name: 'Ice well', note: 'Drills to buried ice, melts it and pumps the water up. NASA has studied this method. The layout is our own.',
-    radius: 13, height: 11.5, slope: building,
+    radius: 13, height: 11.5, foot: { w: 20, d: 17 }, slope: building,
     shadow: [bar([-4.4, 1, 0], [-4.4, 10.5, 0], .8), bar([2.5, 2, 4.2], [7.5, 2, 4.2], 1.5)],
   },
   fuel: {
     name: 'Fuel plant', note: 'Turns Mars air and water into methane and oxygen for the trip home. Our own design.',
-    radius: 20, height: 11, slope: building,
+    radius: 20, height: 11, foot: { w: 34, d: 24 }, slope: building,
     shadow: [bar([-12.6, 2, 6.8], [-5.8, 2, 6.8], 1.7), bar([1.5, 2, 5.6], [1.5, 8, 5.6], 2.2), bar([-14, 1.6, -4.6], [-2.4, 1.6, -4.6], 1.3)],
   },
   tanks: {
     name: 'Fuel tanks', note: 'Two oxygen tanks (blue) and two methane tanks (red). We found no safe distance we could trust, so there is no warning for that.',
-    radius: 16, height: 13, slope: building,
+    radius: 16, height: 13, foot: { w: 25, d: 21 }, slope: building,
     shadow: [[-6, 4.4], [6, 4.4], [-6, -4.4], [6, -4.4]].map(([x, z]) => bar([x, 2, z], [x, 9.8, z], 2.7)),
   },
   garage: {
     name: 'Garage', note: 'Shelter with tools, two bays, rover chargers and robot charging stands. Our own design.',
-    radius: 17, height: 6.5, slope: building,
+    radius: 17, height: 6.5, foot: { w: 24, d: 26 }, slope: building,
     shadow: [bar([0, .8, 7], [0, .8, -1], 5.8)],
   },
   rover: {
