@@ -28,8 +28,6 @@ export function padUnder(p: Placed, all: Placed[]): Placed | null {
 
 export const needsGap = (a: Kind, b: Kind) => CATALOG[a].landing || CATALOG[b].landing
 
-const metres = (m: number) => (m >= 995 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`)
-
 export function check(p: Placed, all: Placed[], ground: GroundOf): Warning[] {
   const info = CATALOG[p.kind], out: Warning[] = []
   const pad = padUnder(p, all)
@@ -47,7 +45,7 @@ export function check(p: Placed, all: Placed[], ground: GroundOf): Warning[] {
       out.push({ type: 'overlap', text: `Overlaps ${title(o)}.` })
     } else if (needsGap(p.kind, o.kind) && d < LANDING_GAP && !padUnder(o, all)) {
       // A Starship on a pad is skipped, because the pad already gives this warning.
-      out.push({ type: 'distance', text: `Too close to ${title(o)}: ${metres(d)} apart, and it should be 1 km. A landing can throw rocks that far.` })
+      out.push({ type: 'distance', text: `Too close to ${title(o)}: ${Math.floor(d)} m apart, and it should be 1 km. A landing can throw rocks that far.` })
     }
   }
   return out

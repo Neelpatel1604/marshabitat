@@ -40,6 +40,8 @@ export class SiteGround {
     let p = this.tiles.get(key)
     if (!p) {
       p = this.store.get(id).then((t) => t && decodeHeights(t.bytes, t.extra[0], t.extra[1]))
+      // Ask again next time, in case it was only a network problem.
+      p.then((h) => { if (!h) this.tiles.delete(key) })
       this.tiles.set(key, p)
       if (this.tiles.size > 400) this.tiles.delete(this.tiles.keys().next().value!)
     }
