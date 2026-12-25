@@ -35,6 +35,12 @@ export function toXYZ(lon: number, lat: number, height = 0): Vec3 {
   return [r * c * Math.cos(lon * RAD), r * Math.sin(lat * RAD), -r * c * Math.sin(lon * RAD)]
 }
 
+/** Longitude, latitude and height of a point in the planet-centred frame. */
+export function fromXYZ([x, y, z]: Vec3) {
+  const r = Math.hypot(x, y, z)
+  return { lon: Math.atan2(-z, x) / RAD, lat: Math.asin(y / r) / RAD, height: r - RADIUS }
+}
+
 /** Unit east, north and up directions at a place. */
 export function localFrame(lon: number, lat: number): { east: Vec3; north: Vec3; up: Vec3 } {
   const sl = Math.sin(lon * RAD), cl = Math.cos(lon * RAD)
