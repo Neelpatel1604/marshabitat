@@ -77,7 +77,7 @@ function Window({ s }: { s: Stage }) {
     <p>Leaves Earth around {WINDOWS[s.window].leaves}. Landing is 6 to 13 months later.</p>
     {s.missing && (s.missing.length
       ? <div className="bad-box" role="status"><b>Not safe for {many(s.landing, 'person', 'people')} to land.</b> These are not ready before they arrive:
-        <ul>{s.missing.map((l) => <li key={l.name}><b>{l.name}.</b> {l.text}</li>)}</ul></div>
+        <ul>{s.missing.map((l) => <li key={l.name}><b>{l.name}.</b> {l.text} {l.fix}</li>)}</ul></div>
       : <p className="fine" role="status">Everything {many(s.landing, 'person', 'people')} {s.landing === 1 ? 'needs' : 'need'} is finished before they land.</p>)}
     <Work s={s} />
     {s.refill > 0.05 && <p>Also bring {short(s.refill)} tonnes of food, to replace what was eaten. {s.extra ? `That needs ${many(s.extra, 'more ship')}.` : 'There is room for it.'}</p>}
