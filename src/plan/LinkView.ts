@@ -1,0 +1,340 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
+import { localFrame, toXYZ, type Vec3 } from '../mars/geo'
+import type { Planet } from '../mars/planet'
+import { roadFragment, roadVertex } from '../mars/shaders'
+import { CATALOG, type Placed } from './catalog'
+import { LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
+import type { Shown } from './PlanView'
+import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, shift, walk, type Profile } from './route'
+
+const FILES = import.meta.glob<string>('./lines/*.glb', { query: '?url&no-inline', import: 'default', eager: true })
+/** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
+const SPAN = { cable: 8, water: 6, fuel: 6 }, HIGH = { cable: 1.15, water: 0.95, fuel: 0.95 }
+/** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
+const FAR: Record<string, number> = { span: 75, span_lo: 900, stand: 90, stand_lo: 500, bend: 400, dive: 400, end: 700, post: 90, post_lo: 700, rocks: 130 }
+/** Beyond this distance a coloured line is drawn as well. */
+const THIN = { road: 1400, cable: 140, water: 230, fuel: 230 }
+/** Metres across a road, and how high each point is above the ground. */
+const ACROSS = [[-5.5, -0.2], [-5.0, 0.16], [-4.6, 0.3], [-4.2, 0.17], [-3.8, 0.1], [-2.85, 0.1], [-1.9, 0.1], [-0.95, 0.1], [0, 0.11], [0.95, 0.1], [1.9, 0.1], [2.85, 0.1], [3.8, 0.1], [4.2, 0.17], [4.6, 0.3], [5.0, 0.16], [5.5, -0.2]]
+
+interface Part { name: string; at: Vec3; turn: THREE.Quaternion; stretch: number; size: number }
+interface Built { key: string; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; origin: Vec3 }
+type Pieces = Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>
+interface Batch { meshes: THREE.InstancedMesh[]; room: number }
+
+export interface Draft { kind: LinkKind; from: string | null; pts: Spot[] }
+
+const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
+
+/** Draws roads, cables and pipes: detailed parts up close, and coloured lines from far away. */
+export class LinkView {
+  readonly group = new THREE.Group()
+  onChange = () => {}
+  onError = (_e: Error) => {}
+  /** False while ground has changed and the lines have not caught up yet. */
+  settled = true
+  private models = new Map<LinkKind, Pieces | null>()
+  private built = new Map<string, Built>()
+  private batches = new Map<string, Batch>()
+  private parts = new THREE.Group()
+  private roads = new THREE.Group()
+  private thin = this.line(3)
+  private bold = this.line(5)
+  private anchor: Vec3 | null = null
+  private seen = -1
+  private when = 0
+  private roadMat: THREE.ShaderMaterial | null = null
+  private look = ''
+
+  constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
+
+  private line(width: number) {
+    const l = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ linewidth: width, vertexColors: true }))
+    l.frustumCulled = false
+    l.visible = false
+    return l
+  }
+
+  private load(k: LinkKind) {
+    if (this.models.has(k)) return
+    this.models.set(k, null)
+    ;(async () => {
+      const r = await fetch(FILES[`./lines/${k}.glb`])
+      if (!r.ok) throw new Error(`Parts for ${k}: ${r.status}`)
+      const scene = (await new GLTFLoader().parseAsync(await r.arrayBuffer(), '')).scene, out: Pieces = new Map()
+      scene.updateMatrixWorld(true)
+      for (const node of scene.children) {
+        const list: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = []
+        node.traverse((o) => { if (o instanceof THREE.Mesh) list.push({ geometry: o.geometry, material: o.material as THREE.Material }) })
+        out.set(node.name, list)
+      }
+      this.models.set(k, out)
+      this.anchor = null
+      this.onChange()
+    })().catch((e: Error) => this.onError(e))
+  }
+
+  /** Everything needed to draw one line, worked out from the ground as it is loaded now. */
+  private build(l: Link, key: string, links: Link[], items: Placed[], height: (s: Spot) => number, planet: Planet, steep: Profile | null): Built {
+    const parts: Part[] = [], c = course(l, items), first = c[0] ?? { lon: 0, lat: 0 }
+    const put = (s: Spot, up: number) => toXYZ(s.lon, s.lat, height(s) + up)
+    const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1) => {
+      const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => f.east[i] * e + f.north[i] * n) as Vec3)).normalize()
+      parts.push({ name, at: put(s, up), turn: facing(d, new THREE.Vector3(...f.up)), stretch: 1, size })
+    }
+    let road: THREE.Mesh | null = null
+    const others = links.filter((o) => o.kind === 'road' && o !== l).map((o) => course(o, items))
+    if (l.kind === 'road') {
+      road = this.pave(l, c, others, height, planet)
+      const clear = (s: Spot) => !items.some((p) => covers(p, s, 1)) && !others.some((r) => (nearest(r, s)?.d ?? 99) < 7)
+      walk(c, 30).forEach(({ at, dir: [e, n] }) => {
+        for (const q of [-5.9, 5.9]) { const s = shift(at, n * q, -e * q); if (clear(s)) add('post', s, [e, n]) }
+      })
+      walk(c, 11).forEach(({ at, dir: [e, n] }, i) => {
+        const q = (hash(i + l.n * 50) < 0.5 ? -1 : 1) * (4.75 + hash(i + 9) * 0.5), s = shift(at, n * q, -e * q), a = hash(i + 3) < 0.5 ? 1 : -1
+        if (clear(s)) add('rocks', s, [e * a, n * a], 0.1, 0.7 + hash(i + 5) * 0.8)
+      })
+    } else if (c.length > 1) {
+      const kind = l.kind, H = HIGH[kind], under = crossings(c, others), total = lengthOf(c)
+      const hidden = (s: number) => under.some(([a, b]) => s > a && s < b)
+      let before = 0, last: [number, number] | null = null
+      for (let i = 0; i + 1 < c.length; i++) {
+        const [e, n] = offset(c[i], c[i + 1]), len = Math.hypot(e, n)
+        if (len < 0.01) continue
+        const dir: [number, number] = [e / len, n / len], spot = (s: number) => shift(c[i], dir[0] * (s - before), dir[1] * (s - before))
+        if (last && !hidden(before)) {
+          // The stand at a corner faces halfway between the two directions.
+          const mid: [number, number] = [last[0] + dir[0], last[1] + dir[1]]
+          const way = Math.hypot(...mid) > 0.05 ? mid : dir
+          add('bend', c[i], way, H); add('stand', c[i], way)
+        }
+        const cuts = [before, before + len, ...under.flat().filter((s) => s > before && s < before + len)].sort((a, b) => a - b)
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const a = cuts[k], b = cuts[k + 1]
+          if (hidden((a + b) / 2) || b - a < 0.05) continue
+          const count = Math.max(1, Math.round((b - a) / SPAN[kind]))
+          for (let j = 0; j < count; j++) {
+            const s0 = spot(a + ((b - a) * j) / count), s1 = spot(a + ((b - a) * (j + 1)) / count)
+            const p = put(s0, H), q = put(s1, H), way = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), long = way.length()
+            parts.push({ name: 'span', at: p, turn: facing(way.normalize(), new THREE.Vector3(...localFrame(s0.lon, s0.lat).up)), stretch: long / SPAN[kind], size: 1 })
+            if (j) add('stand', s0, dir)
+          }
+        }
+        for (const [a, b] of under) {
+          if (a > before && a <= before + len) add('dive', spot(a), dir)
+          if (b >= before && b < before + len && b < total) add('dive', spot(b), [-dir[0], -dir[1]])
+        }
+        before += len; last = dir
+      }
+      const [e, n] = offset(c[0], c[1]), [e2, n2] = offset(c.at(-2)!, c.at(-1)!)
+      if (l.from) add('end', c[0], [-e, -n])
+      if (l.to) add('end', c.at(-1)!, [e2, n2])
+    }
+    const w = walk(c, 10), up = l.kind === 'road' ? 0.5 : HIGH[l.kind]
+    return {
+      key, parts, road, origin: toXYZ(first.lon, first.lat, 0),
+      strip: w.map(({ at }) => put(at, up)),
+      steep: w.map(({ s }) => !!steep?.steep.some(([a, b]) => s > a - 5 && s < b + 5)),
+    }
+  }
+
+  /** The road surface: packed in the middle, with loose soil pushed to both sides. */
+  private pave(l: Link, c: Spot[], others: Spot[][], height: (s: Spot) => number, planet: Planet) {
+    const w = walk(c, Math.max(1.5, lengthOf(c) / 2500)), wide = ACROSS.length
+    const o = toXYZ(c[0].lon, c[0].lat, 0), pos = new Float32Array(w.length * wide * 3), road = new Float32Array(w.length * wide * 2), index: number[] = []
+    w.forEach(({ at, dir: [e, n], s }, i) => ACROSS.forEach(([x, up], k) => {
+      const q = shift(at, n * x, -e * x), edge = Math.abs(x) > 4
+      // Where two roads meet there is no soil edge, so that both stay open.
+      const open = edge && others.some((r) => (nearest(r, q)?.d ?? 99) < 5.2)
+      const lump = edge && up > 0 ? (hash(i * 1.7 + k * 13) - 0.4) * 0.14 : 0
+      const p = toXYZ(q.lon, q.lat, height(q) + (open ? -0.3 : up + lump) + (l.n % 7) * 0.012), j = i * wide + k
+      pos.set([p[0] - o[0], p[1] - o[1], p[2] - o[2]], j * 3)
+      road.set([x, s], j * 2)
+      if (i && k) index.push(j - wide - 1, j - wide, j, j - wide - 1, j, j - 1)
+    }))
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('road', new THREE.BufferAttribute(road, 2))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    // Make sure the normals point up, whichever way the triangles go round.
+    const up = localFrame(c[0].lon, c[0].lat).up, nor = g.getAttribute('normal') as THREE.BufferAttribute, m = Math.floor(wide / 2) * 3
+    if (nor.array[m] * up[0] + nor.array[m + 1] * up[1] + nor.array[m + 2] * up[2] < 0) for (let i = 0; i < nor.array.length; i++) nor.array[i] *= -1
+    this.roadMat ??= new THREE.ShaderMaterial({ vertexShader: roadVertex, fragmentShader: roadFragment, uniforms: { ...planet.shared, ...planet.marks }, transparent: true, depthWrite: true, side: THREE.DoubleSide })
+    const mesh = new THREE.Mesh(g, this.roadMat)
+    mesh.frustumCulled = false
+    return mesh
+  }
+
+  update(planet: Planet, eye: Vec3, altitude: number, items: Placed[], shown: Shown[], links: Link[], steep: (l: Link) => Profile | null | undefined, selected: string | null, draft: Draft | null) {
+    for (const k of LINK_KINDS) if (links.some((l) => l.kind === k) || draft?.kind === k) this.load(k)
+    // Building sites are levelled, and lines climb their soft edges.
+    const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship' && s.p.kind !== 'reactor')
+    const height = (s: Spot) => {
+      let h = planet.groundAt(s.lon, s.lat)?.height ?? 0
+      for (const { p, h: base } of sites) {
+        if (Math.abs(s.lat - p.lat) > 0.002) continue
+        const f = CATALOG[p.kind].foot!, [x, y] = inside(p, s)
+        const out = f.round ? Math.hypot(x, y) - f.w / 2 : Math.hypot(Math.max(0, Math.abs(x) - f.w / 2), Math.max(0, Math.abs(y) - f.d / 2))
+        if (out < 12) h = Math.max(h, base + 0.2 - Math.max(0, out) * 0.62)
+      }
+      return h
+    }
+    const now = performance.now(), fresh = planet.version !== this.seen
+    // Lines catch up with finer ground a few times a second at most.
+    const redo = fresh && (planet.idle || now - this.when > 500)
+    if (redo) { this.seen = planet.version; this.when = now }
+    this.settled = !fresh || redo
+    if (!this.settled) setTimeout(() => this.onChange(), 120)
+    const bases = sites.map((s) => s.h.toFixed(1)).join(), roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(course(l, items))).join()
+    let changed = false
+    const live = new Set<string>()
+    for (const l of links) {
+      live.add(l.id)
+      const p = steep(l), key = `${this.seen}|${bases}|${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`
+      if (this.built.get(l.id)?.key === key) continue
+      this.forget(l.id)
+      const b = this.build(l, key, links, items, height, planet, p ?? null)
+      if (b.road) this.roads.add(b.road)
+      this.built.set(l.id, b)
+      changed = true
+    }
+    for (const id of this.built.keys()) if (!live.has(id)) { this.forget(id); changed = true }
+    for (const b of this.built.values()) b.road?.position.set(b.origin[0] - eye[0], b.origin[1] - eye[1], b.origin[2] - eye[2])
+
+    const look = `${selected}|${JSON.stringify(draft)}`
+    const moved = this.anchor ? dist(this.anchor, eye) : Infinity
+    if (changed || look !== this.look || moved > Math.max(4, altitude * 0.04)) {
+      this.look = look
+      this.anchor = [...eye]
+      this.fill(eye, links)
+      this.draw(eye, links, selected, draft, items, height)
+    }
+    const a = this.anchor!
+    for (const o of [this.parts, this.thin, this.bold]) o.position.set(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2])
+    // Rings mark where the line being drawn starts and bends.
+    if (draft) {
+      const { marks } = planet, ring = (s: Spot, r: number) => {
+        const i = marks.uRings.value
+        if (i >= 8) return
+        const p = toXYZ(s.lon, s.lat, height(s))
+        marks.uRing.value[i].set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2], r)
+        marks.uRings.value = i + 1
+      }
+      const from = items.find((p) => p.id === draft.from)
+      if (from) ring(from, CATALOG[from.kind].radius)
+      for (const s of draft.pts.slice(-6)) ring(s, Math.max(3, altitude * 0.008))
+    }
+  }
+
+  /** Chooses which parts to show, and hands them to the graphics card in one go per kind of part. */
+  private fill(eye: Vec3, links: Link[]) {
+    const lists = new Map<string, Part[]>()
+    for (const l of links) for (const p of this.built.get(l.id)!.parts) {
+      const d = dist(p.at, eye), low = d > FAR[p.name] && FAR[`${p.name}_lo`], name = low ? `${p.name}_lo` : p.name
+      if (d > FAR[name]) continue
+      const k = `${l.kind}/${name}`
+      let list = lists.get(k)
+      if (!list) lists.set(k, (list = []))
+      list.push(p)
+    }
+    const m = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3()
+    for (const [k, b] of this.batches) if (!lists.has(k)) for (const x of b.meshes) x.count = 0
+    for (const [k, list] of lists) {
+      const [kind, name] = k.split('/') as [LinkKind, string], pieces = this.models.get(kind)?.get(name)
+      if (!pieces) continue
+      let b = this.batches.get(k)
+      if (!b || b.room < list.length) {
+        for (const x of b?.meshes ?? []) { this.parts.remove(x); x.dispose() }
+        const room = Math.ceil(list.length * 1.5) + 8
+        b = { room, meshes: pieces.map((q) => { const x = new THREE.InstancedMesh(q.geometry, q.material, room); x.frustumCulled = false; this.parts.add(x); return x }) }
+        this.batches.set(k, b)
+      }
+      list.forEach((p, i) => {
+        m.compose(at.set(p.at[0] - eye[0], p.at[1] - eye[1], p.at[2] - eye[2]), p.turn, size.set(p.size, p.size, p.size * p.stretch))
+        for (const x of b.meshes) x.setMatrixAt(i, m)
+      })
+      for (const x of b.meshes) { x.count = list.length; x.instanceMatrix.needsUpdate = true }
+    }
+  }
+
+  /** Coloured lines: thin ones for what is far away, and bold ones for what is chosen, drawn or too steep. */
+  private draw(eye: Vec3, links: Link[], selected: string | null, draft: Draft | null, items: Placed[], height: (s: Spot) => number) {
+    const thin: number[] = [], thinC: number[] = [], bold: number[] = [], boldC: number[] = []
+    const col = new THREE.Color()
+    const seg = (pos: number[], cols: number[], a: Vec3, b: Vec3, c: number) => {
+      // Slightly nearer than it is, so that the ground does not cover it.
+      for (const p of [a, b]) for (let i = 0; i < 3; i++) pos.push((p[i] - eye[i]) * 0.993)
+      col.set(c)
+      cols.push(col.r, col.g, col.b, col.r, col.g, col.b)
+    }
+    for (const l of links) {
+      const { strip, steep } = this.built.get(l.id)!, on = l.id === selected
+      for (let i = 0; i + 1 < strip.length; i++) {
+        const a = strip[i], b = strip[i + 1]
+        if (steep[i] || steep[i + 1]) seg(bold, boldC, a, b, 0xff9d1e)
+        else if (on) seg(bold, boldC, a, b, 0xffffff)
+        else if (dist(a, eye) > THIN[l.kind]) seg(thin, thinC, a, b, LINKS[l.kind].colour)
+      }
+    }
+    if (draft) {
+      const c = walk(course({ ...draft, to: null }, items), 10).map(({ at }) => toXYZ(at.lon, at.lat, height(at) + 0.8))
+      for (let i = 0; i + 1 < c.length; i++) seg(bold, boldC, c[i], c[i + 1], 0xffffff)
+    }
+    for (const [o, pos, cols] of [[this.thin, thin, thinC], [this.bold, bold, boldC]] as const) {
+      o.visible = pos.length > 0
+      if (!pos.length) continue
+      o.geometry.dispose()
+      o.geometry = new LineSegmentsGeometry()
+      o.geometry.setPositions(pos)
+      o.geometry.setColors(cols)
+    }
+  }
+
+  /** The line nearest to a pixel, if it is close enough to have been meant. */
+  hit(x: number, y: number, eye: Vec3, cam: THREE.Camera, size: { width: number; height: number }): string | null {
+    const v = new THREE.Vector3(), at = (p: Vec3) => {
+      v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
+      const far = v.length()
+      v.project(cam)
+      return v.z < 1 ? [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height, far] : null
+    }
+    let best: string | null = null, close = Infinity
+    for (const [id, b] of this.built) for (let i = 0; i + 1 < b.strip.length; i++) {
+      const p = at(b.strip[i]), q = at(b.strip[i + 1])
+      if (!p || !q) continue
+      const dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy
+      const t = l2 ? Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / l2)) : 0
+      // A road can be tapped anywhere on its surface.
+      const wide = b.road ? (4 / p[2]) * size.height * 1.1 : 0
+      const d = Math.hypot(p[0] + dx * t - x, p[1] + dy * t - y) - wide
+      if (d < 16 && Math.max(d, 0) + wide * 0.01 < close) { close = Math.max(d, 0) + wide * 0.01; best = id }
+    }
+    return best
+  }
+
+  private forget(id: string) {
+    const b = this.built.get(id)
+    if (b?.road) { this.roads.remove(b.road); b.road.geometry.dispose() }
+    this.built.delete(id)
+  }
+
+  dispose() {
+    for (const id of [...this.built.keys()]) this.forget(id)
+    for (const b of this.batches.values()) for (const m of b.meshes) m.dispose()
+    for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) { q.geometry.dispose(); q.material.dispose() }
+    for (const o of [this.thin, this.bold]) { o.geometry.dispose(); o.material.dispose() }
+    this.roadMat?.dispose()
+  }
+}
+
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+/** Turns a part so that its line runs along d. Parts run towards -z in the files. */
+function facing(d: THREE.Vector3, up: THREE.Vector3) {
+  const right = new THREE.Vector3().crossVectors(d, up).normalize(), top = new THREE.Vector3().crossVectors(right, d)
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, top, d.clone().negate()))
+}

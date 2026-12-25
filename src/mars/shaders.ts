@@ -16,41 +16,11 @@ const haze = /* glsl */ `
   float daylight(vec3 p) { return smoothstep(-0.12, 0.35, dot(normalize(p - uCentre), uSun)); }
 `
 
-export const tileVertex = /* glsl */ `
-  varying vec2 vUv; varying vec3 vN; varying vec3 vP;
-  void main() {
-    vUv = uv; vN = normal;
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vP = w.xyz;
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`
-
-export const tileFragment = /* glsl */ `
-  ${haze}
-  uniform sampler2D uColor, uGray, uDetail;
-  uniform vec3 uColorUv, uGrayUv, uDetailUv;
-  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
-  // Things placed on the ground: rounded bars that cast shadows, and distance rings.
-  uniform int uBars, uRings;
+/** Shadows of placed objects, as rounded bars. */
+const shadows = /* glsl */ `
+  uniform int uBars;
   uniform vec3 uBarA[24], uBarB[24];
   uniform float uBarR[24];
-  uniform vec4 uRing[8];
-  // Signs of buried ice, as sharp squares: which depth to show (0 to 2), or -1 for none.
-  uniform sampler2D uIce;
-  uniform int uIceDepth;
-  vec3 iceTint(vec3 lit, vec3 up, float day) {
-    float lat = degrees(asin(clamp(up.y, -1.0, 1.0))), lon = degrees(atan(-up.z, up.x));
-    if (abs(lat) >= 60.0) return lit;
-    vec4 t = texture2D(uIce, vec2((lon + 180.0) / 360.0, (60.0 - lat) / 120.0));
-    float raw = uIceDepth == 0 ? t.r : uIceDepth == 1 ? t.g : t.b;
-    if (raw < 0.002) return lit;
-    float v = (raw * 255.0 - 101.0) / 100.0;
-    vec3 tint = v > 0.0 ? mix(vec3(0.62, 0.66, 0.68), vec3(0.01, 0.20, 0.85), smoothstep(0.05, 0.75, v))
-                        : mix(vec3(0.62, 0.66, 0.68), vec3(0.60, 0.13, 0.02), smoothstep(0.05, 0.5, -v));
-    float shade = clamp(dot(lit, vec3(0.3, 0.6, 0.1)) * 4.2, 0.0, 1.6);
-    return mix(lit, tint * shade, 0.72 * smoothstep(0.0, 0.3, day));
-  }
   /** How much direct sun reaches p past the placed objects. */
   float sunlit(vec3 p) {
     float light = 1.0;
@@ -66,6 +36,42 @@ export const tileFragment = /* glsl */ `
       light = min(light, smoothstep(uBarR[i] - 0.2 - s * 0.006, uBarR[i] + 0.2 + s * 0.006, gap));
     }
     return light;
+  }
+`
+
+export const tileVertex = /* glsl */ `
+  varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+  void main() {
+    vUv = uv; vN = normal;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vP = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`
+
+export const tileFragment = /* glsl */ `
+  ${haze}
+  ${shadows}
+  uniform sampler2D uColor, uGray, uDetail;
+  uniform vec3 uColorUv, uGrayUv, uDetailUv;
+  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
+  // Things placed on the ground: rounded bars that cast shadows, and distance rings.
+  uniform int uRings;
+  uniform vec4 uRing[8];
+  // Signs of buried ice, as sharp squares: which depth to show (0 to 2), or -1 for none.
+  uniform sampler2D uIce;
+  uniform int uIceDepth;
+  vec3 iceTint(vec3 lit, vec3 up, float day) {
+    float lat = degrees(asin(clamp(up.y, -1.0, 1.0))), lon = degrees(atan(-up.z, up.x));
+    if (abs(lat) >= 60.0) return lit;
+    vec4 t = texture2D(uIce, vec2((lon + 180.0) / 360.0, (60.0 - lat) / 120.0));
+    float raw = uIceDepth == 0 ? t.r : uIceDepth == 1 ? t.g : t.b;
+    if (raw < 0.002) return lit;
+    float v = (raw * 255.0 - 101.0) / 100.0;
+    vec3 tint = v > 0.0 ? mix(vec3(0.62, 0.66, 0.68), vec3(0.01, 0.20, 0.85), smoothstep(0.05, 0.75, v))
+                        : mix(vec3(0.62, 0.66, 0.68), vec3(0.60, 0.13, 0.02), smoothstep(0.05, 0.5, -v));
+    float shade = clamp(dot(lit, vec3(0.3, 0.6, 0.1)) * 4.2, 0.0, 1.6);
+    return mix(lit, tint * shade, 0.72 * smoothstep(0.0, 0.3, day));
   }
   varying vec2 vUv; varying vec3 vN; varying vec3 vP;
   vec2 at(vec3 t) { return vUv * t.x + t.yz; }
@@ -164,6 +170,61 @@ export const skyFragment = /* glsl */ `
     float star = step(0.9982, hash(cell)) * smoothstep(0.30, 0.05, length(fract(dir * 260.0) - 0.5));
     col += star * 0.7 * (1.0 - a) * (1.0 - a);
     gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`
+
+/** Packed soil roads. vRoad is metres across from the middle, then metres along. */
+export const roadVertex = /* glsl */ `
+  attribute vec2 road;
+  varying vec2 vRoad; varying vec3 vN; varying vec3 vP;
+  void main() {
+    vRoad = road; vN = normal;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vP = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    // Counts as slightly nearer when deciding what is in front, so coarse ground far away can't cover it.
+    vec4 near = projectionMatrix * viewMatrix * vec4(w.xyz * 0.996, 1.0);
+    gl_Position.z = near.z / near.w * gl_Position.w;
+  }
+`
+
+export const roadFragment = /* glsl */ `
+  ${haze}
+  ${shadows}
+  varying vec2 vRoad; varying vec3 vN; varying vec3 vP;
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    float dist = length(vP), px = max(length(dFdx(vRoad)), length(dFdy(vRoad)));
+    float x = vRoad.x, y = vRoad.y, a = abs(x);
+    // Fine marks fade out once they are smaller than a pixel.
+    float fine = 1.0 - smoothstep(0.03, 0.12, px), mid = 1.0 - smoothstep(0.25, 1.0, px);
+    float grain = (noise(vRoad * 26.0) - 0.5) * fine + (noise(vRoad * 7.0) - 0.5) * 0.7 * mid;
+    float patches = noise(vec2(x * 0.5, y * 0.12)) - 0.5;
+    // Two lanes with two wheel tracks each, wandering a little.
+    float wander = (noise(vec2(y * 0.035, sign(x) * 7.0)) - 0.5) * 0.5;
+    float lane = abs(a + wander * sign(x) - 2.0);
+    float track = 1.0 - smoothstep(0.26, 0.42, abs(lane - 0.95));
+    float cleat = smoothstep(0.25, 0.5, abs(fract(y / 0.22 + abs(lane - 0.95) * 1.6) - 0.5) * 2.0);
+    // Shallow grooves left by the grader's blade.
+    float blade = sin(x * 34.0 + noise(vec2(x * 3.0, y * 0.3)) * 5.0) * 0.5 * fine;
+    float loose = smoothstep(3.75, 4.25, a);
+    float tone = 0.80 + 0.16 * patches + 0.22 * grain + 0.05 * blade * (1.0 - track);
+    tone *= 1.0 - track * (0.20 + 0.16 * cleat * fine) * (1.0 - loose);
+    tone = mix(tone, 1.06 + 0.35 * grain + 0.2 * patches, loose);
+    // The outer edge melts into the ground.
+    float edge = smoothstep(5.45, 4.9 + 0.35 * noise(vec2(y * 0.9, sign(x) * 3.0)), a);
+    if (edge < 0.02) discard;
+    vec3 albedo = vec3(0.318, 0.148, 0.097) * tone;
+    vec3 n = normalize(vN);
+    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0);
+    vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
+    float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
+    gl_FragColor = vec4(mix(lit, DUST * day, f * 0.86), edge);
     #include <colorspace_fragment>
   }
 `
