@@ -193,7 +193,7 @@ export function App() {
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
-              <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open Supplies, then “Change the numbers”, to see the source of each one.</dd>
+              <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>

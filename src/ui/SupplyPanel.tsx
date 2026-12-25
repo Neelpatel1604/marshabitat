@@ -13,9 +13,9 @@ function Numbers({ onBack }: { onBack: () => void }) {
   const { settings, adjust, resetSettings } = usePlan(), changed = Object.keys(settings).length > 0
   return (
     <section className="card supply" aria-label="Numbers and sources">
-      <div className="top"><h2>Numbers and sources</h2><button className="x" onClick={onBack} aria-label="Back to supplies">×</button></div>
+      <div className="top"><h2>Numbers and sources</h2><button className="x" onClick={onBack} aria-label="Close numbers">×</button></div>
       <p className="soft">Move a slider to try a different value. Your changes are saved with the plan.</p>
-      <div className="row"><button onClick={onBack}>Back to supplies</button><button onClick={resetSettings} disabled={!changed}>Reset all</button></div>
+      <div className="row"><button onClick={onBack}>Back to the check</button><button onClick={resetSettings} disabled={!changed}>Reset all</button></div>
       <ul className="numbers">
         {SETTING_KEYS.map((k) => {
           const s = SETTINGS[k], v = settings[k] ?? START[k]
@@ -38,12 +38,12 @@ function Numbers({ onBack }: { onBack: () => void }) {
 export function SupplyPanel({ supply, onClose }: { supply: Supply; onClose: () => void }) {
   const [numbers, setNumbers] = useState(false)
   if (numbers) return <Numbers onBack={() => setNumbers(false)} />
-  const lines = report(supply), short = lines.filter((l) => l.state === 'short').length
+  const all = report(supply), lines = [...all.filter((l) => l.state === 'short'), ...all.filter((l) => l.state === 'ok')], short = lines.filter((l) => l.state === 'short').length
   const { tending, robots } = supply.food, crew = Math.max(0, tending - robots) / Math.max(1, supply.crew)
   const top = Math.max(1, ...WEATHERS.flatMap((w) => [supply.power[w].made, supply.power[w].need]))
   return (
-    <section className="card supply" aria-label="Supplies">
-      <div className="top"><h2>Supplies for {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supplies">×</button></div>
+    <section className="card supply" aria-label="Supply check">
+      <div className="top"><h2>Supplies for {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
       <p role="status" className={short ? 'bad' : 'fine'}>{short ? `${short} of ${lines.length} fall short.` : 'This base has enough of everything we check.'}</p>
       <ul className="checks">
         {lines.map((l) => (

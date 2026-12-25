@@ -134,3 +134,5 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .supply .row { margin-bottom: 8px; }
 .row button:disabled { opacity: .5; cursor: default; }
 @media (min-width: 900px) { .corner:has(.supply) { width: 430px; } }
+/* On a phone the panel needs the room, so the map buttons step aside. */
+@media (max-width: 480px) { .stage:has(.supply) .tools { display: none; } }

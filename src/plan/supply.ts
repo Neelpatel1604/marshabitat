@@ -122,7 +122,7 @@ export interface Supply {
   water: { made: number; people: number; crops: number; fuel: number; wells: number; ok: boolean }
   /** People whose habitat has the power and water to make oxygen, and kg a day. */
   oxygen: { people: number; need: number; ok: boolean }
-  food: { fed: number; grown: number; packed: number; days: number; ok: boolean; tending: number; robots: number }
+  food: { fed: number; could: number; grown: number; packed: number; days: number; ok: boolean; tending: number; robots: number }
   fuel: { plants: number; perDay: number; days: number; goal: number; limit: 'power' | 'water' | 'plants' | 'store' | null; kw: number; water: number; ok: boolean }
 }
 
@@ -179,7 +179,7 @@ export function supplies(items: Placed[], links: Link[], change: Partial<Setting
     power: Object.fromEntries(WEATHERS.map((w) => [w, by[w].total])) as Record<Weather, Power>,
     water: { made, people, crops: cropWater, fuel: wantWater, wells: Math.max(0, Math.ceil(short / WELL - 1e-6)), ok: beds > 0 && !dry && made >= people + cropWater - 1e-6 },
     oxygen: { people: Math.min(s.crew, breathing), need: s.crew * OXYGEN, ok: breathing >= s.crew - 1e-6 },
-    food: { fed, grown, packed, days, ok: days >= WINDOW, tending: count('greenhouse') * BEDS_AREA * TENDING, robots: count('robot') * 4 * s.robot },
+    food: { fed, could: (count('greenhouse') * BEDS_AREA) / s.area, grown, packed, days, ok: days >= WINDOW, tending: count('greenhouse') * BEDS_AREA * TENDING, robots: count('robot') * 4 * s.robot },
     fuel: {
       plants, perDay, days: goal ? fuelDays : 0, goal, kw: (goal / WINDOW) * (s.energy / 24), water: (goal / WINDOW) * FUEL_WATER,
       limit: !goal ? null : store ? 'store' : fuelDays <= WINDOW + 1e-6 ? null : thirsty && thirsty >= hungry ? 'water' : hungry ? 'power' : 'plants',
@@ -219,7 +219,8 @@ export function report(s: Supply): Line[] {
     s.beds === 0 ? 'Add a habitat and join it to an ice well.' : a.made >= basic ? 'There is enough, but it doesn’t reach every building. Check the pipes and the power.' : `Add ${many(Math.max(1, a.wells), 'ice well')}, with power and pipes.`)
 
   const f = s.food
-  const grow = f.grown > 0.05 ? ` Greenhouses feed ${f.fed.toFixed(1)} of ${s.crew}.` : ''
+  const less = Math.min(f.could, s.crew) - f.fed > 0.05
+  const grow = f.could ? ` Greenhouses feed ${f.fed.toFixed(1)} of ${s.crew}${less ? `, and would feed ${Math.min(f.could, s.crew).toFixed(1)} with full power and water` : ''}.` : ''
   add('Food', f.ok, Math.min(f.days, WINDOW * 2), WINDOW, f.days === Infinity ? 'Greenhouses grow everything the crew eats.' : `Lasts ${span(f.days)}. The next ships are ${WINDOW} days apart.${grow}`,
     `Bring ${n0(Math.max(1, ((s.crew - f.fed) * PACKED * WINDOW - f.packed) / 1000))} more tonnes of packed food, or add greenhouses.`)
 
