@@ -4,6 +4,7 @@ import { gap, type Warning } from '../plan/checks'
 import { endNames, LINKS, linkTitle, type Link } from '../plan/links'
 import { course, lengthOf, type Profile } from '../plan/route'
 import { usePlan, type Drawing } from '../plan/store'
+import { rating } from '../plan/supply'
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`)
@@ -41,11 +42,11 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; onSupplies: () => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep }: Props) {
-  const { items, links, tool, selected, kept, pick, select, turn, remove } = usePlan()
+export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupplies }: Props) {
+  const { items, links, settings, tool, selected, kept, pick, select, turn, remove } = usePlan()
   const [open, setOpen] = useState(false)
   const one = items.find((p) => p.id === selected), line = links.find((l) => l.id === selected)
 
@@ -80,6 +81,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep }: Props) {
       <section className="card" aria-label="Selected object">
         <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
         <p className="soft">{CATALOG[one.kind].note}</p>
+        {rating(one, settings) && <p>{rating(one, settings)}</p>}
         <Problems list={warnings.get(one.id) ?? []} fine="No problems found here." />
         <div className="row">
           <button onClick={() => goTo(one)}>Look closer</button>
@@ -102,6 +104,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep }: Props) {
         <span className={bad ? 'bad' : ''}>{bad ? `${bad} with warnings` : 'no warnings'}</span>
         {!!todo && <span className="todo-text">{todo} still to connect</span>}
       </button>
+      <button className="sum supplies" onClick={onSupplies}><b>Supplies</b><span className={short ? 'bad' : 'fine'}>{short ? `${short} short` : 'enough'}</span><i aria-hidden="true">›</i></button>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">
         {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}

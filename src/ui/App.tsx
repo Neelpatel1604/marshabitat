@@ -8,11 +8,13 @@ import { check, type Warning } from '../plan/checks'
 import { usePlan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { checkLink, course } from '../plan/route'
+import { report, supplies } from '../plan/supply'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
 import { IcePanel } from './IcePanel'
 import { MarsView, PLACE_RANGE, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
+import { SupplyPanel } from './SupplyPanel'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 ? `${num(m / 1000, 1)} km` : `${num(m)} m`)
@@ -44,7 +46,7 @@ export function App() {
   const [ice, setIce] = useState<number | null>(null)
   const [iceMap, setIceMap] = useState<IceMap | null>(null)
   const [noIce, setNoIce] = useState(false)
-  const { items, links, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
+  const { items, links, settings, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
   const steep = useRoads(src, links, items)
   const warnings = useMemo(() => {
@@ -54,6 +56,9 @@ export function App() {
       ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
     ])
   }, [items, links, ground, steep])
+  const supply = useMemo(() => supplies(items, links, settings), [items, links, settings])
+  const short = useMemo(() => report(supply).filter((l) => l.state === 'short').length, [supply])
+  const [showSupply, setShowSupply] = useState(false)
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
@@ -64,16 +69,18 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else select(null) }
+      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else setShowSupply(false) }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [undo, redo, pick, select, remove, selected, tool, about, group])
+  /** The supplies panel takes the corner when nothing else needs it. */
+  const inSupply = showSupply && !group && !tool && !selected
 
   const showIce = () => {
     if (ice !== null) { setIce(null); return }
-    setIce(0); setGroup(null); setNoIce(false)
+    setIce(0); setGroup(null); setShowSupply(false); setNoIce(false)
     loadIce().then(setIceMap, () => setNoIce(true))
   }
   const goTo = (p: Placed) => {
@@ -139,8 +146,8 @@ export function App() {
       {read?.ready && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
-          {ice !== null && !group && !tool && !selected && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} />}
+          {ice !== null && !group && !tool && !selected && !inSupply && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSupply ? <SupplyPanel supply={supply} onClose={() => setShowSupply(false)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} onSupplies={() => setShowSupply(true)} />}
         </div>
       )}
       </div>
@@ -186,6 +193,7 @@ export function App() {
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
+              <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open Supplies, then “Change the numbers”, to see the source of each one.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>
