@@ -69,14 +69,16 @@ export function App() {
       links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(steps[view].late.map((l) => l.id)),
     }
   }, [items, links, ships, steps, view])
+  // Spacing counts everything planned, so that nothing gets built where something comes later.
+  // It is slow to measure, so it is kept apart from what changes with the year or a slider.
+  const spacing = useMemo(() => new Map<string, Warning[]>([
+    ...items.map((p) => [p.id, check(p, items, ground)] as [string, Warning[]]),
+    ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
+  ]), [items, links, ground, steep])
   const warnings = useMemo(() => {
-    // Spacing counts everything planned, so that nothing gets built where something comes later.
     const todo = unconnected(items.filter((p) => !now.later.has(p.id)), now.links)
-    return new Map<string, Warning[]>([
-      ...items.map((p) => [p.id, [...check(p, items, ground), ...(todo.get(p.id) ?? [])]] as [string, Warning[]]),
-      ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
-    ])
-  }, [items, links, now, ground, steep])
+    return new Map([...spacing].map(([id, w]) => [id, [...w, ...(todo.get(id) ?? [])]]))
+  }, [items, now, spacing])
   const living = people(ships, view ?? Infinity), waiting = !living
   const next = Math.min(...ships.filter((s) => s.crew && s.window > (view ?? Infinity)).map((s) => s.window))
   const crew = living || (Number.isFinite(next) ? people(ships, next) : settings.first ?? START.first)

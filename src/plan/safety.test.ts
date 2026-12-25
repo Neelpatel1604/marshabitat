@@ -58,6 +58,20 @@ describe('each check fails for its own reason', () => {
   })
 })
 
+describe('a spare', () => {
+  it('has to be joined to the part that needs it', () => {
+    // Cutting the cable to the far reactors leaves one reactor for everything, and it has no spare.
+    const b = example(); b.links = b.links.filter((l) => l.id !== 'ex-cable-1')
+    const c = run(b, { flight: 120 }).crews[0].checks.find((x) => x.name === 'Something can break')!
+    expect(c.ok).toBe(false)
+  })
+  it('is asked for by name', () => {
+    const b = example(); b.items = b.items.map((p) => (p.id === 'ex-well-1' ? { ...p, kind: 'tanks' as const } : p))
+    const c = run(b).crews[0].checks.find((x) => x.name === 'Something can break')!
+    expect(c.text).toContain('Ice well 2'); expect(c.text).not.toContain('Reactor'); expect(c.fix).toContain('spare ice well')
+  })
+})
+
 describe('the crew date', () => {
   it('moves later when the plan is late', () => { const b = example(); b.ships[3].window = 4; expect(run(b).earliest).toBe(6) })
   it('is null when the base never works', () => expect(run(without('well')).earliest).toBe(null))

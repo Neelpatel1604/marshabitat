@@ -63,7 +63,16 @@ function fuelBy(day: number, plan: Plan, done: Map<string, number>) {
 const BREAKS: Kind[] = ['reactor', 'solar', 'habitat', 'well']
 /** Everything the base cannot do without. A broken thing still passes on power and water. */
 function weak(b: { items: Placed[]; links: Link[] }, s: Settings, crew: number) {
-  return b.items.filter((p) => BREAKS.includes(p.kind) && vital({ ...b, items: b.items.map((o) => (o === p ? { ...o, kind: 'pad' as const } : o)) }, s, crew).length)
+  // Two of a kind on the same cables and pipes are interchangeable, so one test answers for both.
+  const group = new Map<string, string>(), tested = new Map<string, boolean>()
+  for (const line of ['cable', 'water'] as const) networks(line, b.items, b.links).forEach((l, i) => l.forEach((p) => group.set(p.id, `${group.get(p.id) ?? ''} ${i}`)))
+  return b.items.filter((p) => {
+    if (!BREAKS.includes(p.kind)) return false
+    const key = `${p.kind}${group.get(p.id)}`
+    let bad = tested.get(key)
+    if (bad === undefined) tested.set(key, (bad = vital({ ...b, items: b.items.map((o) => (o === p ? { ...o, kind: 'pad' as const } : o)) }, s, crew).length > 0))
+    return bad
+  })
 }
 
 /** The six checks for people who leave Earth in this window. */
