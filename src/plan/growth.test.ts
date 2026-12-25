@@ -40,6 +40,7 @@ describe('ships', () => {
 })
 
 describe('building', () => {
+  it('counts ships that are too heavy', () => { expect(stages(add('a', 'fuel', 2), [], [A], S)[0].heavy).toBe(1); expect(stages(add('a', 'fuel'), [], [A], S)[0].heavy).toBe(0) })
   it('builds nothing without robots or people', () => {
     const [s] = stages(starter(), [], [A], S)
     expect(s.days).toBe(Infinity); expect(s.late).toHaveLength(8); expect(s.ready.size).toBe(0)
@@ -65,6 +66,8 @@ describe('building', () => {
     const [x, y] = [...add('a', 'habitat'), ...add('c', 'reactor')], [l] = join('cable', [x, y])
     expect(linkWindow(l, [x, y], [A, B, C])).toBe(2)
     expect(linkWindow({ ...l, kind: 'road', from: null, to: null, window: 1 }, [x, y], [A, B, C])).toBe(1)
+    const [p, q] = add('a', 'habitat', 2), [m] = join('cable', [p, q])
+    expect(linkWindow({ ...m, window: 2 }, [p, q], [A, B, C])).toBe(0)
   })
 })
 

@@ -31,6 +31,7 @@ export function parseLinks(text: string | null, items: Placed[]): Link[] {
   try {
     const d = JSON.parse(text)
     if (d?.version !== VERSION || !Array.isArray(d.links)) return []
+    const inTime = (w: unknown) => Number.isInteger(w) && (w as number) >= 0 && (w as number) < WINDOWS.length
     const seen = new Set(items.map((p) => p.id)), kind = new Map(items.map((p) => [p.id, p.kind]))
     return d.links.filter((l: Link) => {
       if (!l || typeof l.id !== 'string' || seen.has(l.id) || !LINK_KINDS.includes(l.kind) || !Number.isFinite(l.n) || !Array.isArray(l.pts)) return false
@@ -39,7 +40,7 @@ export function parseLinks(text: string | null, items: Placed[]): Link[] {
         && fits(l.from) && fits(l.to) && (l.from !== l.to || l.pts.length > 1) && corners(l, items).length > 1
       if (ok) seen.add(l.id)
       return ok
-    })
+    }).map(({ window, ...l }: Link) => (inTime(window) ? { ...l, window } : l))
   } catch { return [] }
 }
 /** Reads the numbers that were changed from their starting values. */

@@ -42,10 +42,11 @@ export function soil(k: Kind) {
 }
 
 export const windowOf = (p: Placed, ships: Ship[]) => ships.find((s) => s.id === p.ship)?.window ?? 0
-/** A line can be laid once everything it joins has landed. */
+/** A line can be laid once everything it joins has landed. Only a road with an open end has a window of its own. */
 export function linkWindow(l: Link, items: Placed[], ships: Ship[]) {
   const end = (id: string | null) => { const p = id && items.find((o) => o.id === id); return p ? windowOf(p, ships) : 0 }
-  return Math.max(l.window ?? 0, end(l.from), end(l.to))
+  const own = l.from && l.to ? 0 : l.window ?? 0
+  return Math.max(own, end(l.from), end(l.to))
 }
 export const cargo = (ship: string, items: Placed[], s: Pick<Settings, 'packed'> = START) => items.filter((p) => p.ship === ship).reduce((a, p) => a + tonnes(p.kind, s), 0)
 export const people = (ships: Ship[], window: number) => ships.reduce((a, s) => a + (s.window <= window ? s.crew : 0), 0)
@@ -87,6 +88,8 @@ export interface Stage {
   people: number
   landing: number
   ships: number
+  /** Ships carrying more than they can. */
+  heavy: number
   cargo: number
   /** Tonnes of packed food brought to refill what was eaten, and ships needed for what does not fit. */
   refill: number
@@ -147,7 +150,7 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
     const load = here.reduce((a, o) => a + cargo(o.id, items, s), 0)
     const room = here.reduce((a, o) => a + Math.max(0, s.payload - cargo(o.id, items, s)), 0)
     out.push({
-      window: w, people: crew, landing, ships: here.length, cargo: load, refill, extra: Math.max(0, Math.ceil((refill - room) / s.payload - 1e-6)),
+      window: w, people: crew, landing, ships: here.length, heavy: here.filter((o) => cargo(o.id, items, s) > s.payload + 1e-6).length, cargo: load, refill, extra: Math.max(0, Math.ceil((refill - room) / s.payload - 1e-6)),
       hours, dig, days: Math.max(h ? h / hours : 0, d ? d / dig : 0), late, ready: new Set(ready), missing,
     })
     // What they eat until the next ships come has to be brought again.

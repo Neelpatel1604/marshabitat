@@ -139,3 +139,9 @@ test('damaged ships are dropped', () => {
   const ok = { id: 'a', window: 1, crew: 5 }
   expect(store.parseShips(JSON.stringify({ version: 1, ships: [ok, ok, { id: 'b', window: 99, crew: 1 }, { id: 'c', window: 0, crew: -1 }, null] }))).toEqual([ok])
 })
+test('a road with a damaged launch window still opens', () => {
+  const road = { id: 'r', kind: 'road', n: 1, from: null, to: null, pts: [site, { ...site, lat: 39.83 }] }
+  const read = (window: unknown) => store.parseLinks(JSON.stringify({ version: 1, items: [], links: [{ ...road, window }] }), [])[0]
+  expect(read(2).window).toBe(2)
+  for (const w of [99, -1, 1.5, 'x', null]) expect(read(w)).toEqual(road)
+})
