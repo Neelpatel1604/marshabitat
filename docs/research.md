@@ -84,6 +84,20 @@ Each covers a small area. Whether the first one contains the exact EM-16 point h
 - **Food:** about 2.39 kg per person per day, including packaging. ([NASA BVAD 2022](https://ntrs.nasa.gov/api/citations/20210024855/downloads/BVAD_2.15.22-final.pdf), checked in the document)
 - **Robots:** in January 2026 Musk said no Optimus robots were doing useful factory work. Treat robot labour as an adjustable assumption. ([IIoT World](https://www.iiot-world.com/smart-manufacturing/tesla-optimus-manufacturing-2026/), read through a search summary)
 
+## Deliveries and building
+
+- **Launch dates:** the lowest-energy dates from 2028 to 2046 are in NASA's [Mission Design Handbook](https://ntrs.nasa.gov/api/citations/20100037210/downloads/20100037210.pdf), tables 1 and 3 to 11. Those trips take about 6 to 13 months. SpaceX aims for faster ones.
+- **Cargo:** a [2024 study](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf) found that Starship can land 100 t in every window, but with slower flights than SpaceX states.
+- **Habitat:** 19.3 t for four people, in a [NASA comparison](https://ntrs.nasa.gov/api/citations/20180006797/downloads/20180006797.pdf). An earlier [study for six](https://ntrs.nasa.gov/api/citations/20090040343/downloads/20090040343.pdf) gives 21.5 t.
+- **Reactor:** 10.0 t with margins, without its rover. ([40 kW reactor paper](https://ntrs.nasa.gov/api/citations/20220004670/downloads/40%20kW%20Deployable%20FSP%20Paper_FINAL.pdf)) The paper says NASA's goal is 6 t.
+- **Ice well:** 4.8 t, of which 3.2 t is the rover it is built on. ([Hoffman and others](https://ntrs.nasa.gov/api/citations/20180007948/downloads/20180007948.pdf))
+- **Greenhouse equipment:** 101.5 kg per m² of beds, NASA BVAD 2022, table 4-88. It is from 1999, so newer lamps may be lighter.
+- **Fuel plant:** 75 kg for every 2 kg a day, plus 10%, in the 2024 study. We leave out its water mining, because the ice well is separate.
+- **Crew rover:** 5.2 t. ([Rover charging paper](https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf))
+- **Digging:** RASSOR 2.0 has a mass of 66 kg and digs at least 2.7 t a day. ([NASA](https://ntrs.nasa.gov/citations/20210011366))
+- **No source found:** hours to unload and set up cargo, how much soil a site needs moved, and the masses of our solar field, tanks, garage and storage. These are our guesses.
+- **SpaceX's timing:** search results report no Mars cargo before 2028, and a focus on the Moon first. Treat 2028 as the earliest case, not a forecast.
+
 ## Existing tools
 
 - [mars-sim](https://github.com/mars-sim/mars-sim) simulates settlement operations.

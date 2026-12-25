@@ -7,12 +7,15 @@ import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
 import { usePlan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
+import { linkWindow, people, stages, windowOf, WINDOWS } from '../plan/growth'
+import { START } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
 import { report, supplies } from '../plan/supply'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
+import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
-import { MarsView, PLACE_RANGE, type Reading } from './MarsView'
+import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
 import { SupplyPanel } from './SupplyPanel'
 
@@ -46,19 +49,35 @@ export function App() {
   const [ice, setIce] = useState<number | null>(null)
   const [iceMap, setIceMap] = useState<IceMap | null>(null)
   const [noIce, setNoIce] = useState(false)
-  const { items, links, settings, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
+  const { items, links, settings, ships, view, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
   const steep = useRoads(src, links, items)
+  const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
+  /** What has landed and what works in the year being looked at. */
+  const now = useMemo((): Now => {
+    if (view === null) return { later: new Map(), links, building: new Set() }
+    return {
+      later: new Map(items.filter((p) => windowOf(p, ships) > view).map((p) => [p.id, WINDOWS[windowOf(p, ships)].year])),
+      links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(steps[view].late.map((l) => l.id)),
+    }
+  }, [items, links, ships, steps, view])
   const warnings = useMemo(() => {
-    const todo = unconnected(items, links)
+    // Spacing counts everything planned, so that nothing gets built where something comes later.
+    const todo = unconnected(items.filter((p) => !now.later.has(p.id)), now.links)
     return new Map<string, Warning[]>([
       ...items.map((p) => [p.id, [...check(p, items, ground), ...(todo.get(p.id) ?? [])]] as [string, Warning[]]),
       ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
     ])
-  }, [items, links, ground, steep])
-  const supply = useMemo(() => supplies(items, links, settings), [items, links, settings])
-  const short = useMemo(() => report(supply).filter((l) => l.state === 'short').length, [supply])
-  const [showSupply, setShowSupply] = useState(false)
+  }, [items, links, now, ground, steep])
+  const living = people(ships, view ?? Infinity), waiting = !living
+  const next = Math.min(...ships.filter((s) => s.crew && s.window > (view ?? Infinity)).map((s) => s.window))
+  const crew = living || (Number.isFinite(next) ? people(ships, next) : 0)
+  const supply = useMemo(() => {
+    const ok = view === null ? null : steps[view].ready
+    return supplies(ok ? items.filter((p) => ok.has(p.id)) : items, ok ? links.filter((l) => ok.has(l.id)) : links, { ...settings, crew })
+  }, [items, links, settings, steps, view, crew])
+  const short = useMemo(() => (crew ? report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length : null), [supply, crew, waiting])
+  const [side, setSide] = useState<'supply' | 'growth' | null>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
@@ -69,18 +88,18 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else setShowSupply(false) }
+      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else setSide(null) }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [undo, redo, pick, select, remove, selected, tool, about, group])
-  /** The supplies panel takes the corner when nothing else needs it. */
-  const inSupply = showSupply && !group && !tool && !selected
+  /** These panels take the corner when nothing else needs it. */
+  const inSide = !!side && !group && !tool && !selected
 
   const showIce = () => {
     if (ice !== null) { setIce(null); return }
-    setIce(0); setGroup(null); setShowSupply(false); setNoIce(false)
+    setIce(0); setGroup(null); setSide(null); setNoIce(false)
     loadIce().then(setIceMap, () => setNoIce(true))
   }
   const goTo = (p: Placed) => {
@@ -116,7 +135,7 @@ export function App() {
   return (
     <main>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
       <header>
         <h1>Mars habitat planner</h1>
         <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
@@ -146,8 +165,8 @@ export function App() {
       {read?.ready && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
-          {ice !== null && !group && !tool && !selected && !inSupply && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSupply ? <SupplyPanel supply={supply} onClose={() => setShowSupply(false)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} onSupplies={() => setShowSupply(true)} />}
+          {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
         </div>
       )}
       </div>
@@ -194,6 +213,7 @@ export function App() {
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
+              <dt>Growth over time</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>

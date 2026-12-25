@@ -3,7 +3,7 @@ import type { Vec3 } from '../mars/geo'
 export type Kind = 'starship' | 'pad' | 'habitat' | 'greenhouse' | 'storage' | 'solar' | 'reactor'
   | 'well' | 'fuel' | 'tanks' | 'garage' | 'rover' | 'digger' | 'robot'
 
-export interface Placed { id: string; kind: Kind; n: number; lon: number; lat: number; heading: number }
+export interface Placed { id: string; kind: Kind; n: number; lon: number; lat: number; heading: number; /** The Starship that brings it. */ ship?: string }
 
 export interface KindInfo {
   name: string

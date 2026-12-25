@@ -5,7 +5,7 @@ export type LinkKind = 'road' | 'cable' | 'water' | 'gas'
 export interface Spot { lon: number; lat: number }
 
 /** Something long that joins places. Ends are kept as object ids, so they follow when an object moves. */
-export interface Link { id: string; kind: LinkKind; n: number; from: string | null; to: string | null; pts: Spot[] }
+export interface Link { id: string; kind: LinkKind; n: number; from: string | null; to: string | null; pts: Spot[]; /** The launch window it was drawn in, for roads that end on open ground. */ window?: number }
 
 export interface LinkInfo {
   name: string

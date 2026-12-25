@@ -58,6 +58,7 @@ export class LinkView {
   private roadMat: THREE.ShaderMaterial | null = null
   private shadeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide })
   private look = ''
+  private bases = ''
 
   constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
 
@@ -230,17 +231,19 @@ export class LinkView {
     }
     const now = performance.now(), fresh = planet.version !== this.seen
     // Lines catch up with finer ground a few times a second at most.
-    const redo = fresh && (planet.idle || now - this.when > 500)
+    const bases = sites.map((s) => s.p.id + s.h.toFixed(1)).join(), moved0 = bases !== this.bases
+    const redo = moved0 || (fresh && (planet.idle || now - this.when > 500))
+    this.bases = bases
     if (redo) { this.seen = planet.version; this.when = now }
     this.settled = !fresh || redo
     if (!this.settled) setTimeout(() => this.onChange(), 120)
-    const bases = sites.map((s) => s.h.toFixed(1)).join(), paths = new Map(links.map((l) => [l.id, course(l, items)]))
+    const paths = new Map(links.map((l) => [l.id, course(l, items)]))
     const roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(paths.get(l.id))).join()
     let changed = false, late = false
     const live = new Set<string>()
     for (const l of links) {
       live.add(l.id)
-      const p = steep(l), key = `${bases}|${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`, old = this.built.get(l.id)
+      const p = steep(l), key = `${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`, old = this.built.get(l.id)
       if (old?.key === key && !redo && !this.behind.has(l.id)) continue
       // Finer ground elsewhere changes nothing here, so look at the heights along the line first.
       const ground = walk(paths.get(l.id)!, 4).map(({ at }) => height(at))

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { wrapLon } from '../mars/geo'
 import { CATALOG, KINDS, title, type Kind, type Placed } from './catalog'
+import { berth, load, MAX_CREW, newShip, WINDOWS, type Ship } from './growth'
 import { metresApart } from './checks'
 import { canJoin, LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
 import { corners, course, covers, nearest } from './route'
@@ -30,6 +31,7 @@ export function parseLinks(text: string | null, items: Placed[]): Link[] {
   try {
     const d = JSON.parse(text)
     if (d?.version !== VERSION || !Array.isArray(d.links)) return []
+    const inTime = (w: unknown) => Number.isInteger(w) && (w as number) >= 0 && (w as number) < WINDOWS.length
     const seen = new Set(items.map((p) => p.id)), kind = new Map(items.map((p) => [p.id, p.kind]))
     return d.links.filter((l: Link) => {
       if (!l || typeof l.id !== 'string' || seen.has(l.id) || !LINK_KINDS.includes(l.kind) || !Number.isFinite(l.n) || !Array.isArray(l.pts)) return false
@@ -38,24 +40,48 @@ export function parseLinks(text: string | null, items: Placed[]): Link[] {
         && fits(l.from) && fits(l.to) && (l.from !== l.to || l.pts.length > 1) && corners(l, items).length > 1
       if (ok) seen.add(l.id)
       return ok
-    })
+    }).map(({ window, ...l }: Link) => (inTime(window) ? { ...l, window } : l))
   } catch { return [] }
 }
 /** Reads the numbers that were changed from their starting values. */
 export function readSettings(text: string | null): Partial<Settings> {
   try { const d = JSON.parse(text ?? ''); return d?.version === VERSION ? parseSettings(d.settings) : {} } catch { return {} }
 }
-export const writePlan = (items: Placed[], links: Link[] = [], settings: Partial<Settings> = {}) => JSON.stringify({ version: VERSION, items, links, settings })
+/** The people of a plan that has no ships yet: 12 of them, one window after the first cargo. */
+const FIRST_CREW = 12
+/** Reads the ships. Plans from before there were any bring their people in the second window. */
+export function parseShips(text: string | null): Ship[] {
+  try {
+    const d = JSON.parse(text ?? '')
+    if (d?.version === VERSION) {
+      if (Array.isArray(d.ships)) {
+        const seen = new Set<string>()
+        return d.ships.filter((s: Ship) => {
+          const ok = s && typeof s.id === 'string' && !seen.has(s.id) && Number.isInteger(s.window) && s.window >= 0 && s.window < WINDOWS.length && Number.isInteger(s.crew) && s.crew >= 0 && s.crew <= MAX_CREW
+          if (ok) seen.add(s.id)
+          return ok
+        })
+      }
+      const crew = d.settings?.crew
+      if (Number.isInteger(crew) && crew > 0) return [newShip(1, Math.min(crew, MAX_CREW))]
+    }
+  } catch { /* A new plan. */ }
+  return [newShip(1, FIRST_CREW)]
+}
+export const writePlan = (items: Placed[], links: Link[] = [], settings: Partial<Settings> = {}, ships?: Ship[]) => JSON.stringify({ version: VERSION, items, links, settings, ships })
 
 /** Everything that is saved and undone together. */
-interface Doc { items: Placed[]; links: Link[]; settings: Partial<Settings> }
+interface Doc { items: Placed[]; links: Link[]; settings: Partial<Settings>; ships: Ship[] }
 export interface Drawing { draw: LinkKind; from: string | null; pts: Spot[] }
 
 function read(): Doc {
-  try { const t = localStorage.getItem(KEY), items = parsePlan(t); return { items, links: parseLinks(t, items), settings: readSettings(t) } } catch { return { items: [], links: [], settings: {} } }
+  let t: string | null = null
+  try { t = localStorage.getItem(KEY) } catch { /* Not allowed to store anything. */ }
+  const settings = readSettings(t), d = load(parsePlan(t), parseShips(t), { ...START, ...settings })
+  return { ...d, links: parseLinks(t, d.items), settings }
 }
-function keep({ items, links, settings }: Doc) {
-  try { localStorage.setItem(KEY, writePlan(items, links, settings)); return true } catch { return false }
+function keep({ items, links, settings, ships }: Doc) {
+  try { localStorage.setItem(KEY, writePlan(items, links, settings, ships)); return true } catch { return false }
 }
 
 /** A Starship tapped near the middle of a pad stands exactly on it. */
@@ -70,6 +96,9 @@ export interface PlanState {
   links: Link[]
   /** Only the numbers that differ from their starting values. */
   settings: Partial<Settings>
+  ships: Ship[]
+  /** The launch window being looked at, or null for the whole plan. Not saved. */
+  view: number | null
   past: Doc[]
   future: Doc[]
   /** An object, or a road, cable or pipe. */
@@ -93,6 +122,11 @@ export interface PlanState {
   /** Changes one number. Moving the same slider again is one step to undo. */
   adjust(key: SettingKey, value: number): void
   resetSettings(): void
+  look(view: number | null): void
+  /** Moves cargo to another ship, or to a new ship in a window. */
+  carry(id: string, to: string | number): void
+  /** Sets how many people a ship brings, or adds a crew ship to a window. */
+  board(to: string | number, crew: number): void
   undo(): void
   redo(): void
 }
@@ -102,15 +136,17 @@ export const usePlan = create<PlanState>((set, get) => {
   /** The number being changed now, if that was the last thing done. */
   let sliding: SettingKey | null = null
   const change = (next: Partial<Doc>, extra: Partial<PlanState> = {}) => {
-    const { items, links, settings, past } = get(), doc = { items, links, settings, ...next }
+    const { items, links, settings, ships, past } = get(), doc = { items, links, settings, ships, ...next }
+    // A ship with nothing on it does not fly.
+    doc.ships = doc.ships.filter((s) => s.crew || doc.items.some((p) => p.ship === s.id))
     sliding = null
-    set({ ...doc, past: [...past.slice(-99), { items, links, settings }], future: [], kept: keep(doc), note: '', ...extra })
+    set({ ...doc, past: [...past.slice(-99), { items, links, settings, ships }], future: [], kept: keep(doc), note: '', ...extra })
   }
   /** Saves the line being drawn. */
   const save = (d: Drawing, to: string | null) => {
     const { links, items } = get()
     const n = Math.max(0, ...links.filter((o) => o.kind === d.draw).map((o) => o.n)) + 1
-    const l: Link = { id: `${d.draw}-${Date.now().toString(36)}-${n}`, kind: d.draw, n, from: d.from, to, pts: d.pts }
+    const l: Link = { id: `${d.draw}-${Date.now().toString(36)}-${n}`, kind: d.draw, n, from: d.from, to, pts: d.pts, window: get().view ?? 0 }
     if (corners(l, items).length > 1) change({ links: [...links, l] }, { tool: null, selected: l.id })
   }
   const step = (from: 'past' | 'future') => {
@@ -119,12 +155,12 @@ export const usePlan = create<PlanState>((set, get) => {
     sliding = null
     const to = from === 'past' ? 'future' : 'past'
     set({
-      ...next, [from]: list.slice(0, -1), [to]: [...s[to], { items: s.items, links: s.links, settings: s.settings }], kept: keep(next), tool: null, note: '',
+      ...next, [from]: list.slice(0, -1), [to]: [...s[to], { items: s.items, links: s.links, settings: s.settings, ships: s.ships }], kept: keep(next), tool: null, note: '',
       selected: [...next.items, ...next.links].some((p) => p.id === s.selected) ? s.selected : null,
     } as Partial<PlanState>)
   }
   return {
-    ...first, past: [], future: [], selected: null, tool: null, note: '', kept: keep(first),
+    ...first, view: null, past: [], future: [], selected: null, tool: null, note: '', kept: keep(first),
     pick: (tool) => set(tool && !('move' in tool) ? { tool, selected: null, note: '' } : { tool, note: '' }),
     select: (selected) => set({ selected, tool: null, note: '' }),
     tapGround(at, heading = 0) {
@@ -155,7 +191,8 @@ export const usePlan = create<PlanState>((set, get) => {
       const kind = tool.place, to = snap(kind, at, items)
       const n = Math.max(0, ...items.filter((o) => o.kind === kind).map((o) => o.n)) + 1
       const id = `${kind}-${Date.now().toString(36)}-${n}`
-      change({ items: [...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: kind === 'solar' ? 0 : heading }] }, { tool: null, selected: id })
+      const { view, settings } = get(), b = berth(kind, view ?? 0, items, get().ships, { ...START, ...settings })
+      change({ ships: b.ships, items: [...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: kind === 'solar' ? 0 : heading, ship: b.ship }] }, { tool: null, selected: id })
     },
     tapObject(id) {
       const { tool, items, links } = get()
@@ -186,12 +223,22 @@ export const usePlan = create<PlanState>((set, get) => {
       change({ items: next, links: kept }, { selected: null, tool: null })
     },
     adjust(key, value) {
-      const { items, links, settings: { [key]: _, ...rest } } = get(), settings = parseSettings({ ...rest, ...(value === START[key] ? {} : { [key]: value }) })
-      if (sliding === key) { set({ settings, kept: keep({ items, links, settings }) }); return }
+      const { items, links, ships, settings: { [key]: _, ...rest } } = get(), settings = parseSettings({ ...rest, ...(value === START[key] ? {} : { [key]: value }) })
+      if (sliding === key) { set({ settings, kept: keep({ items, links, settings, ships }) }); return }
       change({ settings })
       sliding = key
     },
     resetSettings: () => change({ settings: {} }),
+    look: (view) => set({ view, tool: null, note: '' }),
+    carry(id, to) {
+      const { items, ships } = get(), fresh = typeof to === 'number' ? newShip(to) : null, ship = fresh?.id ?? (to as string)
+      if (!items.some((p) => p.id === id && p.ship !== ship) || (!fresh && !ships.some((s) => s.id === ship))) return
+      change({ ships: fresh ? [...ships, fresh] : ships, items: items.map((p) => (p.id === id ? { ...p, ship } : p)) })
+    },
+    board(to, crew) {
+      const { ships } = get(), n = Math.max(0, Math.min(MAX_CREW, Math.round(crew)))
+      change({ ships: typeof to === 'number' ? [...ships, newShip(to, n)] : ships.map((s) => (s.id === to ? { ...s, crew: n } : s)) })
+    },
     undo() {
       const { tool } = get()
       // While drawing, undo takes back the last tap.

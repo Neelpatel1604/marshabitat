@@ -15,18 +15,22 @@ import { PlanView } from '../plan/PlanView'
 import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
 
+/** Which part of the plan has landed, for the year being looked at. */
+export interface Now { later: Map<string, number>; links: Link[]; building: Set<string> }
+
 const FOV = 48
 /** Things can only be placed from closer than this, in metres. */
 export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null }
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now }
 type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, pins }: Props & Boxes) {
+function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, now: { later, links }, labels, pins }: Props & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
-  const { items, links, selected, tool } = usePlan()
+  const { items, selected, tool } = usePlan()
+  const hidden = useMemo(() => new Set(later.keys()), [later])
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
   const lines = useMemo(() => new LinkView(), [])
@@ -54,7 +58,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, p
     invalidate()
   }, [ice?.map, ice?.depth, planet, invalidate])
 
-  useEffect(() => { invalidate() }, [items, links, selected, tool, ground, steep, invalidate])
+  useEffect(() => { invalidate() }, [items, links, hidden, selected, tool, ground, steep, invalidate])
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
@@ -94,8 +98,8 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, p
     const sun = sunFor(lon, lat, 34 + far * 28)
     const chosen = tool && 'move' in tool ? tool.move : selected
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
-    const nearest = plan.update(planet, eye, sun, items, ground, focus, chosen)
-    lines.update(planet, eye, orbit.altitude, items, plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
+    const nearest = plan.update(planet, eye, sun, items, ground, focus, chosen, hidden)
+    lines.update(planet, eye, orbit.altitude, items, hidden.size ? plan.shown.filter((s) => !hidden.has(s.p.id)) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
     cam.updateProjectionMatrix()
@@ -119,7 +123,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, p
     const pinBox = pins.current
     const taken: [number, number, number][] = []
     // The chosen object's name comes first, then larger objects. Names that would cover those are left out.
-    const order = pinBox ? [...plan.shown].sort((a, b) => Number(b.p.id === chosen) - Number(a.p.id === chosen) || CATALOG[b.p.kind].radius - CATALOG[a.p.kind].radius) : []
+    const order = pinBox ? [...plan.shown].sort((a, b) => Number(b.p.id === chosen) - Number(a.p.id === chosen) || Number(hidden.has(a.p.id)) - Number(hidden.has(b.p.id)) || CATALOG[b.p.kind].radius - CATALOG[a.p.kind].radius) : []
     if (pinBox) for (const s of order) {
       const el = pinBox.querySelector<HTMLElement>(`[data-id="${s.p.id}"]`)
       if (!el) continue
@@ -130,8 +134,8 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, p
       // Up close the object itself can be tapped, so its name gets out of the way.
       const away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
       const big = (CATALOG[s.p.kind].radius * 2 * size.height) / away > 110 && s.p.id !== chosen
-      const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height + (s.p.kind === 'pad' ? 40 : 0), half = title(s.p).length * 4.2 + 10
-      const near = !CATALOG[s.p.kind].mobile || away < 1500 || s.p.id === chosen
+      const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height + (s.p.kind === 'pad' ? 40 : 0), half = (title(s.p).length + (hidden.has(s.p.id) ? 7 : 0)) * 4.2 + 10
+      const near = !(CATALOG[s.p.kind].mobile || hidden.has(s.p.id)) || away < 1500 || s.p.id === chosen
       const show = near && !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
         && !taken.some(([x, y, w]) => Math.abs(x - px) < w + half && Math.abs(y - py) < 28)
       if (show) taken.push([px, py, half])
@@ -166,7 +170,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, labels, p
 
 export function MarsView(props: Props) {
   const labels = useRef<HTMLDivElement>(null), pins = useRef<HTMLDivElement>(null)
-  const { items, selected, tool, select } = usePlan()
+  const { items, selected, tool, select } = usePlan(), { later, building } = props.now
   return (
     <div className="map">
       <Canvas
@@ -186,8 +190,8 @@ export function MarsView(props: Props) {
       </div>
       <div className={tool ? 'pins off' : 'pins'} ref={pins}>
         {items.map((p) => (
-          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link') ? ' bad' : ''}`} onClick={() => select(p.id)}>
-            <span>{title(p)}</span>
+          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link') ? ' bad' : ''}${later.has(p.id) ? ' later' : building.has(p.id) ? ' building' : ''}`} onClick={() => select(p.id)}>
+            <span>{title(p)}{later.has(p.id) && ` · ${later.get(p.id)}`}</span>
           </button>
         ))}
       </div>

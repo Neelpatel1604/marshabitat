@@ -3,6 +3,10 @@ import { CATALOG, title, type Placed } from '../plan/catalog'
 import { gap, type Warning } from '../plan/checks'
 import { endNames, LINKS, linkTitle, type Link } from '../plan/links'
 import { course, lengthOf, type Profile } from '../plan/route'
+import { START } from '../plan/settings'
+import { tonnes } from '../plan/growth'
+import { ShipPicker, YearStepper } from './GrowthPanel'
+import type { Now } from './MarsView'
 import { usePlan, type Drawing } from '../plan/store'
 import { rating } from '../plan/supply'
 
@@ -42,13 +46,14 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; onSupplies: () => void }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number | null; onSupplies: () => void; now: Now; onGrowth: () => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupplies }: Props) {
-  const { items, links, settings, tool, selected, kept, pick, select, turn, remove } = usePlan()
+export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupplies, now, onGrowth }: Props) {
+  const { items: every, links: lines, view, settings, tool, selected, kept, pick, select, turn, remove } = usePlan()
   const [open, setOpen] = useState(false)
-  const one = items.find((p) => p.id === selected), line = links.find((l) => l.id === selected)
+  const items = every.filter((p) => !now.later.has(p.id)), links = now.links
+  const one = every.find((p) => p.id === selected), line = lines.find((l) => l.id === selected)
 
   if (tool && 'draw' in tool) return <DrawingCard tool={tool} high={high} />
   if (tool) {
@@ -64,11 +69,11 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
     )
   }
   if (line) {
-    const info = LINKS[line.kind], ends = endNames(line, items), s = steep(line)
+    const info = LINKS[line.kind], ends = endNames(line, every), s = steep(line)
     return (
       <section className="card" aria-label="Selected line">
         <div className="top"><h2>{linkTitle(line)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
-        <p><b>{metres(lengthOf(course(line, items)))}</b>{ends.length === 2 ? `, ${ends.join(' to ')}` : ends.length ? `, from ${ends[0]}` : ''}
+        <p><b>{metres(lengthOf(course(line, every)))}</b>{ends.length === 2 ? `, ${ends.join(' to ')}` : ends.length ? `, from ${ends[0]}` : ''}
           {s && <><br />Climbs up to {s.climb.toFixed(1)}°, leans up to {s.tilt.toFixed(1)}°</>}</p>
         <p className="soft">{info.note}</p>
         <Problems list={warnings.get(line.id) ?? []} fine="No problems found here." />
@@ -82,6 +87,9 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
         <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
         <p className="soft">{CATALOG[one.kind].note}</p>
         {rating(one, settings) && <p>{rating(one, settings)}</p>}
+        {now.later.has(one.id) ? <p className="todo-text">Comes with the {now.later.get(one.id)} ships.</p> : now.building.has(one.id) && <p className="todo-text">Still being built when the next ships arrive.</p>}
+        {one.kind !== 'pad' && one.kind !== 'starship' && <p>Mass: {tonnes(one.kind, { ...START, ...settings }).toLocaleString('en', { maximumFractionDigits: 1 })} tonnes.</p>}
+        <ShipPicker p={one} label={one.kind === 'pad' ? 'Built after' : 'Comes on'} />
         <Problems list={warnings.get(one.id) ?? []} fine="No problems found here." />
         <div className="row">
           <button onClick={() => goTo(one)}>Look closer</button>
@@ -93,18 +101,22 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
       </section>
     )
   }
-  if (!items.length && !links.length) return null
+  if (!every.length && !lines.length) return null
   const all = [...items.map((p) => p.id), ...links.map((l) => l.id)]
   const bad = all.filter((id) => wrong(warnings.get(id))).length, todo = all.filter((id) => loose(warnings.get(id))).length
   const state = (id: string) => { const w = warnings.get(id); return wrong(w) ? <span className="bad">{count(wrong(w), 'warning')}</span> : loose(w) ? <span className="todo-text">to connect</span> : null }
   return (
     <section className={open ? 'card' : 'card small'} aria-label="Your plan">
       <button className="sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>Your plan: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
+        <b>{view === null ? 'Your plan' : 'On Mars'}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
         <span className={bad ? 'bad' : ''}>{bad ? `${bad} with warnings` : 'no warnings'}</span>
         {!!todo && <span className="todo-text">{todo} still to connect</span>}
       </button>
-      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short ? 'bad' : 'fine'}>{short ? `${short} short` : 'enough'}</span><i aria-hidden="true">›</i></button>
+      <YearStepper shown={items.length} total={every.length} />
+      <div className="pair">
+      <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
+      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short === null ? 'no people' : short ? `${short} short` : 'enough'}</span></button>
+      </div>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">
         {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}
