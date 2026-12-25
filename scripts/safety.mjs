@@ -1,0 +1,77 @@
+// Checks the safety panel, timelines and example base. Usage: node scripts/safety.mjs <url> [laptop|phone]
+import puppeteer from 'puppeteer-core'
+const [url, size = 'laptop'] = process.argv.slice(2), phone = size === 'phone'
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
+let bad = 0
+const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
+const page = await browser.newPage(), errors = []
+await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
+page.on('pageerror', (e) => errors.push(e.message))
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const ready = () => page.waitForFunction(() => window.mars?.idle && document.querySelector('.card'), { timeout: 30000, polling: 100 })
+const press = async (label) => { await page.evaluate((l) => { const b = [...document.querySelectorAll('button, summary')].find((e) => e.textContent.trim() === l || e.ariaLabel === l); if (!b || b.disabled) throw new Error(`No button ${l}`); b.click() }, label); await wait(250) }
+const row = (name) => page.evaluate((n) => { [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes(n)).click() }, name).then(() => wait(250))
+const text = (sel = '.card') => page.$eval(sel, (e) => e.innerText.replace(/\s*\n\s*/g, ' | '))
+const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')))
+const slide = async (k, v) => { await page.$eval(`#set-${k}`, (e, n) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, n); e.dispatchEvent(new Event('input', { bubbles: true })) }, v); await wait(400) }
+const crews = async () => (await saved()).ships.filter((s) => s.crew).map((s) => `${s.window}:${s.crew}`).join()
+
+await page.goto(url)
+// What someone has who only ever opened the older app.
+await page.evaluate(() => localStorage.setItem('mars-plan', JSON.stringify({ version: 1, items: [], links: [], settings: {}, ships: [{ id: 'x', window: 1, crew: 12 }] })))
+await page.reload(); await ready()
+check('an empty plan has no crew', (await saved()).ships.length === 0)
+check('an empty plan offers the example', /Load an example base/.test(await text()))
+await press('Load an example base'); await wait(4500); await ready()
+let t = await text()
+check('the example has no warnings and enough supplies', /no warnings/.test(t) && /Supply check \| ?enough/.test(t), t)
+check('the plan card names the failing check', /2039: 1 check fails/.test(t), t)
+const fit = await page.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth && [...document.querySelectorAll('.card .supplies')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= c.right && r.bottom <= c.bottom + 1 && b.scrollWidth <= b.clientWidth + 1 }) })
+check('all three buttons fit on the card', fit)
+
+await row('Safe to send people?'); t = await text()
+check('radiation is the only failure', /1 of 6 checks fails/.test(t) && /Radiation \| Fail/.test(t) && (t.match(/\| Pass\b/g) ?? []).length === 5, t.slice(0, 400))
+check('the base is ready in 2039', /ready for people from 2039/.test(t))
+await press('Change the trip'); await slide('flight', 120); t = await text()
+check('shorter flights make every check pass', /All 6 checks pass/.test(t), t.slice(0, 200))
+await slide('cover', 0.4); t = await text()
+check('too little soil fails again', /1 of 6 checks fails/.test(t), t.slice(0, 200))
+await slide('cover', 2)
+await press('Cautious'); t = await text()
+check('the cautious timeline is refused when ships don’t fit', /cautious timeline doesn’t fit/.test(t) === ((await saved()).ships.find((s) => s.crew).window === 5), t.slice(-900))
+await press('Hopeful'); t = await text()
+check('the hopeful timeline gives 2037', /ready for people from 2037/.test(t) && (await crews()) === '4:4', await crews())
+await press('Realistic'); check('and realistic gives 2039 again', /ready for people from 2039/.test(await text()) && (await crews()) === '5:4', await crews())
+await press('Close safety check')
+
+// A crew that goes too early.
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mars-plan')); p.ships.find((s) => s.crew).window = 2; localStorage.setItem('mars-plan', JSON.stringify(p)) })
+await page.reload(); await ready(); await wait(300)
+check('a crew sent too early is flagged on the card', /2033: \d checks fail/.test(await text()), await text())
+await row('Growth over time'); t = await text()
+check('the growth list agrees', !/4 people \| ready/.test(t), t.slice(0, 400))
+await press('2033'); await press('Open the safety check'); t = await text()
+check('the panel says the crew leaves too early', /first crew leaves too early, in 2033/.test(t), t.slice(0, 400))
+await press('Move the first crew to 2039'); t = await text()
+check('one tap moves the crew', (await crews()) === '5:4' && /All 6 checks pass/.test(t), t.slice(0, 200))
+await press('Close safety check'); await press('Undo'); check('undo puts them back', (await crews()) === '2:4', await crews())
+
+// Nobody on a ship.
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mars-plan')); p.ships = p.ships.filter((s) => !s.crew); localStorage.setItem('mars-plan', JSON.stringify(p)) })
+await page.reload(); await ready(); await wait(300)
+check('with no crew the card says when the base is ready', /base ready for 2039/.test(await text()), await text())
+await row('Safe to send people?'); await press('Add a crew of 4 in 2039')
+check('a crew can be added there', (await crews()) === '5:4', await crews())
+const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.card *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))
+check('nothing runs off the screen', wide)
+// How long the page is stuck while a slider moves.
+await page.$eval('details', (d) => { d.open = true })
+if (phone) await page.emulateCPUThrottling(4)
+const ms = await page.evaluate(async () => {
+  const e = document.querySelector('#set-stay'), set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, all = []
+  for (let v = 400; v < 500; v += 10) { const a = performance.now(); set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); all.push(performance.now() - a) }
+  return all.sort((a, b) => a - b)[Math.floor(all.length / 2)]
+})
+check('the sliders keep up', ms < 250, `${ms.toFixed(0)} ms a step`); console.log(`     ${size}: ${ms.toFixed(0)} ms a slider step`)
+check('no errors on the page', !errors.length, errors.join())
+await browser.close(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0)
