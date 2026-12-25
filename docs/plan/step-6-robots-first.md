@@ -34,7 +34,7 @@ Some things cannot be checked, and the app should say so: years in low gravity, 
 Curiosity measured about 1.8 mSv a day in flight and 0.64 on the ground. Our own sums from those:
 
 - Two 180-day flights give about 650 mSv, over NASA's limit before counting any time on Mars. No amount of soil fixes that.
-- With 500 days on Mars, 2 m of soil and 16 hours a day under it, the time on Mars adds about 157 mSv. Flights then have to take 122 days or less each way.
+- With 500 days on Mars, 2 m of soil and 16 hours a day under it, the time on Mars adds about 157 mSv. Flights then have to take about 120 days or less each way.
 - A 2024 study found flights of about 120 days to Mars possible in 2033 and 110 in 2035. It didn't look at later years or at flights home that fast.
 
 **Soil has to be deep.** [Zhang and others, 2022](https://doi.org/10.1029/2021JE007157) found that about 1.5 m of soil brings radiation down to 100 mSv a year when the sun is quiet, and 2.1 m to 50. At 30 to 40 cm it can be worse than with no soil. We count no benefit until about 0.8 m. This replaces our earlier guess that soil halves the dose.
@@ -69,6 +69,7 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 - The six checks, the earliest crew date and the timelines are under "Safe to send people?" on the plan card.
 - The earliest date is worked out again after every change. Ships only move when the planner taps the button.
 - Radiation is kept apart from the date, because waiting doesn't change it.
+- A Starship can only be filled on a pad that was finished before it landed.
 - Fuel is counted only up to the day the crew leaves Earth, not the day it lands.
 - A timeline moves every ship and road together. It is refused if a ship would leave after 2046, our last launch date.
 - New plans start in 2031 with nobody on board. Saved plans keep their dates and people.
@@ -78,6 +79,6 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 
 - People flying home. They stay in the count, and one full ship is counted for everyone.
 - Fuel that boils away while it is stored.
-- The extra fuel and lighter cargo that a faster flight needs.
+- The extra fuel and lighter cargo that a faster flight needs. It also often means a longer wait on Mars. If the whole trip still took 860 days, flights would have to be about 110 days, not 120.
 - Radiation from solar storms.
 - The habitat drawing shows less soil than the 2 m in the sums.
