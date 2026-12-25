@@ -92,6 +92,8 @@ Checked in December 2026. SpaceX's own pages could not be read, so its plans com
 - **Mars dates:** cargo no earlier than 2028, a landing "within five or six years" said in December 2026, and no date for people. ([Mars Progress](https://marsprogress.com/starship/mars-plan/))
 - **Not shown yet by Starship:** refuelling between ships, landing on the Moon or Mars, or carrying people. Nobody has made rocket fuel on Mars.
 - **Radiation:** about 0.64 mSv a day on the ground and 1.8 in flight, or [about 1 sievert](https://www.space.com/23875-mars-radiation-life-manned-mission.html) for a round trip. NASA's [career limit](https://www.nasa.gov/wp-content/uploads/2023/03/radiation-protection-technical-brief-ochmo.pdf) is 0.6. Read through search summaries.
+- **Soil against radiation:** about 1.5 to 1.6 m keeps the yearly dose under 100 mSv when the sun is quiet, and 2.1 to 2.2 m under 50. Shallow soil can make it worse, with a peak at 30 to 40 cm. Read in full: [Zhang and others, 2022](https://doi.org/10.1029/2021JE007157).
+- **Flight time:** the [2024 study](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf) gives a shortest flight to Mars of 177 days in 2029, 122 in 2033 and 112 in 2035. We found nothing for later years.
 - **Low gravity:** NASA says there is [no direct evidence](https://ntrs.nasa.gov/citations/20210019591) of its long-term effects on people. Read through a search summary.
 - **Oxygen from Mars air:** the MOXIE test made [122 grams](https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/) in 16 runs.
 - **Landing:** the heaviest payload so far is [about 1 tonne](https://www.guinnessworldrecords.com/world-records/650337-heaviest-payload-soft-landed-on-mars).

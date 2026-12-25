@@ -1,6 +1,6 @@
 # Step 6: Robots first
 
-**Status:** plan written, waiting for a go-ahead. Nothing is built yet.
+**Status:** built on `feat/robots-first`, waiting to be merged.
 
 **Goal:** answer the question "What must be working before it is safe to send people?"
 
@@ -8,7 +8,7 @@
 
 - Robots go first. People land only after the base passes a safety check, not on a fixed date.
 
-## Suggested, not decided yet
+## Suggested, and used in the build
 
 - Every crew has a way home.
 - The first crew is 4 to 6 people, growing to 12.
@@ -33,9 +33,11 @@ Some things cannot be checked, and the app should say so: years in low gravity, 
 
 Curiosity measured about 1.8 mSv a day in flight and 0.64 on the ground. Our own sums from those:
 
-- Two 180-day flights give about 650 mSv, over NASA's limit before counting any time on Mars.
-- With 500 days on Mars and no soil cover, each flight would have to take 78 days or less.
-- If soil cover halves the dose on Mars, each flight could take about 122 days. The halving is a guess that needs a source.
+- Two 180-day flights give about 650 mSv, over NASA's limit before counting any time on Mars. No amount of soil fixes that.
+- With 500 days on Mars, 2 m of soil and 16 hours a day under it, the time on Mars adds about 157 mSv. Flights then have to take 122 days or less each way.
+- A 2024 study found flights of about 120 days to Mars possible in 2033 and 110 in 2035. It didn't look at later years or at flights home that fast.
+
+**Soil has to be deep.** [Zhang and others, 2022](https://doi.org/10.1029/2021JE007157) found that about 1.5 m of soil brings radiation down to 100 mSv a year when the sun is quiet, and 2.1 m to 50. At 30 to 40 cm it can be worse than with no soil. We count no benefit until about 0.8 m. This replaces our earlier guess that soil halves the dose.
 
 So the check needs numbers the planner can change: flight days, days on Mars, soil cover and the limit.
 
@@ -55,11 +57,27 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 
 ## Phases
 
-- [ ] **Safety check:** the six checks, with what is missing and how to fix it
-- [ ] **Radiation:** the dose for the whole trip, with numbers that can be changed
-- [ ] **Timelines:** hopeful, realistic and cautious
-- [ ] **Earliest crew date:** worked out from the plan
-- [ ] **Crew size and trip home:** a small first crew with a return ship
-- [ ] **What we don't know:** shown clearly beside the result
+- [x] **Safety check:** the six checks, with what is missing and how to fix it
+- [x] **Radiation:** the dose for the whole trip, with numbers that can be changed
+- [x] **Timelines:** hopeful, realistic and cautious
+- [x] **Earliest crew date:** worked out from the plan
+- [x] **Crew size and trip home:** a small first crew with a return ship
+- [x] **What we don't know:** shown clearly beside the result
 
-Plans that are already saved keep their dates. The app offers the new timeline and does not change them by itself.
+## How it works
+
+- The six checks, the earliest crew date and the timelines are under "Safe to send people?" on the plan card.
+- The earliest date is worked out again after every change. Ships only move when the planner taps the button.
+- Radiation is kept apart from the date, because waiting doesn't change it.
+- Fuel is counted only up to the day the crew leaves Earth, not the day it lands.
+- A timeline moves every ship and road together. It is refused if a ship would leave after 2046, our last launch date.
+- New plans start in 2031 with nobody on board. Saved plans keep their dates and people.
+- An empty plan can load an example base. It passes five checks and fails radiation, until flights are shorter.
+
+## Left out
+
+- People flying home. They stay in the count, and one full ship is counted for everyone.
+- Fuel that boils away while it is stored.
+- The extra fuel and lighter cargo that a faster flight needs.
+- Radiation from solar storms.
+- The habitat drawing shows less soil than the 2 m in the sums.

@@ -11,7 +11,7 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [3. Full base](step-3-full-base.md) | Everything a crew of 12 needs, with robots | Done |
 | [4. Supply checks](step-4-supply-checks.md) | Is there enough power, water, air, food and fuel? | Done |
 | [5. Growth over time](step-5-growth.md) | Deliveries at each launch window | Done |
-| [6. Robots first](step-6-robots-first.md) | What must work before people can go | Planned |
+| [6. Robots first](step-6-robots-first.md) | What must work before people can go | Built, waiting to be merged |
 | [7. Save, compare, polish](step-7-save-compare-polish.md) | Keep and compare plans, on any device | Not started |
 
 The sources behind the numbers are in [research.md](../research.md).
