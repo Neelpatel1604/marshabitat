@@ -16,7 +16,7 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Detailed area: zoom in for full detail'
-  if (r.level >= 14) return `Detailed: ${src.streaming ? '1 m' : '2.5 m'} heights, ${src.streaming ? '25 cm' : '64 cm'} photos`
+  if (r.level >= 14) return `Detail: ${src.streaming ? '1 m' : '2.5 m'} heights, ${src.streaming ? '25 cm' : '64 cm'} photos`
   if (r.level >= 7) return `Regional: 22 m heights, ${src.streaming ? '5 m' : '22 m'} photos`
   return `Overview: 1.9 km heights, ${src.streaming ? 'photos up to 5 m' : '1.3 km colour'}`
 }

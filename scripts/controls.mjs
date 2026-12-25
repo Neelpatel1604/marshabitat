@@ -56,7 +56,7 @@ const laptop = async () => {
   await new Promise((r) => setTimeout(r, 1200)); await calm(page)
   const low = await page.evaluate(() => window.mars.altitude)
   check('zooming stops above the ground', low > 1.5 && low < 60, `${low.toFixed(1)} m`)
-  check('full detail label at the site', (await text(page)).includes('Detailed'))
+  check('full detail label at the site', (await text(page)).includes('Detail: '))
   await tap(page, 'Gale Crater'); await new Promise((r) => setTimeout(r, 3900)); await calm(page)
   check('light moves to the next place', (await lit(page)) === 'Gale Crater', await lit(page))
   for (let i = 0; i < 3; i++) { await page.mouse.move(200, 300); await page.mouse.down(); await page.mouse.move(1100, 300, { steps: 6 }); await page.mouse.up() }
