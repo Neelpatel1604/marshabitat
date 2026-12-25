@@ -127,6 +127,12 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
+      view: orbit.view,
+      /** Place on the ground under a pixel, for tests. */
+      under: (x: number, y: number) => {
+        const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(cam).normalize()
+        return planet.hit(orbit.position, [d.x, d.y, d.z])
+      },
       /** Pixel position of a place on the ground, for tests. */
       at: (lo: number, la: number) => {
         const p = toXYZ(lo, la, planet.groundAt(lo, la)?.height ?? 0), q = new THREE.Vector3(p[0] - orbit.position[0], p[1] - orbit.position[1], p[2] - orbit.position[2]).project(cam)
