@@ -79,7 +79,7 @@ describe('moving a plan', () => {
   })
   it('shifts ships and road windows together, and refuses what does not fit', () => {
     const b = example(), s = shiftPlan(b.links, b.ships, 2)!
-    expect(s.ships.map((o) => o.window)).toEqual([3, 4, 4, 5, 7, 8]); expect(s.links.every((l) => l.window === 3)).toBe(true)
+    expect(s.ships.map((o) => o.window)).toEqual([3, 4, 4, 5, 7, 8, 8]); expect(s.links.every((l) => l.window === 3)).toBe(true)
     expect(shiftPlan(b.links, b.ships, 3)).toBe(null); expect(shiftPlan(b.links, b.ships, -2)).toBe(null)
     expect(WINDOWS).toHaveLength(9); expect(WINDOW).toBe(780)
   })

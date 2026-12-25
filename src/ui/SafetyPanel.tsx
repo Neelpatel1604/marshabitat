@@ -45,7 +45,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
       {crews.length > 1 && <div className="chips years" role="group" aria-label="Crew">{crews.map((c) => <button key={c.window} className={c === one ? 'on' : ''} aria-pressed={c === one} onClick={() => setPicked(c.window)}>{WINDOWS[c.window].year}</button>)}</div>}
       <p role="status" className={bad.length ? 'bad' : 'fine'}>{bad.length ? `Not yet. ${bad.length} of 6 checks ${bad.length === 1 ? 'fails' : 'fail'}` : 'All 6 checks pass'} {one ? `for ${people(shown.crew)} on Mars after the ${year} ships land` : `for ${people(shown.crew)} leaving in ${year}`}.</p>
       <div className="when">
-        <p><b>{earliest === null ? `No launch year up to ${WINDOWS.at(-1)!.year} works yet` : `The base is ready for people from ${WINDOWS[earliest].year}`}</b>{' '}
+        <p><b>{earliest === null ? `No launch year up to ${WINDOWS.at(-1)!.year} works yet.` : `The base is ready for people from ${WINDOWS[earliest].year}.`}</b>{' '}
           {earliest === null ? 'Fix the checks below first.' : `${base === 0 && bad.length ? 'Radiation still has to be solved. ' : ''}${!first ? 'Nobody is on a ship yet.' : first.window === earliest ? 'That is when the first crew leaves.' : first.window < earliest ? `The first crew leaves too early, in ${WINDOWS[first.window].year}.` : `The first crew leaves later, in ${WINDOWS[first.window].year}.`}`}</p>
         {earliest !== null && first?.window !== earliest && <div className="row"><button className="main" onClick={() => { send(earliest); setPicked(earliest) }}>{first ? `Move the first crew to ${WINDOWS[earliest].year}` : `Add a crew of ${next.crew} in ${WINDOWS[earliest].year}`}</button></div>}
       </div>
