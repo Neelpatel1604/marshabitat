@@ -56,4 +56,27 @@ describe('checks', () => {
     const p = at('pad', 0), a = at('starship', 0), b = at('starship', 5)
     expect(types(a, [p, a, b])).toEqual(['overlap'])
   })
+
+  it('keeps the crew 1 km from a reactor, but not machines', () => {
+    const r = at('reactor', 0)
+    for (const k of ['habitat', 'greenhouse'] as const) {
+      const near = at(k, 900), far = at(k, 1001)
+      expect(types(near, [r, near])).toEqual(['distance'])
+      expect(types(r, [r, near])).toEqual(['distance'])
+      expect(types(far, [r, far])).toEqual([])
+    }
+    const t = at('tanks', 200)
+    expect(types(t, [r, t])).toEqual([])
+  })
+
+  it('lets rovers and robots unload ships, use the garage and work on steep ground', () => {
+    const s = at('starship', 0), g = at('garage', 2000), bot = at('robot', 20), car = at('rover', 2003)
+    const all = [s, g, bot, car]
+    expect(types(bot, all, () => ({ slope: 25, top: 0 }))).toEqual([])
+    expect(types(s, all)).toEqual([])
+    expect(types(car, all)).toEqual([])
+    expect(types(g, all)).toEqual([])
+    const parked = at('rover', 2004)
+    expect(types(car, [...all, parked])).toEqual(['overlap'])
+  })
 })

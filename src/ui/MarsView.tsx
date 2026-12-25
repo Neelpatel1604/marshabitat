@@ -96,7 +96,10 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
       })
     }
     const pinBox = pins.current
-    if (pinBox) for (const s of plan.shown) {
+    const taken: [number, number, number][] = []
+    // The chosen object's name comes first, then larger objects. Names that would cover those are left out.
+    const order = pinBox ? [...plan.shown].sort((a, b) => Number(b.p.id === chosen) - Number(a.p.id === chosen) || CATALOG[b.p.kind].radius - CATALOG[a.p.kind].radius) : []
+    if (pinBox) for (const s of order) {
       const el = pinBox.querySelector<HTMLElement>(`[data-id="${s.p.id}"]`)
       if (!el) continue
       const p = s.p.kind === 'pad' ? s.base : s.top
@@ -106,7 +109,11 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
       // Up close the object itself can be tapped, so its name gets out of the way.
       const away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
       const big = (CATALOG[s.p.kind].radius * 2 * size.height) / away > 110 && s.p.id !== chosen
-      const show = !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
+      const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height + (s.p.kind === 'pad' ? 40 : 0), half = title(s.p).length * 4.2 + 10
+      const near = !CATALOG[s.p.kind].mobile || away < 1500 || s.p.id === chosen
+      const show = near && !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
+        && !taken.some(([x, y, w]) => Math.abs(x - px) < w + half && Math.abs(y - py) < 28)
+      if (show) taken.push([px, py, half])
       el.style.visibility = show ? 'visible' : 'hidden'
       if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
     }
@@ -120,6 +127,12 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
+      view: orbit.view,
+      /** Place on the ground under a pixel, for tests. */
+      under: (x: number, y: number) => {
+        const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(cam).normalize()
+        return planet.hit(orbit.position, [d.x, d.y, d.z])
+      },
       /** Pixel position of a place on the ground, for tests. */
       at: (lo: number, la: number) => {
         const p = toXYZ(lo, la, planet.groundAt(lo, la)?.height ?? 0), q = new THREE.Vector3(p[0] - orbit.position[0], p[1] - orbit.position[1], p[2] - orbit.position[2]).project(cam)

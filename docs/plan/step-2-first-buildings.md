@@ -1,6 +1,6 @@
 # Step 2: First buildings
 
-**Status:** done on `feat/first-buildings`, waiting to be merged
+**Status:** done
 
 **Goal:** go from looking at Mars to planning on it.
 

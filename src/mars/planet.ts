@@ -77,9 +77,9 @@ export class Planet {
   /** Uniforms for shadows and rings of placed objects, relative to the camera. */
   readonly marks = {
     uBars: { value: 0 }, uRings: { value: 0 },
-    uBarA: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
-    uBarB: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 1, 0)) },
-    uBarR: { value: new Array<number>(12).fill(0) },
+    uBarA: { value: Array.from({ length: 24 }, () => new THREE.Vector3()) },
+    uBarB: { value: Array.from({ length: 24 }, () => new THREE.Vector3(0, 1, 0)) },
+    uBarR: { value: new Array<number>(24).fill(0) },
     uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
   }
   private sky: THREE.Mesh

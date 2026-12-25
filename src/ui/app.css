@@ -7,7 +7,9 @@ main { position: relative; overflow: hidden; display: grid; grid-template-rows: 
 button { font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 44px; }
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
 .map { position: absolute; inset: 0; }
-.map canvas { touch-action: none; cursor: grab; display: block; }
+.map { touch-action: none; }
+.map canvas, .pins button { touch-action: none; }
+.map canvas { cursor: grab; display: block; }
 .map canvas:active { cursor: grabbing; }
 
 header { position: absolute; inset: 0 76px auto 0; padding: 16px; pointer-events: none; text-shadow: 0 1px 8px #000a, 0 0 2px #000c; }
@@ -49,6 +51,11 @@ header p { margin: 6px 0 0; max-width: 40ch; }
 .list button { width: 100%; background: none; padding: 0 8px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 .card .list { margin: 0 -8px 4px; }
 
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.picker button { display: grid; justify-items: center; gap: 2px; padding: 6px 4px 8px; border-radius: 12px; background: #ffffff14; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.picker button:hover { background: #ffffff28; }
+.picker img { width: 96px; height: 70px; }
+
 .tools { position: absolute; right: 12px; top: 12px; display: grid; border-radius: 12px; overflow: hidden; background: var(--ground); }
 .tools button { width: 48px; height: 48px; background: none; font-weight: 700; font-size: 18px; display: grid; place-items: center; }
 .tools button + button { border-top: 1px solid #ffffff1c; }
@@ -82,3 +89,8 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 480px) and (min-height: 780px) { .corner { width: calc(100% - 24px); } }
+@media (max-width: 480px) {
+  .places.build { flex-wrap: wrap; gap: 2px 5px; padding-inline: 12px; }
+  .places.build > span { width: 100%; padding-left: 4px; }
+  .places.build button { flex: 1 1 auto; padding: 0 8px; font-size: 14.5px; }
+}

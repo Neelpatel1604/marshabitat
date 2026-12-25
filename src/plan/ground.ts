@@ -18,9 +18,11 @@ export function measure(height: HeightAt, lon: number, lat: number, radius: numb
   const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(lat * RAD)
   const at = (e: number, n: number) => height(lon + e * dLon, lat + n * dLat)
   const slopes: number[] = []
-  const step = Math.max(2.5, radius / 6), half = over / 2
+  // Counted from the middle, so that even a very small object has a point under it.
+  const step = Math.max(2.5, radius / 6), half = over / 2, count = Math.floor(radius / step + 1e-6)
   let top = -Infinity
-  for (let e = -radius; e <= radius + 1e-6; e += step) for (let n = -radius; n <= radius + 1e-6; n += step) {
+  for (let i = -count; i <= count; i++) for (let j = -count; j <= count; j++) {
+    const e = i * step, n = j * step
     if (e * e + n * n > radius * radius + 1e-6) continue
     const h = at(e, n), a = at(e + half, n), b = at(e - half, n), c = at(e, n + half), d = at(e, n - half)
     if (h === null || a === null || b === null || c === null || d === null) return null
@@ -51,7 +53,8 @@ export class SiteGround {
   async under(p: Placed): Promise<Ground | null> {
     const { radius, slope } = CATALOG[p.kind]
     const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(p.lat * RAD)
-    const r = radius + slope.over / 2 + 3, tiles = new Map<string, Float32Array | null>()
+    const over = slope?.over ?? 10
+    const r = radius + over / 2 + 3, tiles = new Map<string, Float32Array | null>()
     // Tiles are over 150 m wide, so the corners and middle find every tile needed.
     await Promise.all([[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]].map(async ([e, n]) => {
       const lon = p.lon + e * dLon, lat = p.lat + n * dLat
@@ -65,6 +68,6 @@ export class SiteGround {
       const c = Math.floor(x), q = Math.floor(y), fx = x - c, fy = y - q
       const v = (i: number, j: number) => h[(q + 1 + j) * SIDE + c + 1 + i]
       return (v(0, 0) * (1 - fx) + v(1, 0) * fx) * (1 - fy) + (v(0, 1) * (1 - fx) + v(1, 1) * fx) * fy
-    }, p.lon, p.lat, radius, slope.over)
+    }, p.lon, p.lat, radius, over)
   }
 }

@@ -1,5 +1,5 @@
 import { RADIUS } from '../mars/geo'
-import { CATALOG, LANDING_GAP, title, type Kind, type Placed } from './catalog'
+import { CATALOG, title, type Kind, type Placed } from './catalog'
 
 /** What the ground is like under an object. */
 export interface Ground {
@@ -26,12 +26,22 @@ export function padUnder(p: Placed, all: Placed[]): Placed | null {
   return all.find((o) => o.kind === 'pad' && metresApart(p, o) < CATALOG.pad.radius * 0.4) ?? null
 }
 
-export const needsGap = (a: Kind, b: Kind) => CATALOG[a].landing || CATALOG[b].landing
+/** How far apart two kinds must be, and why. null when there is no rule. */
+export function gap(a: Kind, b: Kind): { metres: number; why: string } | null {
+  const p = CATALOG[a], q = CATALOG[b]
+  // NASA exploration zone paper, page 10. Rovers and robots have to reach the ships to unload them.
+  if ((p.landing || q.landing) && !p.mobile && !q.mobile) return { metres: 1000, why: 'A landing can throw rocks that far.' }
+  // NASA 40 kW reactor paper: crew at 1 km. The exploration zone paper gives 1 to 5 km.
+  if ((p.nuclear && q.crewed) || (q.nuclear && p.crewed)) return { metres: 1000, why: 'People need that distance from its radiation.' }
+  return null
+}
+/** Rovers and robots may park inside a garage or on a pad. */
+const mayShare = (a: Kind, b: Kind) => (CATALOG[a].mobile && ['garage', 'pad'].includes(b)) || (CATALOG[b].mobile && ['garage', 'pad'].includes(a))
 
 export function check(p: Placed, all: Placed[], ground: GroundOf): Warning[] {
   const info = CATALOG[p.kind], out: Warning[] = []
   const pad = padUnder(p, all)
-  if (!pad) {
+  if (!pad && info.slope) {
     const g = ground(p)
     if (g === null) out.push({ type: 'unknown', text: 'No detailed ground data here, so the slope is unknown.' })
     else if (g && g.slope > info.slope.limit) {
@@ -41,11 +51,12 @@ export function check(p: Placed, all: Placed[], ground: GroundOf): Warning[] {
   for (const o of all) {
     if (o.id === p.id || o.id === pad?.id || padUnder(o, all)?.id === p.id) continue
     const d = metresApart(p, o)
+    const rule = gap(p.kind, o.kind)
     if (d < info.radius + CATALOG[o.kind].radius) {
-      out.push({ type: 'overlap', text: `Overlaps ${title(o)}.` })
-    } else if (needsGap(p.kind, o.kind) && d < LANDING_GAP && !padUnder(o, all)) {
+      if (!mayShare(p.kind, o.kind)) out.push({ type: 'overlap', text: `Overlaps ${title(o)}.` })
+    } else if (rule && d < rule.metres && !padUnder(o, all)) {
       // A Starship on a pad is skipped, because the pad already gives this warning.
-      out.push({ type: 'distance', text: `Too close to ${title(o)}: ${Math.floor(d)} m apart, and it should be 1 km. A landing can throw rocks that far.` })
+      out.push({ type: 'distance', text: `Too close to ${title(o)}: ${Math.floor(d)} m apart, and it should be ${rule.metres / 1000} km. ${rule.why}` })
     }
   }
   return out
