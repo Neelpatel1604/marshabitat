@@ -18,7 +18,6 @@ const SOLAR = 'https://ntrs.nasa.gov/api/citations/20160011275/downloads/2016001
 const MAIWALD = 'https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf'
 
 const list = {
-  crew: { name: 'People', start: 12, min: 1, max: 60, step: 1, unit: '', why: 'The first base in this plan is for 12.', guess: true },
   ships: { name: 'Ships flying home each launch window', start: 1, min: 0, max: 6, step: 1, unit: '', why: 'A 2024 study of SpaceX’s plans has two. We start with one.', guess: true },
   habitat: { name: 'Power for one habitat', start: 12.1, min: 5, max: 30, step: 0.1, unit: 'kW', why: 'NASA’s 2007 figure for four people. Later NASA models for six people work out about the same per person.', link: RUCKER },
   panels: { name: 'Sunlight turned into power', start: 25, min: 10, max: 35, step: 1, unit: '%', why: 'NASA’s 2016 study has 33% cells. We take off about a quarter for gaps, wiring and dust.', link: SOLAR },
@@ -29,6 +28,9 @@ const list = {
   area: { name: 'Growing area to feed one person', start: 107, min: 40, max: 200, step: 1, unit: 'm²', why: 'NASA lists 65 m² for a menu with 61% of the energy a person needs, so we scaled it up. Other studies say 46 to 155.', link: BVAD },
   packed: { name: 'Packed food in each storage', start: 15, min: 0, max: 70, step: 1, unit: 'tonnes', why: 'Our guess. About 70 tonnes would fill all six boxes.', guess: true },
   energy: { name: 'Energy to make 1 kg of fuel', start: 12, min: 6, max: 20, step: 0.5, unit: 'kWh', why: 'From a 2024 study that hopes for better machines. Another estimate gives 17 for the methane step alone.', link: MAIWALD },
+  payload: { name: 'Cargo on one ship', start: 100, min: 20, max: 200, step: 5, unit: 'tonnes', why: 'SpaceX’s goal. A 2024 study found it possible in every launch window, but with slower flights.', link: MAIWALD },
+  setup: { name: 'Work to unload and set up cargo', start: 20, min: 2, max: 100, step: 1, unit: 'hours a tonne', why: 'Our guess, in hours a person would take. Nobody has built a base there yet.', guess: true },
+  dig: { name: 'Soil moved by one digger', start: 2.7, min: 0.5, max: 50, step: 0.1, unit: 'tonnes a day', why: 'The least NASA expects from its RASSOR 2.0 digging robot, which has a mass of 66 kg. Ours is larger, so it may do more.', link: 'https://ntrs.nasa.gov/citations/20210011366' },
   robot: { name: 'Work done by one robot', start: 4, min: 0, max: 24, step: 1, unit: 'hours a day', why: 'Our guess, counted in hours a person would take. No robot does this work yet.', guess: true },
 } satisfies Record<string, Setting>
 
@@ -53,6 +55,16 @@ export const FACTS: { text: string; link?: string; guess?: boolean }[] = [
   { text: 'Making 1 kg of fuel needs about half a kilogram of water. We worked this out from the chemistry.', guess: true },
   { text: 'One fuel plant can fill one Starship per launch window, about 780 days. That size is our choice.', guess: true },
   { text: 'A crew rover charges at 4.85 kW, including 1.85 kW to run it.', link: 'https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf' },
+  { text: 'Launch dates are the lowest-energy ones in NASA’s handbook. The sums use 780 days between windows. Real gaps between landings vary by a few months.', link: 'https://ntrs.nasa.gov/api/citations/20100037210/downloads/20100037210.pdf' },
+  { text: 'A habitat for four has a mass of 19.3 tonnes, from a NASA comparison of Mars habitats.', link: 'https://ntrs.nasa.gov/api/citations/20180006797/downloads/20180006797.pdf' },
+  { text: 'A 40 kW reactor has a mass of 10 tonnes in NASA’s study, without the rover that carries it. NASA’s goal is 6.', link: 'https://ntrs.nasa.gov/api/citations/20220004670/downloads/40%20kW%20Deployable%20FSP%20Paper_FINAL.pdf' },
+  { text: 'An ice well has a mass of 4.8 tonnes. Two thirds of that is the rover it is built on.', link: 'https://ntrs.nasa.gov/api/citations/20180007948/downloads/20180007948.pdf' },
+  { text: 'Greenhouse equipment has a mass of 101.5 kg per m² of beds, or 29 tonnes. The building itself is not counted.', link: BVAD },
+  { text: 'A fuel plant has a mass of 63 tonnes, scaled from 75 kg for every 2 kg made a day, plus 10%.', link: MAIWALD },
+  { text: 'A crew rover has a mass of 5.2 tonnes.', link: 'https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf' },
+  { text: 'Other masses in tonnes: solar field 5.5, tanks 12, garage 8, empty storage 5, digger 0.5, robot team 0.3. Cables and pipes are not counted.', guess: true },
+  { text: 'Sites are levelled by moving a layer of soil 0.3 m deep. A habitat gets 150 tonnes more on top. Roads take 1.2 tonnes a metre. Pads are made from local soil.', guess: true },
+  { text: 'Each person does 4 hours of building work a day. Cables and pipes take 6 minutes a metre.', guess: true },
   { text: 'Storage, the garage, and each robot team or digger use 1 kW each.', guess: true },
 ]
 

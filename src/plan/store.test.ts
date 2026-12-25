@@ -97,15 +97,45 @@ test('lines are saved, and damaged ones are dropped', async () => {
 })
 
 test('settings are saved, and one slider is one step to undo', () => {
-  s().adjust('crew', 13); s().adjust('crew', 14); s().adjust('crew', 15); s().adjust('recycle', 90)
-  expect(s().settings).toEqual({ crew: 15, recycle: 90 })
-  expect(store.readSettings(disk.get('mars-plan')!)).toEqual({ crew: 15, recycle: 90 })
-  s().undo(); expect(s().settings).toEqual({ crew: 15 })
+  s().adjust('area', 90); s().adjust('area', 91); s().adjust('area', 92); s().adjust('recycle', 90)
+  expect(s().settings).toEqual({ area: 92, recycle: 90 })
+  expect(store.readSettings(disk.get('mars-plan')!)).toEqual({ area: 92, recycle: 90 })
+  s().undo(); expect(s().settings).toEqual({ area: 92 })
   s().undo(); expect(s().settings).toEqual({})
-  s().adjust('crew', 14); s().adjust('crew', 12); expect(s().settings).toEqual({})
+  s().adjust('area', 90); s().adjust('area', 107); expect(s().settings).toEqual({})
 })
 test('placing something keeps the settings', () => {
-  s().adjust('crew', 20); place('habitat')
-  expect(s().settings).toEqual({ crew: 20 })
-  s().undo(); expect(s().items).toHaveLength(0); expect(s().settings).toEqual({ crew: 20 })
+  s().adjust('area', 90); place('habitat')
+  expect(s().settings).toEqual({ area: 90 })
+  s().undo(); expect(s().items).toHaveLength(0); expect(s().settings).toEqual({ area: 90 })
+})
+const crews = () => s().ships.map((o) => [o.window, o.crew])
+test('a new plan brings 12 people one window after its cargo', () => {
+  place('habitat')
+  expect(crews()).toEqual([[1, 12], [0, 0]])
+  expect(s().ships.find((o) => o.id === s().items[0].ship)?.window).toBe(0)
+})
+test('plans from before there were ships still open, with their people', async () => {
+  const old = { id: 'h', kind: 'habitat', n: 1, ...site, heading: 0 }
+  disk.set('mars-plan', JSON.stringify({ version: 1, items: [old, { ...old, id: 'r', kind: 'reactor' }], settings: { crew: 24 } }))
+  vi.resetModules(); store = await import('./store')
+  expect(crews()).toEqual([[1, 24], [0, 0]])
+  expect(new Set(s().items.map((p) => p.ship)).size).toBe(1)
+  s().adjust('area', 90)
+  vi.resetModules(); store = await import('./store')
+  expect(crews()).toEqual([[1, 24], [0, 0]])
+})
+test('things land in the window being looked at, and moving them to another ship can be undone', () => {
+  s().look(2); place('habitat'); const id = s().items[0].id
+  expect(crews()).toEqual([[1, 12], [2, 0]])
+  s().carry(id, 3); expect(crews()).toEqual([[1, 12], [3, 0]])
+  s().undo(); expect(crews()).toEqual([[1, 12], [2, 0]])
+  s().carry(id, s().ships[0].id); expect(crews()).toEqual([[1, 12]])
+  s().remove(id); expect(crews()).toEqual([[1, 12]])
+  s().board(s().ships[0].id, 0); expect(crews()).toEqual([])
+  s().board(1, 500); expect(crews()).toEqual([[1, 100]])
+})
+test('damaged ships are dropped', () => {
+  const ok = { id: 'a', window: 1, crew: 5 }
+  expect(store.parseShips(JSON.stringify({ version: 1, ships: [ok, ok, { id: 'b', window: 99, crew: 1 }, { id: 'c', window: 0, crew: -1 }, null] }))).toEqual([ok])
 })

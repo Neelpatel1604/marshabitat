@@ -115,7 +115,7 @@ describe('supplies', () => {
 
 describe('settings', () => {
   it('drops unknown or broken values and keeps the rest in range', () => {
-    expect(parseSettings({ crew: 500, recycle: 'x', haze: NaN, bad: 3, battery: START.battery })).toEqual({ crew: 60 })
+    expect(parseSettings({ area: 500, recycle: 'x', haze: NaN, bad: 3, battery: START.battery })).toEqual({ area: 200 })
     expect(parseSettings(null)).toEqual({})
   })
   it('gives every number a source or calls it a guess', () => {

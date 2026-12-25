@@ -7,13 +7,15 @@ import { day, SOL, YEAR } from './sun'
 export const WINDOW = 780
 export const SHIP_FUEL = 1200000
 export const BEDS = 4
-const REACTOR = 40, WELL = 379, WELL_KW = 9.1
+export const REACTOR = 40, WELL = 379, WELL_KW = 9.1
 const PANEL_AREA = 1000, TILT = 28, BATTERY_USE = 0.6
-const BEDS_AREA = 285, CROP_LIGHT = 33, LAMP = 1.66, COVER = 0.7, CROP_WATER = 4, TENDING = 13.1 / 365
+export const BEDS_AREA = 285, CROP_WATER = 4, TENDING = 13.1 / 365
+const CROP_LIGHT = 33, LAMP = 1.66, COVER = 0.7
 /** Mol of light that plants can use in 1 kWh of sunlight. */
 const LIGHT_IN_SUN = 7.2
-const OXYGEN = 0.895, WATER_FOR_OXYGEN = 1.125, PACKED = 2.39
-const PLANT_FUEL = SHIP_FUEL / WINDOW, FUEL_WATER = 0.5
+export const OXYGEN = 0.895, WATER_FOR_OXYGEN = 1.125, PACKED = 2.39
+export const PLANT_FUEL = SHIP_FUEL / WINDOW
+const FUEL_WATER = 0.5
 /** Share of its normal power that a habitat needs to keep people alive. */
 const KEEP_ALIVE = 8 / 14.9
 const STORM = 5
@@ -126,8 +128,8 @@ export interface Supply {
   fuel: { plants: number; perDay: number; days: number; goal: number; limit: 'power' | 'water' | 'plants' | 'store' | null; kw: number; water: number; ok: boolean }
 }
 
-export function supplies(items: Placed[], links: Link[], change: Partial<Settings> = {}): Supply {
-  const s: Settings = { ...START, ...change }, count = (k: Kind) => items.filter((p) => p.kind === k).length
+export function supplies(items: Placed[], links: Link[], change: Partial<Settings & { crew: number }> = {}): Supply {
+  const s = { ...START, crew: 12, ...change }, count = (k: Kind) => items.filter((p) => p.kind === k).length
   const by = Object.fromEntries(WEATHERS.map((w) => [w, power(items, links, w, s)])) as Record<Weather, ReturnType<typeof power>>
   const year = by.year.nets, netOf = new Map(year.flatMap((n) => n.items.map((p) => [p.id, n] as const)))
 
