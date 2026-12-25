@@ -30,6 +30,7 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 
 - `npm test` runs the unit tests.
 - `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
+- `node scripts/drag.mjs http://localhost:5173` checks that dragging holds the ground and touchpad zoom is steady.
 - `node scripts/plan.mjs http://localhost:5173 phone` checks placing objects, at `laptop` or `phone` size.
 
 The 3D objects are made by `models/build_models.py` in Blender 5.1. The command is at the top of that file.
