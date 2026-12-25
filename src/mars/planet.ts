@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {
-  ancestor, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
+  ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
   type TileId, type Uv, type Vec3,
 } from './geo'
 import { CELLS, decodeHeights, resample, SIDE } from './heights'
@@ -74,6 +74,14 @@ export class Planet {
   private live = new Set<Tile>()
   private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
   private shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 } }
+  /** Uniforms for shadows and rings of placed objects, relative to the camera. */
+  readonly marks = {
+    uBars: { value: 0 }, uRings: { value: 0 },
+    uBarA: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
+    uBarB: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 1, 0)) },
+    uBarR: { value: new Array<number>(12).fill(0) },
+    uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+  }
   private sky: THREE.Mesh
   private frustum = new THREE.Frustum()
   private m = new THREE.Matrix4()
@@ -283,7 +291,7 @@ export class Planet {
     const mat = new THREE.ShaderMaterial({
       vertexShader: tileVertex, fragmentShader: tileFragment,
       uniforms: {
-        ...this.shared,
+        ...this.shared, ...this.marks,
         uColor: { value: colour!.tex }, uColorUv: at(colour),
         uGray: { value: gray?.tex ?? this.blank }, uGrayUv: at(gray),
         uDetail: { value: detail?.tex ?? this.blank }, uDetailUv: at(detail),
@@ -352,6 +360,27 @@ export class Planet {
       slope: (Math.atan(Math.hypot(dx, dy)) * 180) / Math.PI,
       level: best.heightLevel,
     }
+  }
+
+  /** Where a ray from the camera first meets the ground. */
+  hit(eye: Vec3, dir: Vec3) {
+    const at = (s: number) => {
+      const p = fromXYZ([eye[0] + dir[0] * s, eye[1] + dir[1] * s, eye[2] + dir[2] * s])
+      return { lon: p.lon, lat: p.lat, above: p.height - (this.groundAt(p.lon, p.lat)?.height ?? 0) }
+    }
+    let s = 0, before = 0, p = at(0)
+    for (let i = 0; i < 600 && s < 2e7; i++) {
+      if (p.above <= 0) {
+        let lo = before, hi = s
+        for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (at(m).above > 0) lo = m; else hi = m }
+        p = at(hi)
+        return { lon: p.lon, lat: p.lat }
+      }
+      before = s
+      s += Math.max(0.5, p.above * 0.4)
+      p = at(s)
+    }
+    return null
   }
 
   dispose() {

@@ -2,7 +2,7 @@
 
 A browser-based tool for planning a Mars city on real Martian terrain, and checking whether the plan works.
 
-**Status:** step 1 of version 1 is built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes. Nothing can be placed on it yet.
+**Status:** steps 1 and 2 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place a Starship, landing pad and habitat and get warnings about bad spots.
 
 ## Purpose
 
@@ -30,6 +30,13 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 
 - `npm test` runs the unit tests.
 - `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
+- `node scripts/plan.mjs http://localhost:5173 phone` checks placing objects, at `laptop` or `phone` size.
+
+The 3D objects are made by `models/build_models.py` in Blender 5.1. The command is at the top of that file.
+
+## Plan
+
+See [docs/plan](docs/plan/README.md) for every step, its phases, and what is done.
 
 ## Research
 

@@ -6,19 +6,31 @@ import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
 import { LABELS } from '../places'
+import { CATALOG, title } from '../plan/catalog'
+import type { GroundOf, Warning } from '../plan/checks'
+import { PlanView } from '../plan/PlanView'
+import { usePlan } from '../plan/store'
 
 const FOV = 48
+/** Things can only be placed from closer than this, in metres. */
+export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-function Scene({ src, orbit, onRead, labels }: { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; labels: React.RefObject<HTMLDivElement | null> }) {
-  const { camera, gl, size, invalidate } = useThree()
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void }
+type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null> }
+
+function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props & Boxes) {
+  const { camera, gl, scene, size, invalidate } = useThree()
+  const { items, selected, tool } = usePlan()
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
+  const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
   const last = useRef(0)
   const v = useMemo(() => new THREE.Vector3(), [])
 
   useEffect(() => {
-    planet.onChange = orbit.onChange = () => invalidate()
+    planet.onChange = orbit.onChange = plan.onChange = () => invalidate()
+    plan.onError = onModelError
     orbit.ground = (lon, lat) => planet.groundAt(lon, lat)?.height ?? null
     orbit.minRange = (lon, lat) => {
       const t = lonLatToTile(lon, lat, 14)
@@ -28,8 +40,24 @@ function Scene({ src, orbit, onRead, labels }: { src: Sources; orbit: OrbitView;
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
-    return () => { off(); planet.dispose() }
-  }, [planet, orbit, gl, invalidate, src])
+    return () => { off(); planet.dispose(); plan.dispose() }
+  }, [planet, plan, orbit, gl, invalidate, src, onModelError])
+
+  useEffect(() => { invalidate() }, [items, selected, tool, ground, invalidate])
+
+  useEffect(() => {
+    orbit.onTap = (x, y) => {
+      const s = usePlan.getState(), eye = orbit.position
+      const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(camera).normalize()
+      const dir: [number, number, number] = [d.x, d.y, d.z]
+      const id = s.tool ? null : plan.hit(eye, dir)
+      if (id) { s.select(id); return }
+      if (s.tool && orbit.view.range > PLACE_RANGE) return
+      const at = planet.hit(eye, dir)
+      // New objects turn their front towards you, to the nearest 15 degrees.
+      if (at) s.tapGround(at, (Math.round(orbit.view.heading / 15) * 15 + 540) % 360)
+    }
+  }, [orbit, plan, planet, camera, size])
 
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera
@@ -39,14 +67,19 @@ function Scene({ src, orbit, onRead, labels }: { src: Sources; orbit: OrbitView;
     cam.up.set(...up)
     cam.lookAt(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
     const alt = Math.max(1.8, orbit.altitude)
-    cam.near = Math.max(0.3, alt * 0.12)
     cam.far = Math.sqrt((RADIUS + alt) ** 2 - (RADIUS - 8200) ** 2) + 9e5
-    cam.updateProjectionMatrix()
-    cam.updateMatrixWorld()
     const { lon, lat, range, heading, tilt } = orbit.view
     // From far out the sun sits higher, so most of the planet in view is lit.
     const far = Math.min(1, Math.max(0, Math.log10(range / 3e5) / 1.2))
-    planet.update(cam, eye, sunFor(lon, lat, 34 + far * 28), size.height * gl.getPixelRatio())
+    const sun = sunFor(lon, lat, 34 + far * 28)
+    const chosen = tool && 'move' in tool ? tool.move : selected
+    const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
+    const nearest = plan.update(planet, eye, sun, items, ground, focus, chosen)
+    // Objects can stand much closer to the camera than the ground below it.
+    cam.near = Math.max(0.3, Math.min(alt * 0.12, Math.max(0.5, nearest - 70)))
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    planet.update(cam, eye, sun, size.height * gl.getPixelRatio())
 
     const box = labels.current
     if (box) {
@@ -62,6 +95,21 @@ function Scene({ src, orbit, onRead, labels }: { src: Sources; orbit: OrbitView;
         if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
       })
     }
+    const pinBox = pins.current
+    if (pinBox) for (const s of plan.shown) {
+      const el = pinBox.querySelector<HTMLElement>(`[data-id="${s.p.id}"]`)
+      if (!el) continue
+      const p = s.p.kind === 'pad' ? s.base : s.top
+      v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
+      const facing = -(v.x * s.up[0] + v.y * s.up[1] + v.z * s.up[2]) > -60
+      v.project(cam)
+      // Up close the object itself can be tapped, so its name gets out of the way.
+      const away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
+      const big = (CATALOG[s.p.kind].radius * 2 * size.height) / away > 110 && s.p.id !== chosen
+      const show = !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
+      el.style.visibility = show ? 'visible' : 'hidden'
+      if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
+    }
     const busy = !planet.idle
     if (now - last.current > 120 || !busy) {
       last.current = now
@@ -72,13 +120,19 @@ function Scene({ src, orbit, onRead, labels }: { src: Sources; orbit: OrbitView;
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
+      /** Pixel position of a place on the ground, for tests. */
+      at: (lo: number, la: number) => {
+        const p = toXYZ(lo, la, planet.groundAt(lo, la)?.height ?? 0), q = new THREE.Vector3(p[0] - orbit.position[0], p[1] - orbit.position[1], p[2] - orbit.position[2]).project(cam)
+        return [((q.x + 1) / 2) * size.width, ((1 - q.y) / 2) * size.height]
+      },
     }
   })
-  return <primitive object={planet.group} />
+  return <><primitive object={planet.group} /><primitive object={plan.group} /></>
 }
 
-export function MarsView(props: { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void }) {
-  const labels = useRef<HTMLDivElement>(null)
+export function MarsView(props: Props) {
+  const labels = useRef<HTMLDivElement>(null), pins = useRef<HTMLDivElement>(null)
+  const { items, selected, tool, select } = usePlan()
   return (
     <div className="map">
       <Canvas
@@ -91,10 +145,17 @@ export function MarsView(props: { src: Sources; orbit: OrbitView; onRead: (r: Re
           gl.domElement.setAttribute('aria-label', 'Map of Mars. Arrow keys move, plus and minus zoom.')
         }}
       >
-        <Scene {...props} labels={labels} />
+        <Scene {...props} labels={labels} pins={pins} />
       </Canvas>
       <div className="labels" ref={labels} aria-hidden="true">
         {LABELS.map((l) => <span key={l.name} className={l.site ? 'site' : ''}><b>{l.name}</b></span>)}
+      </div>
+      <div className={tool ? 'pins off' : 'pins'} ref={pins}>
+        {items.map((p) => (
+          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.length ? ' bad' : ''}`} onClick={() => select(p.id)}>
+            <span>{title(p)}</span>
+          </button>
+        ))}
       </div>
     </div>
   )
