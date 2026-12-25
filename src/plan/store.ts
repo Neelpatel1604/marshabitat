@@ -48,7 +48,7 @@ export interface PlanState {
   kept: boolean
   pick(tool: PlanState['tool']): void
   select(id: string | null): void
-  /** heading is used for new objects. */
+  /** heading is used for new objects, except solar panels, which start facing the sun in the south. */
   tapGround(at: { lon: number; lat: number }, heading?: number): void
   turn(id: string, by: number): void
   remove(id: string): void
@@ -90,7 +90,7 @@ export const usePlan = create<PlanState>((set, get) => {
       const kind = tool.place, to = snap(kind, at, items)
       const n = Math.max(0, ...items.filter((o) => o.kind === kind).map((o) => o.n)) + 1
       const id = `${kind}-${Date.now().toString(36)}-${n}`
-      change([...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading }], { tool: null, selected: id })
+      change([...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: kind === 'solar' ? 0 : heading }], { tool: null, selected: id })
     },
     turn: (id, by) => change(get().items.map((p) => (p.id === id ? { ...p, heading: (((p.heading + by) % 360) + 360) % 360 } : p))),
     remove: (id) => change(get().items.filter((p) => p.id !== id), { selected: null, tool: null }),

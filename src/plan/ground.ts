@@ -53,7 +53,8 @@ export class SiteGround {
   async under(p: Placed): Promise<Ground | null> {
     const { radius, slope } = CATALOG[p.kind]
     const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(p.lat * RAD)
-    const r = radius + slope.over / 2 + 3, tiles = new Map<string, Float32Array | null>()
+    const over = slope?.over ?? 10
+    const r = radius + over / 2 + 3, tiles = new Map<string, Float32Array | null>()
     // Tiles are over 150 m wide, so the corners and middle find every tile needed.
     await Promise.all([[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]].map(async ([e, n]) => {
       const lon = p.lon + e * dLon, lat = p.lat + n * dLat
@@ -67,6 +68,6 @@ export class SiteGround {
       const c = Math.floor(x), q = Math.floor(y), fx = x - c, fy = y - q
       const v = (i: number, j: number) => h[(q + 1 + j) * SIDE + c + 1 + i]
       return (v(0, 0) * (1 - fx) + v(1, 0) * fx) * (1 - fy) + (v(0, 1) * (1 - fx) + v(1, 1) * fx) * fy
-    }, p.lon, p.lat, radius, slope.over)
+    }, p.lon, p.lat, radius, over)
   }
 }
