@@ -116,7 +116,7 @@ export function App() {
           <div className="reading">
             <strong>{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</strong>
             <span>{num(Math.abs(read.lat), 3)}° {read.lat < 0 ? 'S' : 'N'}, {num((read.lon + 360) % 360, 3)}° E</span>
-            {read.level >= 11 && <span>Slope {num(read.slope, 1)}°</span>}
+            {read.level >= 11 && <span>Spot slope {num(read.slope, 1)}°</span>}
             <span>{quality(read, src)}</span>
             <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
           </div>
