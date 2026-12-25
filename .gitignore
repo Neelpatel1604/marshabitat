@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.claude/settings.local.json
+
+# Raw Mars terrain and imagery (hundreds of MB each)
+data/raw/
+*.IMG
+*.JP2

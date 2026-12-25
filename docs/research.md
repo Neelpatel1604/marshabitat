@@ -1,0 +1,82 @@
+# Research notes
+
+Collected 24 December 2026. Dates and plans here change often, so check the sources before relying on them.
+
+## SpaceX's goals
+
+- A self-sufficient city needs upwards of one million people and millions of tonnes of cargo, carried by several thousand Starships. Transfer windows open about every 26 months. ([SpaceX](https://www.spacex.com/humanspaceflight/mars))
+- Mars cargo flights start no earlier than 2028, at $100 million per tonne. (same page)
+- First crews are to survey resources, prepare landing surfaces, set up power and build habitats. (same page)
+- In February 2026 Musk said a Moon city has priority, with Mars city work starting in about 5 to 7 years. ([Reuters via US News](https://www.usnews.com/news/top-news/articles/2026-02-08/spacex-prioritizes-lunar-self-growing-city-over-mars-project-musk-says))
+
+## Landing sites
+
+From [Golombek et al. 2021](https://www.hou.usra.edu/meetings/lpsc2021/pdf/2420.pdf), written with SpaceX.
+
+Site requirements:
+
+- Elevation below -2 km, with below -3 km preferred
+- Latitude below 40 degrees
+- Slopes under 5 degrees over 10 m
+- Less than 5% chance of landing on a rock over 0.5 m high
+- Landing circle under 200 m across
+- Several landing spots within a few km of each other
+- Close to significant water ice
+
+| Site | Rank | Latitude (N) | Longitude (E) | Elevation (km) |
+|---|---|---|---|---|
+| PM-1 (Phlegra Montes) | Primary | 35.23 | 163.95 | -3.2 |
+| AP-1 (Arcadia Planitia) | Primary | 39.80 | 202.10 | -3.9 |
+| AP-9 (Arcadia Planitia) | Primary | 40.02 | 203.35 | -3.9 |
+| EM-16 (Erebus Montes) | Primary | 39.89 | 192.03 | -3.9 |
+| AP-8 (Arcadia Planitia) | Secondary | 40.75 | 201.30 | -3.9 |
+| EM-15 (Erebus Montes) | Secondary | 39.75 | 195.62 | -3.9 |
+| PM-7 (Phlegra Montes) | Secondary | 36.43 | 162.16 | -2.3 |
+
+The primary sites are in no priority order. No final choice was found.
+
+HiRISE took new images labelled as Starship candidate sites on [4 August 2026](https://www.uahirise.org/ESP_093858_2205) (near EM-16) and [3 September 2026](https://www.uahirise.org/ESP_094240_2205) (near AP-9).
+
+**Proposed first site: EM-16.** Of the three Erebus Montes sites studied, it has the strongest radar return for shallow ice and the highest combined ice score, and detailed terrain exists close by.
+
+## Terrain data
+
+HiRISE terrain models have roughly 1 m between height points and are released as [CC0](https://registry.opendata.aws/nasa-usgs-mars-hirise-dtms/). These were found among the Starship candidate images:
+
+| Terrain model page | Centre latitude (N) | Centre longitude (E) | Nearest listed site |
+|---|---|---|---|
+| [ESP_060363_2200](https://www.uahirise.org/dtm/ESP_060363_2200) | 39.82 | 192.0 | EM-16, about 4 km |
+| [ESP_060719_2200](https://www.uahirise.org/dtm/ESP_060719_2200) | 39.81 | 195.6 | EM-15, about 4 km |
+| [ESP_061075_2195](https://www.uahirise.org/dtm/ESP_061075_2195) | 39.18 | 195.6 | None close |
+| [ESP_060416_2195](https://www.uahirise.org/dtm/ESP_060416_2195) | 39.09 | 189.8 | None close |
+| [ESP_061128_2190](https://www.uahirise.org/dtm/ESP_061128_2190) | 38.64 | 190.1 | None close |
+| [ESP_060707_2160](https://www.uahirise.org/dtm/ESP_060707_2160) | 35.50 | 163.6 | None close |
+
+Each covers a small area. Whether the first one contains the exact EM-16 point has not been checked. Two checked files were 330 MB and 444 MB, so terrain must be cut down before use in a browser.
+
+[Cesium Mars](https://cesium.com/platform/cesium-ion/content/cesium-mars/) covers the whole planet at about 200 m for terrain and 232 m for imagery, with finer data only at Jezero and Gale craters. Its free plan is for personal, educational and evaluation use.
+
+## Constraints to model
+
+- **Power:** a fuel plant for two returning Starships needs about 3.37 MW. The same study could not find a feasible mission in SpaceX's published plans. ([Maiwald et al. 2024](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf))
+- **Water for fuel:** our estimate is about 600 t per 1,200 t of methane and oxygen propellant, before losses. It assumes a 3.6:1 oxygen to methane ratio and hydrogen taken only from Martian water.
+- **Landing distance:** at least 1 km between landers and other infrastructure. ([NASA exploration zone paper](https://www.hou.usra.edu/meetings/explorationzone2015/program_presenter_info/Supplemental%20_Paper.pdf), read through a search summary)
+- **Radiation:** about 0.67 mSv per day at the surface, measured by Curiosity. ([review](https://arxiv.org/pdf/2101.04725), read through a search summary)
+- **Oxygen:** about 0.84 kg per person per day. ([ICES 2017](https://ntrs.nasa.gov/api/citations/20170010337/downloads/20170010337.pdf), read through a search summary)
+- **Food:** about 2.39 kg per person per day, including packaging. ([NASA BVAD 2022](https://ntrs.nasa.gov/api/citations/20210024855/downloads/BVAD_2.15.22-final.pdf), read through a search summary)
+- **Robots:** in January 2026 Musk said no Optimus robots were doing useful factory work. Treat robot labour as an adjustable assumption. ([IIoT World](https://www.iiot-world.com/smart-manufacturing/tesla-optimus-manufacturing-2026/), read through a search summary)
+
+## Existing tools
+
+- [mars-sim](https://github.com/mars-sim/mars-sim) simulates settlement operations.
+- [MarsMaker](https://github.com/zombodotcom/marsmaker) converts HiRISE terrain for game engines.
+- Games such as Occupy Mars and Reshaping Mars offer base building.
+
+No tool was found that combines real terrain, layout checks and delivery scheduling. The search was not exhaustive.
+
+## Open questions
+
+- Do the intended users want this?
+- Does the EM-16 terrain model cover the exact site?
+- How much detail can a phone browser display smoothly?
+- What are sensible defaults for robot productivity and Starship cargo?
