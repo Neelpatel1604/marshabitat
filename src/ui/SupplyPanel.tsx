@@ -42,7 +42,7 @@ export function SupplyPanel({ supply, year, waiting, onClose }: { supply: Supply
   if (!supply.crew) return (
     <section className="card supply" aria-label="Supply check">
       <div className="top"><h2>Supply check</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
-      <p>Nobody lives here{year ? ` in ${year}` : ''}, and nobody is on the way. Add a ship with people under Growth over time.</p>
+      <p>Nobody lives here{year ? ` after the ${year} ships land` : ''}, and nobody is on the way. Add a ship with people under Growth over time.</p>
     </section>
   )
   const { tending, robots } = supply.food, crew = Math.max(0, tending - robots) / Math.max(1, supply.crew)

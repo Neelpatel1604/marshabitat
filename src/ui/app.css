@@ -159,7 +159,8 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .town th:first-child { padding-left: 0; }
 .town .soft { margin-top: 10px; }
 .bad-box { padding: 9px 11px; border-radius: 9px; background: #f2b54a24; font-size: 15px; margin-bottom: 8px; }
-.card .bad-box ul { margin: 4px 0 0; }
+.card .bad-box ul { margin: 4px 0; }
+.card .bad-box p { margin: 0; }
 .ships > li { padding: 12px 0; border-top: 1px solid #ffffff1c; }
 .ships h3 span { font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
 .meter.over i { background: var(--amber); }

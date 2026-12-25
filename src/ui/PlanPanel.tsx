@@ -46,7 +46,7 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; onSupplies: () => void; now: Now; onGrowth: () => void }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number | null; onSupplies: () => void; now: Now; onGrowth: () => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
 export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupplies, now, onGrowth }: Props) {
@@ -87,7 +87,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
         <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
         <p className="soft">{CATALOG[one.kind].note}</p>
         {rating(one, settings) && <p>{rating(one, settings)}</p>}
-        {now.later.has(one.id) ? <p className="todo-text">Lands in {now.later.get(one.id)}.</p> : now.building.has(one.id) && <p className="todo-text">Still being built when the next ships arrive.</p>}
+        {now.later.has(one.id) ? <p className="todo-text">Comes with the {now.later.get(one.id)} ships.</p> : now.building.has(one.id) && <p className="todo-text">Still being built when the next ships arrive.</p>}
         {one.kind !== 'pad' && one.kind !== 'starship' && <p>Mass: {tonnes(one.kind, { ...START, ...settings }).toLocaleString('en', { maximumFractionDigits: 1 })} tonnes.</p>}
         <ShipPicker p={one} label={one.kind === 'pad' ? 'Built after' : 'Comes on'} />
         <Problems list={warnings.get(one.id) ?? []} fine="No problems found here." />
@@ -108,14 +108,14 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, onSupp
   return (
     <section className={open ? 'card' : 'card small'} aria-label="Your plan">
       <button className="sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>{view === null ? 'Your plan' : 'Landed'}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
+        <b>{view === null ? 'Your plan' : 'On Mars'}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
         <span className={bad ? 'bad' : ''}>{bad ? `${bad} with warnings` : 'no warnings'}</span>
         {!!todo && <span className="todo-text">{todo} still to connect</span>}
       </button>
       <YearStepper shown={items.length} total={every.length} />
       <div className="pair">
       <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
-      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short ? 'bad' : 'fine'}>{short ? `${short} short` : 'enough'}</span></button>
+      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short === null ? 'no people' : short ? `${short} short` : 'enough'}</span></button>
       </div>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">

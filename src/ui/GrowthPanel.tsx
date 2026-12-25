@@ -29,7 +29,7 @@ export function YearStepper({ shown, total }: { shown: number; total: number }) 
   return (
     <div className="stepper" role="group" aria-label="Year shown on the map">
       <button onClick={() => look(view === 0 ? null : view! - 1)} disabled={view === null} aria-label="Earlier">‹</button>
-      <span aria-live="polite"><b>{view === null ? 'Whole plan' : WINDOWS[view].year}</b>{view !== null && <small>{shown} of {total} objects landed</small>}</span>
+      <span aria-live="polite"><b>{view === null ? 'Whole plan' : `${WINDOWS[view].year} ships`}</b>{view !== null && <small>{shown} of {total} objects are there</small>}</span>
       <button onClick={() => look(view === null ? 0 : view + 1)} disabled={view === WINDOWS.length - 1} aria-label="Later">›</button>
     </div>
   )
@@ -77,7 +77,8 @@ function Window({ s }: { s: Stage }) {
     <p>Leaves Earth around {WINDOWS[s.window].leaves}. Landing is 6 to 13 months later.</p>
     {s.missing && (s.missing.length
       ? <div className="bad-box" role="status"><b>Not safe for {many(s.landing, 'person', 'people')} to land.</b> These are not ready before they arrive:
-        <ul>{s.missing.map((l) => <li key={l.name}><b>{l.name}.</b> {l.text} {l.fix}</li>)}</ul></div>
+        <ul>{s.missing.map((l) => <li key={l.name}><b>{l.name}.</b> {l.text} {l.fix}</li>)}</ul>
+        <p>Everything except food has to come on an earlier ship.</p></div>
       : <p className="fine" role="status">Everything {many(s.landing, 'person', 'people')} {s.landing === 1 ? 'needs' : 'need'} is finished before they land.</p>)}
     <Work s={s} />
     {s.refill > 0.05 && <p>Also bring {short(s.refill)} tonnes of food, to replace what was eaten. {s.extra ? `That needs ${many(s.extra, 'more ship')}.` : 'There is room for it.'}</p>}
@@ -97,7 +98,7 @@ function Window({ s }: { s: Stage }) {
         )
       })}
     </ul>
-    {!here.length && <p className="soft">No ships in this window. New objects you place while looking at {WINDOWS[s.window].year} will land here.</p>}
+    {!here.length && <p className="soft">No ships in this window. New objects you place while looking at the {WINDOWS[s.window].year} ships will come with them.</p>}
     <div className="row"><button onClick={() => board(s.window, 12)}>Add a ship with 12 people</button></div>
   </>
 }
@@ -113,13 +114,13 @@ export function GrowthPanel({ stages, lat, onClose }: { stages: Stage[]; lat: nu
         {WINDOWS.map((w, i) => <button key={w.year} className={view === i ? 'on' : ''} aria-pressed={view === i} onClick={() => look(i)}>{w.year}</button>)}
       </div>
       {s ? <Window s={s} /> : <>
-        <p className="soft">Ships can leave for Mars about every 26 months. Choose a year to see what lands and what gets built.</p>
+        <p className="soft">Ships can leave for Mars about every 26 months. Choose a launch year to see what those ships bring and what gets built.</p>
         <ul className="windows">
           {stages.filter((x) => x.ships || x.late.length || x.refill > 0.05).map((x) => (
             <li key={x.window}><button onClick={() => look(x.window)}>
               <b>{WINDOWS[x.window].year}</b>
               <span>{many(x.ships + x.extra, 'ship')}, {short(x.cargo + x.refill)} t{x.landing ? `, ${many(x.landing, 'person', 'people')}` : ''}</span>
-              {x.missing?.length ? <span className="bad">not safe to land</span> : x.late.length ? <span className="bad">{x.late.length} not finished</span> : <span className="fine">ready</span>}
+              {x.missing?.length ? <span className="bad">not safe to land</span> : x.heavy ? <span className="bad">ship too heavy</span> : x.late.length ? <span className="bad">{x.late.length} not finished</span> : <span className="fine">ready</span>}
             </button></li>
           ))}
         </ul>

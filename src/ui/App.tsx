@@ -76,7 +76,7 @@ export function App() {
     const ok = view === null ? null : steps[view].ready
     return supplies(ok ? items.filter((p) => ok.has(p.id)) : items, ok ? links.filter((l) => ok.has(l.id)) : links, { ...settings, crew })
   }, [items, links, settings, steps, view, crew])
-  const short = useMemo(() => (crew ? report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length : 0), [supply, crew, waiting])
+  const short = useMemo(() => (crew ? report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length : null), [supply, crew, waiting])
   const [side, setSide] = useState<'supply' | 'growth' | null>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
