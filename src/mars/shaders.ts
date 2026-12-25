@@ -36,6 +36,21 @@ export const tileFragment = /* glsl */ `
   uniform vec3 uBarA[24], uBarB[24];
   uniform float uBarR[24];
   uniform vec4 uRing[8];
+  // Signs of buried ice, as sharp squares: which depth to show (0 to 2), or -1 for none.
+  uniform sampler2D uIce;
+  uniform int uIceDepth;
+  vec3 iceTint(vec3 lit, vec3 up, float day) {
+    float lat = degrees(asin(clamp(up.y, -1.0, 1.0))), lon = degrees(atan(-up.z, up.x));
+    if (abs(lat) >= 60.0) return lit;
+    vec4 t = texture2D(uIce, vec2((lon + 180.0) / 360.0, (60.0 - lat) / 120.0));
+    float raw = uIceDepth == 0 ? t.r : uIceDepth == 1 ? t.g : t.b;
+    if (raw < 0.002) return lit;
+    float v = (raw * 255.0 - 101.0) / 100.0;
+    vec3 tint = v > 0.0 ? mix(vec3(0.62, 0.66, 0.68), vec3(0.01, 0.20, 0.85), smoothstep(0.05, 0.75, v))
+                        : mix(vec3(0.62, 0.66, 0.68), vec3(0.60, 0.13, 0.02), smoothstep(0.05, 0.5, -v));
+    float shade = clamp(dot(lit, vec3(0.3, 0.6, 0.1)) * 4.2, 0.0, 1.6);
+    return mix(lit, tint * shade, 0.72 * smoothstep(0.0, 0.3, day));
+  }
   /** How much direct sun reaches p past the placed objects. */
   float sunlit(vec3 p) {
     float light = 1.0;
@@ -87,6 +102,7 @@ export const tileFragment = /* glsl */ `
     float day = daylight(vP);
     float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0);
     vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
+    if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     lit = mix(lit, DUST * day, f * 0.86);
     // Pixel size has to be read outside the loop.

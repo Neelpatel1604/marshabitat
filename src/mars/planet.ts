@@ -81,6 +81,7 @@ export class Planet {
     uBarB: { value: Array.from({ length: 24 }, () => new THREE.Vector3(0, 1, 0)) },
     uBarR: { value: new Array<number>(24).fill(0) },
     uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uIce: { value: new THREE.Texture() as THREE.Texture }, uIceDepth: { value: -1 },
   }
   private sky: THREE.Mesh
   private frustum = new THREE.Frustum()

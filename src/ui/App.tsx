@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
+import { loadIce, type IceMap } from '../mars/ice'
 import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
@@ -7,6 +8,7 @@ import { check } from '../plan/checks'
 import { usePlan } from '../plan/store'
 import { useGround } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
+import { IcePanel } from './IcePanel'
 import { MarsView, PLACE_RANGE, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
 
@@ -16,10 +18,10 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 /** Says how good the ground data is, so blurry areas are not mistaken for real detail. */
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
-  if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Detailed area: zoom in for full detail'
-  if (r.level >= 14) return `Detail: ${src.streaming ? '1 m' : '2.5 m'} heights, ${src.streaming ? '25 cm' : '64 cm'} photos`
-  if (r.level >= 7) return `Regional: 22 m heights, ${src.streaming ? '5 m' : '22 m'} photos`
-  return `Overview: 1.9 km heights, ${src.streaming ? 'photos up to 5 m' : '1.3 km colour'}`
+  if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
+  if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
+  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots ${src.streaming ? '5 m' : '22 m'} wide`
+  return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
 }
 
 export function App() {
@@ -34,6 +36,10 @@ export function App() {
   /** Which group of objects is open for picking. */
   const [group, setGroup] = useState<string | null>(null)
   const [noModels, setNoModels] = useState(false)
+  /** Which depth of buried ice is coloured in, or null for none. */
+  const [ice, setIce] = useState<number | null>(null)
+  const [iceMap, setIceMap] = useState<IceMap | null>(null)
+  const [noIce, setNoIce] = useState(false)
   const { items, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
   const warnings = useMemo(() => new Map(items.map((p) => [p.id, check(p, items, ground)])), [items, ground])
@@ -54,6 +60,11 @@ export function App() {
     return () => removeEventListener('keydown', key)
   }, [undo, redo, pick, select, remove, selected, tool, about, group])
 
+  const showIce = () => {
+    if (ice !== null) { setIce(null); return }
+    setIce(0); setGroup(null); setNoIce(false)
+    loadIce().then(setIceMap, () => setNoIce(true))
+  }
   const goTo = (p: Placed) => {
     const { height, radius } = CATALOG[p.kind]
     setTarget(null)
@@ -80,7 +91,7 @@ export function App() {
   return (
     <main>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
       <header>
         <h1>Mars habitat planner</h1>
         <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
@@ -103,12 +114,14 @@ export function App() {
         <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
           <svg viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
         </button>
+        <button className="word" aria-pressed={ice !== null} onClick={showIce} disabled={!read?.ready} aria-label="Buried ice">Ice</button>
         <button onClick={undo} disabled={!past.length} aria-label="Undo">↶</button>
         <button onClick={redo} disabled={!future.length} aria-label="Redo">↷</button>
       </nav>
       {read?.ready && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
+          {ice !== null && !group && !tool && !selected && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} />}
         </div>
       )}
@@ -150,6 +163,7 @@ export function App() {
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain, NASA/JPL/MSSS/USGS</dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
+              <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit.</dd>
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>

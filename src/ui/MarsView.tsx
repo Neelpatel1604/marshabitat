@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
+import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
@@ -17,10 +18,10 @@ export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void }
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; ice: { map: IceMap; depth: number } | null }
 type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props & Boxes) {
+function Scene({ src, orbit, onRead, ground, onModelError, ice, labels, pins }: Props & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
   const { items, selected, tool } = usePlan()
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
@@ -42,6 +43,12 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
     invalidate()
     return () => { off(); planet.dispose(); plan.dispose() }
   }, [planet, plan, orbit, gl, invalidate, src, onModelError])
+
+  useEffect(() => {
+    if (ice) planet.marks.uIce.value = ice.map.texture
+    planet.marks.uIceDepth.value = ice?.depth ?? -1
+    invalidate()
+  }, [ice?.map, ice?.depth, planet, invalidate])
 
   useEffect(() => { invalidate() }, [items, selected, tool, ground, invalidate])
 
