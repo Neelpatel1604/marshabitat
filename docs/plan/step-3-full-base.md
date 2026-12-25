@@ -1,6 +1,6 @@
 # Step 3: Full base
 
-**Status:** 3A done and merged. 3B done on `feat/base-connections`, waiting to be merged
+**Status:** 3A done and merged. 3B done and merged
 
 **Goal:** place everything a first crew of about 12 needs.
 
