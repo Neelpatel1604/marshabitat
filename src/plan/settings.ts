@@ -1,0 +1,67 @@
+/** Numbers the planner can change. Each says where its starting value comes from. */
+export interface Setting {
+  name: string
+  start: number
+  min: number
+  max: number
+  step: number
+  unit: string
+  /** Where the starting value comes from, in plain words. */
+  why: string
+  link?: string
+  /** True when no source was found, so it is our own guess or design. */
+  guess?: boolean
+}
+const BVAD = 'https://ntrs.nasa.gov/api/citations/20210024855/downloads/BVAD_2.15.22-final.pdf'
+const RUCKER = 'https://ntrs.nasa.gov/api/citations/20150000526/downloads/20150000526.pdf'
+const SOLAR = 'https://ntrs.nasa.gov/api/citations/20160011275/downloads/20160011275.pdf'
+const MAIWALD = 'https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf'
+
+const list = {
+  crew: { name: 'People', start: 12, min: 1, max: 60, step: 1, unit: '', why: 'The first base in this plan is for 12.', guess: true },
+  ships: { name: 'Ships flying home each launch window', start: 1, min: 0, max: 6, step: 1, unit: '', why: 'A 2024 study of SpaceX’s plans has two. We start with one.', guess: true },
+  habitat: { name: 'Power for one habitat', start: 12.1, min: 5, max: 30, step: 0.1, unit: 'kW', why: 'NASA’s 2007 figure for four people. Later NASA models for six people work out about the same per person.', link: RUCKER },
+  panels: { name: 'Sunlight turned into power', start: 25, min: 10, max: 35, step: 1, unit: '%', why: 'NASA’s 2016 study has 33% cells. We take off about a quarter for gaps, wiring and dust.', link: SOLAR },
+  haze: { name: 'Dust in the air on a normal day', start: 1, min: 0.3, max: 2, step: 0.1, unit: '', why: 'NASA’s 2016 study calls 1.0 clear skies. A bad dust storm is 5.', link: SOLAR },
+  battery: { name: 'Batteries in one solar field', start: 400, min: 0, max: 3000, step: 50, unit: 'kWh', why: 'Our design. It would weigh about 2.4 tonnes at the 165 Wh per kg in NASA’s 2016 study.', guess: true },
+  wash: { name: 'Water used by one person', start: 4.5, min: 2.5, max: 12, step: 0.1, unit: 'kg a day', why: 'NASA’s figure for an early base: drinking, food and washing, but no laundry or dishes. A later base uses 9.1.', link: BVAD },
+  recycle: { name: 'Water recycled', start: 98, min: 50, max: 99, step: 1, unit: '%', why: 'Reached on the space station in 2023. Before that it was 93 to 94%.', link: 'https://www.nasa.gov/missions/station/iss-research/nasa-achieves-water-recovery-milestone-on-international-space-station' },
+  area: { name: 'Growing area to feed one person', start: 107, min: 40, max: 200, step: 1, unit: 'm²', why: 'NASA lists 65 m² for a menu with 61% of the energy a person needs, so we scaled it up. Other studies say 46 to 155.', link: BVAD },
+  packed: { name: 'Packed food in each storage', start: 15, min: 0, max: 70, step: 1, unit: 'tonnes', why: 'Our guess. About 70 tonnes would fill all six boxes.', guess: true },
+  energy: { name: 'Energy to make 1 kg of fuel', start: 12, min: 6, max: 20, step: 0.5, unit: 'kWh', why: 'From a 2024 study that hopes for better machines. Another estimate gives 17 for the methane step alone.', link: MAIWALD },
+  robot: { name: 'Work done by one robot', start: 4, min: 0, max: 24, step: 1, unit: 'hours a day', why: 'Our guess, counted in hours a person would take. No robot does this work yet.', guess: true },
+} satisfies Record<string, Setting>
+
+export type SettingKey = keyof typeof list
+export type Settings = Record<SettingKey, number>
+export const SETTINGS: Record<SettingKey, Setting> = list
+export const SETTING_KEYS = Object.keys(list) as SettingKey[]
+export const START = Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTINGS[k].start])) as Settings
+
+/** Fixed numbers, shown with their sources but not adjustable. */
+export const FACTS: { text: string; link?: string; guess?: boolean }[] = [
+  { text: 'A person breathes 0.895 kg of oxygen a day, and eats 2.39 kg of packed food a day, counting the packaging.', link: BVAD },
+  { text: 'An ice well gives 379 kg of water a day for 9 kW of heat. This comes from a computer model that is still being tested.', link: 'https://ntrs.nasa.gov/api/citations/20180007948/downloads/20180007948.pdf' },
+  { text: 'A reactor makes 40 kW, day and night.', link: 'https://ntrs.nasa.gov/api/citations/20220004670/downloads/40%20kW%20Deployable%20FSP%20Paper_FINAL.pdf' },
+  { text: 'Sunlight is worked out for each solar field’s latitude, through the seasons.', link: 'https://ntrs.nasa.gov/api/citations/19890018252/downloads/19890018252.pdf' },
+  { text: 'A dust storm has a dustiness of 5 for up to 120 days. We test it in midwinter, the hardest time.', link: SOLAR },
+  { text: 'In a storm a habitat drops to 54% of its power, as in NASA’s 2016 study. We also switch off the well, fuel plant, grow lights and chargers.', link: SOLAR },
+  { text: 'Crops need about 33 mol of light per m² a day, and give off 4 kg of water per m² a day, which is recycled. Grow lights give 1.66 µmol per joule. Newer ones do better.', link: BVAD },
+  { text: 'The greenhouse cover lets in 70% of sunlight. The light in 1 kWh of sunlight is an Earth value.', guess: true },
+  { text: 'Tending crops takes 13.1 hours per m² a year.', link: BVAD },
+  { text: 'A full Starship needs 1,200 tonnes of fuel, meaning methane and oxygen together.', link: MAIWALD },
+  { text: 'Making 1 kg of fuel needs about half a kilogram of water. We worked this out from the chemistry.', guess: true },
+  { text: 'One fuel plant can fill one Starship per launch window, about 780 days. That size is our choice.', guess: true },
+  { text: 'A crew rover charges at 4.85 kW, including 1.85 kW to run it.', link: 'https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf' },
+  { text: 'Storage, the garage, and each robot team or digger use 1 kW each.', guess: true },
+]
+
+/** Reads saved settings, dropping anything unknown and keeping values in range. */
+export function parseSettings(d: unknown): Partial<Settings> {
+  const out: Partial<Settings> = {}
+  if (d && typeof d === 'object') for (const k of SETTING_KEYS) {
+    const v = (d as Record<string, unknown>)[k]
+    if (typeof v === 'number' && Number.isFinite(v) && v !== START[k]) out[k] = Math.min(SETTINGS[k].max, Math.max(SETTINGS[k].min, v))
+  }
+  return out
+}

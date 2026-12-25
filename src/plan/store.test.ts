@@ -95,3 +95,17 @@ test('lines are saved, and damaged ones are dropped', async () => {
   expect(store.parseLinks(JSON.stringify({ ...d, links: [{ ...d.links[0], to: 'gone' }, { ...d.links[0], pts: [null] }, { ...d.links[0], from: null }, null] }), items)).toEqual([])
   expect(store.parseLinks(JSON.stringify({ version: 1, items }), items)).toEqual([])
 })
+
+test('settings are saved, and one slider is one step to undo', () => {
+  s().adjust('crew', 13); s().adjust('crew', 14); s().adjust('crew', 15); s().adjust('recycle', 90)
+  expect(s().settings).toEqual({ crew: 15, recycle: 90 })
+  expect(store.readSettings(disk.get('mars-plan')!)).toEqual({ crew: 15, recycle: 90 })
+  s().undo(); expect(s().settings).toEqual({ crew: 15 })
+  s().undo(); expect(s().settings).toEqual({})
+  s().adjust('crew', 14); s().adjust('crew', 12); expect(s().settings).toEqual({})
+})
+test('placing something keeps the settings', () => {
+  s().adjust('crew', 20); place('habitat')
+  expect(s().settings).toEqual({ crew: 20 })
+  s().undo(); expect(s().items).toHaveLength(0); expect(s().settings).toEqual({ crew: 20 })
+})
