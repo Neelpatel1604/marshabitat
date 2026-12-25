@@ -44,9 +44,10 @@ describe('the example base', () => {
 
 describe('each check fails for its own reason', () => {
   const at = (b: Base, set = {}) => failing(run(b, { flight: 120, ...set }).crews[0].checks)
-  it('cargo in one window only', () => { const b = example(); b.ships.forEach((s) => { if (!s.crew && s.window < 5) s.window = 1 }); expect(at(b)).toEqual(['Landing works']) })
+  it('cargo in one window only', () => { const b = example(); b.ships.forEach((s) => { if (!s.crew && s.window < 5) s.window = 1 }); expect(at(b)).toEqual(['Landing works', 'The way home is ready']) })
   it('homes that come one window too late', () => { const b = example(); b.ships[3].window = 4; expect(at(b)).toEqual(['The base ran empty']) })
   it('no Starship to fill', () => expect(at(without('starship'))).toEqual(['The way home is ready']))
+  it('a pad that is finished after its Starship lands', () => { const b = example(); b.items = b.items.map((p) => (p.kind === 'pad' ? { ...p, ship: 'ex-c' } : p)); expect(at(b)).toEqual(['The way home is ready']) })
   it('no pipe to the pad', () => { const b = example(); b.links = b.links.filter((l) => l.id !== 'ex-gas-2'); expect(at(b)).toEqual(['The way home is ready']) })
   it('one well', () => { const b = example(); b.items = b.items.map((p) => (p.id === 'ex-well-1' ? { ...p, kind: 'tanks' as const } : p)); expect(at(b)).toContain('Something can break') })
   it('one habitat', () => { const b = example(); b.items = b.items.map((p) => (p.id === 'ex-habitat-2' ? { ...p, kind: 'storage' as const } : p)); expect(at(b)).toEqual(['Something can break']) })

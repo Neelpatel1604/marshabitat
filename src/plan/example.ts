@@ -21,13 +21,13 @@ export function example(): { items: Placed[]; links: Link[]; ships: Ship[] } {
     const n = next(kind, links)
     links.push({ id: `ex-${kind}-${n}`, kind, n, from, to, pts: pts.map(([e, m]) => shift(SITE, e, m)), window: 1 })
   }
-  // 2031: robots, first power and water. 2033: more power, and fuel for the way home.
+  // 2031: robots, first power and water, and a pad for the next ships. 2033: more power, and fuel for the way home.
   const power = Array.from({ length: 25 }, (_, i) => put(i < 5 ? 'a' : i < 13 ? 'b' : i < 15 ? 'f' : 'g', 'reactor', -1050 - 30 * Math.floor(i / 3), -150 - 30 * (i % 3)))
   const well = put('a', 'well', -120, 40, 90), spare = put('b', 'well', -120, 0, 90), third = put('f', 'well', -160, 20, 90), garage = put('a', 'garage', 130, -40)
   put('a', 'rover', 90, -62, 90)
   for (let i = 0; i < 4; i++) put('a', 'robot', 20 + i * 9, -30)
   for (let i = 0; i < 6; i++) put('a', 'digger', 30 + (i % 3) * 14, 36 + Math.floor(i / 3) * 12, 40)
-  const fuel = put('c', 'fuel', 200, 60), tanks = put('c', 'tanks', 280, 60), pad = put('c', 'pad', 1100, -550)
+  const fuel = put('c', 'fuel', 200, 60), tanks = put('c', 'tanks', 280, 60), pad = put('a', 'pad', 1100, -550)
   put('c', 'starship', 1100, -550)
   // 2035: homes and food, which then run empty. 2041: a greenhouse, and enough power to fill a ship in every window.
   const home = put('d', 'habitat', 0, 0), second = put('d', 'habitat', 60, 0), store = put('d', 'storage', 75, 75)

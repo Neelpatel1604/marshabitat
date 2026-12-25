@@ -12,6 +12,7 @@ const UNKNOWN = [
   'How to treat serious illness or injury when Earth is months away.',
   'How a small crew copes with years of isolation, with messages taking up to 20 minutes each way.',
   'Large solar storms. The radiation sum leaves them out, so the crew needs a shelter and a warning.',
+  'How much of the stored fuel boils away before the flight home.',
   'Whether Starship can land here, make fuel and fly home. It hasn’t been done.',
 ]
 
@@ -57,7 +58,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
             {c.fix && <p className="fix">{c.fix}</p>}
             {c.name === 'Radiation' && <details><summary>Change the trip</summary>
               <ul className="numbers">{TRIP.map((k) => <Slider key={k} k={k} />)}</ul>
-              <p className="soft">Faster flights need more fuel and carry less cargo. That is not in these sums.</p></details>}
+              <p className="soft">Faster flights need more fuel and carry less cargo, and often mean a longer wait on Mars before flying home. None of that is in these sums.</p></details>}
           </li>
         ))}
       </ul>

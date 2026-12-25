@@ -3,7 +3,7 @@ import { padUnder } from './checks'
 import { firstCargo, moveCrew, people, stages, windowOf, WINDOWS, type Ship, type Stage } from './growth'
 import type { Link } from './links'
 import type { Settings } from './settings'
-import { networks, report, SHIP_FUEL, supplies, WINDOW, type Line } from './supply'
+import { networks, PACKED, report, SHIP_FUEL, supplies, WINDOW, type Line } from './supply'
 
 /** Mars radiation under this much soil, compared with open ground.
  *  From Zhang and others, 2022, with a quiet sun: 250 mSv a year in the open, 100 at 1.55 m and 50 at 2.15 m.
@@ -35,9 +35,9 @@ function by(day: number, { items, links }: Plan, done: Map<string, number>) {
 const vital = (b: { items: Placed[]; links: Link[] }, s: Settings, crew: number): Line[] =>
   report(supplies(b.items, b.links, { ...s, crew })).filter((l) => VITAL.includes(l.name) && l.state === 'short')
 
-/** A Starship that can be filled: standing on a pad that fuel pipes join to a fuel plant and tanks. */
-function filling(b: { items: Placed[]; links: Link[] }) {
-  const docked = new Set(b.items.map((p) => padUnder(p, b.items)?.id).filter(Boolean))
+/** A Starship that can be filled: one that landed on a finished pad, which fuel pipes join to a fuel plant and tanks. */
+function filling(b: { items: Placed[]; links: Link[] }, done: Map<string, number>) {
+  const docked = new Set(b.items.flatMap((p) => { const pad = padUnder(p, b.items); return pad && done.get(pad.id)! <= done.get(p.id)! ? [pad.id] : [] }))
   return networks('gas', b.items, b.links).some((l) => l.some((p) => p.kind === 'fuel') && l.some((p) => p.kind === 'tanks') && l.some((p) => docked.has(p.id)))
 }
 /** Fuel made a day, from each day that something is finished. Every set of finish days is worked out once. */
@@ -47,7 +47,7 @@ function making(plan: Plan, done: Map<string, number>) {
   if (!list) {
     list = [...new Set(done.values())].sort((a, b) => a - b).map((from) => {
       const b = by(from, plan, done)
-      if (!b.items.some((p) => p.kind === 'fuel') || !filling(b)) return { from, perDay: 0 }
+      if (!b.items.some((p) => p.kind === 'fuel') || !filling(b, done)) return { from, perDay: 0 }
       return { from, perDay: supplies(b.items, b.links, { ...plan.s, crew: people(plan.ships, Math.floor(from / WINDOW)) }).fuel.perDay }
     })
     known.set(done, list)
@@ -93,10 +93,10 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
     : `Room, oxygen, power and water for ${some(crew)} all work for at least ${WINDOW} days before they leave.`,
   late ? 'Send people one window later, or bring more robots and diggers to finish sooner.' : now.map((l) => l.fix).filter(Boolean).join(' '))
 
-  const ready = by(leaves, plan, done), fuel = fuelBy(leaves, plan, done), full = SHIP_FUEL / 1000, pipes = filling(ready)
+  const ready = by(leaves, plan, done), fuel = fuelBy(leaves, plan, done), full = SHIP_FUEL / 1000, pipes = filling(ready, done)
   add('The way home is ready', fuel >= full - 0.5, !ready.items.some((p) => p.kind === 'fuel') ? 'No fuel plant is working before people leave.'
     : !pipes ? 'The fuel plant can’t fill a Starship yet.' : `The base makes ${n0(Math.min(fuel, full))} of the ${n0(full)} tonnes that one Starship needs before people leave.`,
-  !pipes ? 'It needs a fuel plant, tanks, and a Starship on a landing pad, all joined by fuel pipes.' : 'Add reactors and ice wells so it makes fuel faster, or send people later.')
+  !pipes ? 'It needs a fuel plant, tanks, and a Starship on a landing pad, all joined by fuel pipes. The pad has to be finished before that ship lands, so build it one window earlier.' : 'Add reactors and ice wells so it makes fuel faster, or send people later.')
 
   const lost = now.length ? null : weak(ready, s, crew)
   add('Something can break', !!lost && !lost.length, !lost ? 'The base has to work before it can be tested with something broken.'
@@ -106,7 +106,7 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
   const pantry = items.filter((p) => p.kind === 'storage' && windowOf(p, ships) === window && !ready.items.includes(p))
   const food = supplies([...ready.items, ...pantry], ready.links, { ...s, crew }).food, need = 2 * WINDOW
   add('A supply ship can be lost', food.days >= need, food.days === Infinity ? 'Greenhouses grow everything the crew eats.' : `Food lasts ${n0(food.days)} days. Missing one delivery means waiting ${n0(need)}.`,
-    `Bring ${n0(Math.max(1, ((crew - food.fed) * 2.39 * need - food.packed) / 1000))} more tonnes of packed food.`)
+    `Bring ${n0(Math.max(1, ((crew - food.fed) * PACKED * need - food.packed) / 1000))} more tonnes of packed food.`)
 
   const d = dose(s)
   add('Radiation', d.ok, `Each person gets about ${n0(d.total)} mSv: ${n0(d.flights)} in flight and ${n0(d.stay)} on Mars. The limit is ${n0(s.limit)}.`,
