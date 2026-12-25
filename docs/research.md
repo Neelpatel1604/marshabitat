@@ -60,7 +60,10 @@ Each covers a small area. Whether the first one contains the exact EM-16 point h
 
 - **Power:** a fuel plant for two returning Starships needs about 3.37 MW. The same study could not find a feasible mission in SpaceX's published plans. ([Maiwald et al. 2024](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf))
 - **Water for fuel:** our estimate is about 600 t per 1,200 t of methane and oxygen propellant, before losses. It assumes a 3.6:1 oxygen to methane ratio and hydrogen taken only from Martian water.
-- **Landing distance:** at least 1 km between landers and other infrastructure. ([NASA exploration zone paper](https://www.hou.usra.edu/meetings/explorationzone2015/program_presenter_info/Supplemental%20_Paper.pdf), read through a search summary)
+- **Landing distance:** at least 1 km between landers and other infrastructure, page 10 of the [NASA exploration zone paper](https://www.hou.usra.edu/meetings/explorationzone2015/program_presenter_info/Supplemental%20_Paper.pdf). Its table instead lists a blast zone about 1 km in *diameter*. We use the stricter 1 km separation. A [2021 study](https://arxiv.org/abs/2104.06248) also estimates that a large lander throws debris about 1 km.
+- **Slopes for living areas:** the same paper gives under about 10 degrees in its text, and under 15 degrees over 20 m in its table. We use the table, because it states the length measured. Landing uses the stricter 5 degrees above.
+- **Nuclear power:** the same table gives a 1 to 5 km exclusion radius.
+- **Starship size:** 52.1 m tall and 9 m wide for [version 2](https://en.wikipedia.org/wiki/SpaceX_Starship_(spacecraft)). A [database listing](https://spacelaunchnow.me/vehicle/spacecraft/46/) gives the same for version 3. No official figure for a Mars version was found.
 - **Radiation:** about 0.67 mSv per day at the surface, measured by Curiosity. ([review](https://arxiv.org/pdf/2101.04725), read through a search summary)
 - **Oxygen:** about 0.84 kg per person per day. ([ICES 2017](https://ntrs.nasa.gov/api/citations/20170010337/downloads/20170010337.pdf), read through a search summary)
 - **Food:** about 2.39 kg per person per day, including packaging. ([NASA BVAD 2022](https://ntrs.nasa.gov/api/citations/20210024855/downloads/BVAD_2.15.22-final.pdf), read through a search summary)
