@@ -84,6 +84,19 @@ await press('Undo'); await wait(200)
 await fly({ lon: c.lon, lat: c.lat, range: 420, heading: 25, tilt: 74 }); await snap('pad')
 
 await fly(over)
+const e = -1150
+for (const [i, name] of Object.keys(GROUP).slice(3).entries()) {
+  await build(name); await tap(c.lon + (e + (i % 4) * 400) * E, c.lat + (700 + Math.floor(i / 4) * 300) * M)
+}
+const all = await plan()
+check('every kind of object can be placed', new Set(all.map((o) => o.kind)).size === 14, `${all.length} objects`)
+await build('Reactor'); await tap(c.lon + 900 * E, c.lat + 800 * M)
+check('a reactor near people gets a warning', /Too close to Habitat 1: \d+ m.*radiation/.test(await card()), await card())
+await press('Undo')
+await build('Robot team'); await tap(c.lon + 45 * E, c.lat)
+check('robots may work next to a ship', (await card()).includes('No problems'), await card())
+for (let i = 0; i < 12; i++) await press('Undo')
+check('undo goes back through all of them', (await plan()).length === 3)
 if (!phone) {
   const n = (await plan()).length, before = await page.$eval('.reading', (e) => e.innerText)
   await build('Habitat')
