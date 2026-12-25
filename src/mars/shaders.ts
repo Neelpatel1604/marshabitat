@@ -33,13 +33,13 @@ export const tileFragment = /* glsl */ `
   uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
   // Things placed on the ground: rounded bars that cast shadows, and distance rings.
   uniform int uBars, uRings;
-  uniform vec3 uBarA[12], uBarB[12];
-  uniform float uBarR[12];
+  uniform vec3 uBarA[24], uBarB[24];
+  uniform float uBarR[24];
   uniform vec4 uRing[8];
   /** How much direct sun reaches p past the placed objects. */
   float sunlit(vec3 p) {
     float light = 1.0;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 24; i++) {
       if (i >= uBars) break;
       vec3 d = uBarB[i] - uBarA[i], r = p - uBarA[i];
       float e = dot(d, d), b = dot(uSun, d), f = dot(d, r), c = dot(uSun, r);
