@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Kind, Placed } from './catalog'
-import { canJoin, reached, unconnected, type Link, type LinkKind } from './links'
+import { KINDS, type Kind, type Placed } from './catalog'
+import { canJoin, LINK_KINDS, reached, unconnected, type Link, type LinkKind } from './links'
 import { checkLink, corners, course, covers, crossings, inside, lengthOf, nearest, offset, port, profile, shift, walk } from './route'
 
 const site = { lon: -167.95, lat: 39.82 }
@@ -38,7 +38,7 @@ describe('connections', () => {
 
 describe('routes', () => {
   it('starts just outside the edge that faces the next spot, whichever way the building is turned', () => {
-    for (const turn of [0, 30, 90, 215]) for (const [e, n] of [[300, 0], [0, 300], [-200, -250]]) for (const kind of ['road', 'cable', 'water', 'fuel'] as const) {
+    for (const turn of [0, 30, 90, 215]) for (const [e, n] of [[300, 0], [0, 300], [-200, -250]]) for (const kind of ['road', 'cable', 'water', 'gas'] as const) {
       const h = at('h', 'habitat', 0, 0, turn), q = port(h, shift(site, e, n), kind), [x, y] = inside(h, q)
       expect(covers(h, q)).toBe(false)
       expect(covers(h, q, 2.3)).toBe(true)
@@ -88,4 +88,8 @@ describe('routes', () => {
     const q = nearest([shift(site, 0, 0), shift(site, 100, 0)], shift(site, 40, 7))!
     expect(q.d).toBeCloseTo(7, 1); expect(q.s).toBeCloseTo(40, 1)
   })
+})
+
+it('never gives a line the same name as an object, so the Build buttons stay apart', () => {
+  expect(LINK_KINDS.filter((k) => (KINDS as string[]).includes(k))).toEqual([])
 })

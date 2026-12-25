@@ -22,8 +22,8 @@ sys.dont_write_bytecode = True
 from kit import *  # noqa: E402,F403
 from kit import TAU  # noqa: E402
 
-LENGTH = {"cable": 8.0, "water": 6.0, "fuel": 6.0}
-HIGH = {"cable": 1.7, "water": 0.95, "fuel": 0.95}
+LENGTH = {"cable": 8.0, "water": 6.0, "gas": 6.0}
+HIGH = {"cable": 1.7, "water": 0.95, "gas": 0.95}
 
 
 def jacket(): return look("Jacket", (.66, .67, .68), "metal")
@@ -411,10 +411,10 @@ def water_stand(): pipe_stand([0], HIGH["water"], WR, .34, blue())
 
 
 def fuel_span():
-    lagged(-FX, LENGTH["fuel"], HIGH["fuel"], FR, blue(), False)
-    lagged(FX, LENGTH["fuel"], HIGH["fuel"], FR, red(), False)
-    h = HIGH["fuel"]
-    sweep([(0, i * LENGTH["fuel"] / 12, h - .1) for i in range(13)], .022, gold(), 8)
+    lagged(-FX, LENGTH["gas"], HIGH["gas"], FR, blue(), False)
+    lagged(FX, LENGTH["gas"], HIGH["gas"], FR, red(), False)
+    h = HIGH["gas"]
+    sweep([(0, i * LENGTH["gas"] / 12, h - .1) for i in range(13)], .022, gold(), 8)
     for y in (.6, 2.2, 3.8, 5.4):
         box("Tie bar", (0, y, h - .1), (FX * 2 - .1, .04, .05), grey(), .006)
         for s in (-1, 1):
@@ -422,7 +422,7 @@ def fuel_span():
     sensor(FX, 3.0, h + FR)
 
 
-def fuel_stand(): pipe_stand([-FX, FX], HIGH["fuel"], FR, .56, red())
+def fuel_stand(): pipe_stand([-FX, FX], HIGH["gas"], FR, .56, red())
 
 
 def bend_cover(r, h, band):
@@ -443,7 +443,7 @@ def bend_cover(r, h, band):
 
 
 def water_bend(): bend_cover(.36, HIGH["water"], blue())
-def fuel_bend(): bend_cover(.56, HIGH["fuel"], red())
+def fuel_bend(): bend_cover(.56, HIGH["gas"], red())
 
 
 def pipe_dive(xs, h, r, bands, wide):
@@ -466,7 +466,7 @@ def pipe_dive(xs, h, r, bands, wide):
 
 
 def water_dive(): pipe_dive([0], HIGH["water"], WR, [blue()], .38)
-def fuel_dive(): pipe_dive([-FX, FX], HIGH["fuel"], FR, [blue(), red()], .62)
+def fuel_dive(): pipe_dive([-FX, FX], HIGH["gas"], FR, [blue(), red()], .62)
 
 
 def valve(x, y, h, r, mat, turn=0):
@@ -535,7 +535,7 @@ def pipe_end(xs, h, r, bands, wide, cab):
 
 
 def water_end(): pipe_end([0], HIGH["water"], WR, [blue()], .38, white())
-def fuel_end(): pipe_end([-FX, FX], HIGH["fuel"], FR, [blue(), red()], .62, cloth())
+def fuel_end(): pipe_end([-FX, FX], HIGH["gas"], FR, [blue(), red()], .62, cloth())
 
 
 # ---------------------------------------------------------- Simple versions
@@ -555,14 +555,14 @@ def pipe_lo(xs, r, h, L, bands):
         for y in (.25 * L, .7 * L):
             tube("Band", (x, y, h), (x, y + .22, h), r + .006, b, 9, caps=False)
 def water_span_lo(): pipe_lo([0], WR, HIGH["water"], LENGTH["water"], [blue()])
-def fuel_span_lo(): pipe_lo([-FX, FX], FR, HIGH["fuel"], LENGTH["fuel"], [blue(), red()])
+def fuel_span_lo(): pipe_lo([-FX, FX], FR, HIGH["gas"], LENGTH["gas"], [blue(), red()])
 def stand_lo(wide, h, r):
     for s in (-1, 1):
         box("Block", (s * wide, 0, .02), (.44, .52, .24), sinter())
         tube("Post", (s * wide, 0, 0), (s * wide, 0, h - r - .1), .04, grey(), 5)
     box("Beam", (0, 0, h - r - .11), (wide * 2 + .24, .13, .08), alu())
 def water_stand_lo(): stand_lo(.34, HIGH["water"], WR)
-def fuel_stand_lo(): stand_lo(.56, HIGH["fuel"], FR)
+def fuel_stand_lo(): stand_lo(.56, HIGH["gas"], FR)
 
 
 # ------------------------------------------------------------------- Road
@@ -635,7 +635,7 @@ def road_rocks():
 FILES = {
     "cable": {"span": cable_span, "span_lo": cable_span_lo, "stand": cable_stand, "stand_lo": cable_stand_lo, "bend": cable_bend, "dive": cable_dive, "end": cable_end},
     "water": {"span": water_span, "span_lo": water_span_lo, "stand": water_stand, "stand_lo": water_stand_lo, "bend": water_bend, "dive": water_dive, "end": water_end},
-    "fuel": {"span": fuel_span, "span_lo": fuel_span_lo, "stand": fuel_stand, "stand_lo": fuel_stand_lo, "bend": fuel_bend, "dive": fuel_dive, "end": fuel_end},
+    "gas": {"span": fuel_span, "span_lo": fuel_span_lo, "stand": fuel_stand, "stand_lo": fuel_stand_lo, "bend": fuel_bend, "dive": fuel_dive, "end": fuel_end},
     "road": {"post": road_post, "post_lo": road_post_lo, "rocks": road_rocks},
 }
 

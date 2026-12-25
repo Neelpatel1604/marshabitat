@@ -1,7 +1,7 @@
 import { CATALOG, title, type Kind, type Placed } from './catalog'
 import type { Warning } from './checks'
 
-export type LinkKind = 'road' | 'cable' | 'water' | 'fuel'
+export type LinkKind = 'road' | 'cable' | 'water' | 'gas'
 export interface Spot { lon: number; lat: number }
 
 /** Something long that joins places. Ends are kept as object ids, so they follow when an object moves. */
@@ -38,7 +38,7 @@ export const LINKS: Record<LinkKind, LinkInfo> = {
     carries: 'water', makes: ['well'], uses: ['habitat', 'greenhouse', 'fuel'], joins: [],
     fix: 'Join it to an ice well with a water pipe.', colour: 0x59b8ff, side: 7.5,
   },
-  fuel: {
+  gas: {
     name: 'Fuel pipe', note: 'One cold pipe for oxygen (blue) and one for methane (red). It dives under roads. Our own design.',
     carries: 'fuel', makes: ['fuel'], uses: ['tanks'], joins: ['pad'],
     fix: 'Join it to a fuel plant with a fuel pipe.', colour: 0xff7a59, side: 10.5,
@@ -69,7 +69,7 @@ export function reached(kind: LinkKind, items: Placed[], links: Link[]): Set<str
 /** What each object still has to be joined to. Whether there is enough of it is a separate check. */
 export function unconnected(items: Placed[], links: Link[]): Map<string, Warning[]> {
   const out = new Map<string, Warning[]>()
-  for (const kind of ['cable', 'water', 'fuel'] as const) {
+  for (const kind of ['cable', 'water', 'gas'] as const) {
     const info = LINKS[kind], fed = reached(kind, items, links)
     for (const p of items) {
       const add = (text: string) => out.set(p.id, [...(out.get(p.id) ?? []), { type: 'link', text }])
