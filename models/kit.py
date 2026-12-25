@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 TAU = math.tau
-SOIL = (0.40, 0.20, 0.11)
+SOIL = (0.56, 0.262, 0.185)
 # Colours are stored in the mesh, so a whole object needs only a few materials.
 KINDS = {  # metalness, roughness
     "matte": (0.0, 0.82), "metal": (0.85, 0.36), "gloss": (0.25, 0.16), "clear": (0.0, 0.08),
@@ -39,7 +39,7 @@ def iron(): return look("Dark metal", (0.16, 0.16, 0.17), "metal")
 def gold(): return look("Foil", (0.80, 0.52, 0.18), "metal")
 def glass(): return look("Glass", (0.02, 0.045, 0.07), "gloss")
 def soil(): return look("Soil", SOIL)
-def soil2(): return look("Soil dark", (0.31, 0.155, 0.085))
+def soil2(): return look("Soil dark", (0.46, 0.21, 0.145))
 def yellow(): return look("Yellow", (0.75, 0.42, 0.04))
 def blue(): return look("Blue", (0.06, 0.20, 0.42))
 def warm(): return look("Warm light", (1.0, 0.78, 0.48), glow=1.2)
@@ -187,12 +187,12 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0):
     n = len(pts)
     v, f = [(0, 0, top)], []
     v += [(x * .94, y * .94, top) for x, y in pts]
-    levels = [(0, top - 0.02), (0.6, top - .4), (1.5, top - 1.1), (3.4, top - 2.6), (6.2, top - 5.0), (9 * spread, -9)]
+    levels = [(0, top - 0.02), (0.6, top - .4), (1.5, top - 1.1), (2.4, top - 1.8), (3.4, top - 2.6), (4.7, top - 3.7), (6.2, top - 5.0), (9 * spread, -9)]
     for out, z in levels:
         for x, y in pts:
             r = math.hypot(x, y)
-            q = out * (spread if out < 9 else 1) + (rnd.uniform(-.3, .3) if out else 0)
-            v.append((x + x / r * q, y + y / r * q, z + (rnd.uniform(-.14, .14) if 0 < out < 9 else 0)))
+            q = out * (spread if out < 9 else 1) + (rnd.uniform(-.5, .5) if out else 0)
+            v.append((x + x / r * q, y + y / r * q, z + (rnd.uniform(-.24, .24) if 0 < out < 9 else 0)))
     f += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
     for k in range(len(levels)):
         a, b = 1 + k * n, 1 + (k + 1) * n
