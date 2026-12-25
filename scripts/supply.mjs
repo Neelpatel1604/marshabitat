@@ -10,7 +10,7 @@ page.on('pageerror', (e) => errors.push(e.message))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const calm = async () => { await page.evaluate(() => { window.q = 0 }); await page.waitForFunction(() => { window.q = window.mars?.idle ? window.q + 1 : 0; return window.q > 4 }, { timeout: 25000, polling: 80 }) }
 const press = async (label) => { await page.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === l || e.ariaLabel === l); if (!b || b.disabled) throw new Error(`No button ${l}`); b.click() }, label); await wait(120) }
-const open = async () => { await page.click('.supplies'); await wait(150) }
+const open = async () => { await page.click('.supplies:last-of-type'); await wait(150) }
 const text = () => page.$eval('.supply', (e) => e.innerText.replace(/\s*\n\s*/g, ' | '))
 const state = async () => Object.fromEntries(await page.$$eval('.checks li', (l) => l.map((e) => [e.querySelector('h3').firstChild.textContent, e.className])))
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')))
@@ -30,7 +30,7 @@ await page.evaluate(() => localStorage.clear()); await page.reload(); await calm
 check('no supply check on an empty plan', !(await page.$('.supplies')))
 
 await load(base(['habitat', 2], ['solar', 1], ['well', 1], ['storage', 1], ['fuel', 1]))
-check('the plan card says how many things are short', /\d short/.test(await page.$eval('.supplies', (e) => e.textContent)))
+check('the plan card says how many things are short', /\d short/.test(await page.$eval('.supplies:last-of-type', (e) => e.textContent)))
 await open()
 let s = await state()
 check('a small base is short of the right things', s.Room === 'short' && s.Oxygen === 'short' && s.Power === 'short' && s['Fuel to fly home'] === 'short', JSON.stringify(s))
@@ -40,21 +40,22 @@ check('power is shown for three kinds of day', /Average day.*Midwinter.*Dust sto
 check('nothing reads as broken', !/NaN|Infinity|undefined|null/.test(await text()))
 
 await load(base(['reactor', 23], ['habitat', 3], ['well', 3], ['storage', 2], ['fuel', 1], ['tanks', 1]))
-check('a big enough base passes everything', /enough/.test(await page.$eval('.supplies', (e) => e.textContent)))
+check('a big enough base passes everything', /enough/.test(await page.$eval('.supplies:last-of-type', (e) => e.textContent)))
 await open(); s = await state()
 check('the panel agrees', Object.values(s).length === 6 && Object.values(s).every((v) => v === 'ok'), JSON.stringify(s))
 
 await press('Change the numbers')
 check('every number has a source or is called a guess', await page.$$eval('.numbers li, .facts li', (l) => l.length > 20 && l.every((e) => e.querySelector('a[href^="https://"], em'))))
-await slide('crew', 24); await slide('energy', 20)
-check('changes are saved with the plan', JSON.stringify((await saved()).settings) === '{"crew":24,"energy":20}', JSON.stringify((await saved()).settings))
+await slide('area', 150); await slide('energy', 20)
+check('changes are saved with the plan', JSON.stringify((await saved()).settings) === '{"area":150,"energy":20}', JSON.stringify((await saved()).settings))
 await press('Back to the check'); s = await state()
-check('more people and hungrier machines make it fall short', s.Room === 'short' && s['Fuel to fly home'] === 'short' && /for 24 people/.test(await text()), JSON.stringify(s))
+check('hungrier machines make it fall short', s.Room === 'ok' && s['Fuel to fly home'] === 'short' && /for 12 people/.test(await text()), JSON.stringify(s))
 await page.reload(); await calm(); await open()
-check('changes are still there after a reload', /for 24 people/.test(await text()))
-await press('Change the numbers'); await press('Reset all')
-check('reset brings back the starting numbers', Object.keys((await saved()).settings).length === 0 && (await page.$eval('#set-crew', (e) => e.value)) === '12')
-await press('Undo'); check('undo brings the changes back', (await saved()).settings.crew === 24); await press('Redo')
+await press('Change the numbers')
+check('changes are still there after a reload', (await page.$eval('#set-energy', (e) => e.value)) === '20')
+ await press('Reset all')
+check('reset brings back the starting numbers', Object.keys((await saved()).settings).length === 0 && (await page.$eval('#set-energy', (e) => e.value)) === '12')
+await press('Undo'); check('undo brings the changes back', (await saved()).settings.area === 150); await press('Redo')
 await press('Close numbers'); await press('Close supply check')
 check('closing goes back to the plan', !!(await page.$('.supplies')))
 
