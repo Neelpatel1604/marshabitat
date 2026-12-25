@@ -133,12 +133,15 @@ export class OrbitView {
     const lift = (e: PointerEvent) => {
       this.pointers.delete(e.pointerId)
       if (this.pointers.size) this.button = 0
+      if (e.type === 'pointercancel') this.press = null
+    }
+    // Acting on the click, not on lifting the finger, stops the same tap from also pressing whatever appears there.
+    const click = () => {
       const p = this.press
       this.press = null
-      if (p && e.type === 'pointerup' && performance.now() - p.at < 600) {
-        const b = el.getBoundingClientRect()
-        this.onTap(p.x - b.left, p.y - b.top)
-      }
+      if (!p || performance.now() - p.at > 600) return
+      const b = el.getBoundingClientRect()
+      this.onTap(p.x - b.left, p.y - b.top)
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
@@ -158,12 +161,12 @@ export class OrbitView {
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift)
     el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('keydown', key)
-    el.addEventListener('contextmenu', menu)
+    el.addEventListener('contextmenu', menu); el.addEventListener('click', click)
     return () => {
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', lift); el.removeEventListener('pointercancel', lift)
       el.removeEventListener('wheel', wheel); el.removeEventListener('keydown', key)
-      el.removeEventListener('contextmenu', menu)
+      el.removeEventListener('contextmenu', menu); el.removeEventListener('click', click)
     }
   }
 }
