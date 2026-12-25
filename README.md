@@ -2,7 +2,7 @@
 
 A browser-based tool for planning a Mars city on real Martian terrain, and checking whether the plan works.
 
-**Status:** research and planning. There is no application code yet, and the version 1 scope below is a proposal.
+**Status:** step 1 of version 1 is built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes. Nothing can be placed on it yet.
 
 ## Purpose
 
@@ -18,6 +18,18 @@ Intended first users are students, architects, space enthusiasts and Mars city c
 4. Schedule Starship deliveries and robot work for each launch window, and watch the base grow.
 
 Uncertain inputs, such as robot productivity and cargo per ship, will be adjustable assumptions.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. The map also needs the generated tiles in `public/tiles`, which are too large for this repository. The scripts in `pipeline/` build them from raw spacecraft files in `data/raw`.
+
+- `npm test` runs the unit tests.
+- `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
 
 ## Research
 

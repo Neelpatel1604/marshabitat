@@ -1,8 +1,10 @@
 node_modules/
 dist/
+dist-phone/
 .env
 .env.*
 !.env.example
+!.env.phone
 *.log
 .DS_Store
 .claude/settings.local.json
@@ -11,3 +13,7 @@ dist/
 data/raw/
 *.IMG
 *.JP2
+
+# Terrain pipeline working files and generated map tiles
+data/
+public/tiles/

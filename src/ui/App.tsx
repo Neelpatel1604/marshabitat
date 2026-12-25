@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
+import { openSources, type Sources } from '../mars/sources'
+import { placeAt, PLACES, type Place } from '../places'
+import { MarsView, type Reading } from './MarsView'
+
+const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
+const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 ? `${num(m / 1000, 1)} km` : `${num(m)} m`)
+
+/** Says how good the ground data is, so blurry areas are not mistaken for real detail. */
+function quality(r: Reading, src: Sources) {
+  const [w, s, e, n] = src.siteBox
+  if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Detailed area: zoom in for full detail'
+  if (r.level >= 14) return `Detailed: ${src.streaming ? '1 m' : '2.5 m'} heights, ${src.streaming ? '25 cm' : '64 cm'} photos`
+  if (r.level >= 7) return `Regional: 22 m heights, ${src.streaming ? '5 m' : '22 m'} photos`
+  return `Overview: 1.9 km heights, ${src.streaming ? 'photos up to 5 m' : '1.3 km colour'}`
+}
+
+export function App() {
+  const orbit = useMemo(() => new OrbitView(), [])
+  const [src, setSrc] = useState<Sources | null>(null)
+  const [error, setError] = useState('')
+  const [read, setRead] = useState<Reading | null>(null)
+  /** Where a tapped button is flying to, until the view gets there. */
+  const [target, setTarget] = useState<Place | 'planet' | null>(null)
+  const [about, setAbout] = useState(false)
+  const [touched, setTouched] = useState(false)
+
+  useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
+  useEffect(() => { orbit.onUser = () => { setTouched(true); setTarget(null) } }, [orbit])
+  const onRead = useCallback((r: Reading) => setRead(r), [])
+
+  const go = (p: Place) => {
+    setTarget(p); setTouched(true)
+    // The phone version has no close photos outside Erebus Montes, so stay higher there.
+    const range = src?.streaming || p.id === 'erebus' ? p.view.range : Math.max(p.view.range, 620000)
+    orbit.flyTo({ ...p.view, range }, 3600)
+  }
+  const here = read ? placeAt(read) : 'planet'
+  useEffect(() => { if (target && target === here) setTarget(null) }, [target, here])
+  const active = target ?? here
+  const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
+  const lost = read && !read.ready && read.failed > 2
+
+  return (
+    <main>
+      <div className="stage">
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} />}
+      <header>
+        <h1>Mars habitat planner</h1>
+        <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
+      </header>
+
+      {!read?.ready && (
+        <div className="notice" role="status">
+          {error || lost ? <>The Mars map couldn’t load. Check your connection, then <button onClick={() => location.reload()}>reload</button></> : 'Loading Mars…'}
+        </div>
+      )}
+
+      <nav className="tools" aria-label="View">
+        <button onClick={() => { setTarget(null); orbit.zoomBy(0.45) }} aria-label="Zoom in">+</button>
+        <button onClick={() => { setTarget(null); orbit.zoomBy(2.2) }} aria-label="Zoom out">−</button>
+        <button
+          aria-pressed={tilted}
+          onClick={() => { setTarget(null); const v = orbit.view; orbit.flyTo({ ...v, tilt: tilted ? 0 : 66 }, 700) }}
+          disabled={!read || maxTilt(read.range) < 25}
+        >{tilted ? '2D' : '3D'}</button>
+        <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
+          <svg viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
+        </button>
+      </nav>
+      </div>
+
+      <footer>
+        {read?.ready && src && (
+          <div className="reading">
+            <strong>{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</strong>
+            <span>{num(Math.abs(read.lat), 3)}° {read.lat < 0 ? 'S' : 'N'}, {num((read.lon + 360) % 360, 3)}° E</span>
+            {read.level >= 11 && <span>Slope {num(read.slope, 1)}°</span>}
+            <span>{quality(read, src)}</span>
+            <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
+          </div>
+        )}
+        <div className="places">
+          <button className={active === 'planet' ? 'on' : ''} aria-pressed={active === 'planet'} onClick={() => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }}>Whole planet</button>
+          {PLACES.map((p) => <button key={p.id} className={active === p ? 'on' : ''} aria-pressed={active === p} onClick={() => go(p)}>{p.name}{p.tag && <small>{p.tag}</small>}</button>)}
+        </div>
+        <button className="credit" onClick={() => setAbout(true)}>Map data and credits</button>
+      </footer>
+
+      {about && (
+        <div className="veil" onClick={() => setAbout(false)}>
+          <section role="dialog" aria-modal="true" aria-label="Map data and credits" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setAbout(false)}>
+            <h2>What you’re looking at</h2>
+            <p>Every shape and photo here comes from spacecraft data. Nothing has been invented, so ground outside the detailed area looks soft up close.</p>
+            <dl>
+              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC</dd>
+              <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
+              {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
+              <dt>Around Erebus Montes</dt><dd>CTX terrain, NASA/JPL/MSSS/USGS</dd>
+              <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
+              <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
+            </dl>
+            <button autoFocus onClick={() => setAbout(false)}>Close</button>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}

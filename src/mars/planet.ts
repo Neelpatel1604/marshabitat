@@ -1,0 +1,369 @@
+import * as THREE from 'three'
+import {
+  ancestor, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
+  type TileId, type Uv, type Vec3,
+} from './geo'
+import { CELLS, decodeHeights, resample, SIDE } from './heights'
+import { skyFragment, skyVertex, tileFragment, tileVertex } from './shaders'
+import type { ImageSource, Sources } from './sources'
+
+interface Layer { tex: THREE.Texture; z: number; own: boolean }
+type Images = 'colour' | 'gray' | 'detail'
+
+interface Tile {
+  id: TileId
+  parent: Tile | null
+  children: Tile[] | null
+  state: 'idle' | 'loading' | 'ready'
+  heights: Float32Array | null
+  /** Level the heights really came from. */
+  heightLevel: number
+  layers: Partial<Record<Images, Layer>>
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null
+  centre: Vec3
+  /** Average ground height in metres. */
+  level0: number
+  radius: number
+  maxLevel: number
+  used: number
+  priority: number
+  retryAt: number
+}
+
+const MAX_REQUESTS = 10
+/** A tile is divided once it covers more than this many screen pixels. */
+const SPLIT = 560
+/** Level 8 is divided sooner, because its children are the first with close photos. */
+const PHOTO_SPLIT = 260
+const N = CELLS + 1
+
+function sharedIndex() {
+  const out: number[] = []
+  for (let r = 0; r < CELLS; r++) for (let c = 0; c < CELLS; c++) {
+    const a = r * N + c, b = a + 1, d = a + N, e = d + 1
+    out.push(a, d, b, b, d, e)
+  }
+  // Skirts hang below each edge so neighbouring detail levels never show a gap.
+  const edge = rim()
+  for (let i = 0; i < edge.length; i++) {
+    const j = (i + 1) % edge.length, s = N * N
+    out.push(edge[i], s + i, edge[j], edge[j], s + i, s + j)
+  }
+  return new THREE.BufferAttribute(new Uint16Array(out), 1)
+}
+/** Edge vertices, anticlockwise as seen from above. */
+function rim() {
+  const e: number[] = []
+  for (let r = 0; r < CELLS; r++) e.push(r * N)
+  for (let c = 0; c < CELLS; c++) e.push(CELLS * N + c)
+  for (let r = CELLS; r > 0; r--) e.push(r * N + CELLS)
+  for (let c = CELLS; c > 0; c--) e.push(c)
+  return e
+}
+const RIM = rim()
+
+export class Planet {
+  readonly group = new THREE.Group()
+  /** Called when something changed and a new frame is needed. */
+  onChange = () => {}
+  private roots: Tile[]
+  private index = sharedIndex()
+  private queue: Tile[] = []
+  private active = 0
+  private frame = 0
+  private live = new Set<Tile>()
+  private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+  private shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 } }
+  private sky: THREE.Mesh
+  private frustum = new THREE.Frustum()
+  private m = new THREE.Matrix4()
+  private sphere = new THREE.Sphere()
+  failed = 0
+
+  constructor(private src: Sources, private cap = 700, private anisotropy = 4) {
+    this.blank.needsUpdate = true
+    this.roots = [this.make({ z: 0, x: 0, y: 0 }, null), this.make({ z: 0, x: 1, y: 0 }, null)]
+    this.sky = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 48, 32),
+      new THREE.ShaderMaterial({
+        vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: this.shared,
+        side: THREE.BackSide, depthWrite: false, depthTest: false,
+      }),
+    )
+    this.sky.frustumCulled = false
+    this.sky.renderOrder = -1
+    this.group.add(this.sky)
+  }
+
+  private make(id: TileId, parent: Tile | null): Tile {
+    const { levels, siteBox, ctxBox } = this.src
+    const b = tileBox(id)
+    // Start from the parent's average height, since the ground can be 8 km below or 21 km above datum.
+    const centre = toXYZ((b.west + b.east) / 2, (b.south + b.north) / 2, parent?.level0 ?? 0)
+    return {
+      id, parent, centre, level0: parent?.level0 ?? 0, children: null, state: 'idle', heights: null, heightLevel: 0, layers: {}, mesh: null,
+      radius: id.z === 0 ? RADIUS * 1.5 : tileMetres(id.z) * 0.75 + 3000 / 2 ** Math.max(0, id.z - 7),
+      maxLevel: overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : levels.planet,
+      used: 0, priority: 0, retryAt: 0,
+    }
+  }
+
+  get idle() { return this.active === 0 && this.queue.length === 0 }
+  get ready() { return this.roots.every((r) => r.state === 'ready') }
+  get tileCount() { return this.live.size }
+
+  /** cam is the camera position in the planet frame; the camera itself stays at the origin. */
+  update(camera: THREE.PerspectiveCamera, cam: Vec3, sun: Vec3, pixelHeight: number) {
+    this.frame++
+    this.shared.uCentre.value.set(-cam[0], -cam[1], -cam[2])
+    this.shared.uSun.value.set(...sun)
+    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.m)
+    const focal = pixelHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    // Photos start at level 9, which replaces level 8 at about this distance.
+    this.shared.uFade.value = (tileMetres(8) * focal) / PHOTO_SPLIT
+    const r = Math.hypot(...cam)
+    // Ground beyond this distance is hidden by the curve of the planet, allowing for tall mountains.
+    const horizon = Math.sqrt(Math.max(0, r * r - (RADIUS - 8200) ** 2)) + 420000
+    this.queue = []
+    for (const t of this.live) if (t.mesh) t.mesh.visible = false
+    for (const t of this.roots) this.visit(t, cam, focal, horizon)
+    this.queue.sort((a, b) => a.priority - b.priority)
+    while (this.active < MAX_REQUESTS && this.queue.length) this.load(this.queue.shift()!)
+    if (this.frame % 40 === 0) this.prune()
+  }
+
+  private distance(t: Tile, cam: Vec3) {
+    return Math.hypot(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
+  }
+
+  private seen(t: Tile, cam: Vec3, horizon: number) {
+    if (t.id.z === 0) return true
+    if (this.distance(t, cam) - t.radius > horizon) return false
+    this.sphere.center.set(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
+    this.sphere.radius = t.radius
+    return this.frustum.intersectsSphere(this.sphere)
+  }
+
+  private want(t: Tile, d: number) {
+    if (t.state !== 'idle' || t.retryAt > performance.now()) return
+    t.priority = t.id.z * 4 + d / tileMetres(t.id.z)
+    this.queue.push(t)
+  }
+
+  private visit(t: Tile, cam: Vec3, focal: number, horizon: number) {
+    if (!this.seen(t, cam, horizon)) return
+    t.used = this.frame
+    const d = Math.max(1, this.distance(t, cam) - t.radius * 0.72)
+    if (t.state !== 'ready') { this.want(t, d); return }
+    if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > (t.id.z === 8 ? PHOTO_SPLIT : SPLIT)) {
+      if (!t.children) {
+        const { z, x, y } = t.id
+        t.children = [0, 1, 2, 3].map((i) => this.make({ z: z + 1, x: x * 2 + (i & 1), y: y * 2 + (i >> 1) }, t))
+      }
+      for (const c of t.children) c.used = this.frame
+      if (t.children.every((c) => c.state === 'ready')) {
+        for (const c of t.children) this.visit(c, cam, focal, horizon)
+        return
+      }
+      for (const c of t.children) this.want(c, d)
+    }
+    const m = t.mesh!
+    m.visible = true
+    m.position.set(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
+  }
+
+  private async load(t: Tile) {
+    t.state = 'loading'
+    this.active++
+    try {
+      const [h] = await Promise.all([
+        this.loadHeights(t), this.loadImage(t, 'colour'), this.loadImage(t, 'gray'), this.loadImage(t, 'detail'),
+      ])
+      t.heights = h.data
+      t.heightLevel = h.level
+      if (!t.layers.colour) throw new Error('No colour image')
+      this.build(t)
+      t.state = 'ready'
+      this.live.add(t)
+    } catch (e) {
+      this.failed++
+      t.state = 'idle'
+      t.retryAt = performance.now() + 5000
+      setTimeout(() => this.onChange(), 5100)
+      console.warn('Tile failed', t.id, e)
+    } finally {
+      this.active--
+      this.onChange()
+    }
+  }
+
+  private async loadHeights(t: Tile) {
+    for (let z = Math.min(t.id.z, this.src.heights.maxLevel); z >= 0; z--) {
+      // A parent already knows that nothing finer exists above its own source level.
+      if (t.parent && z < t.id.z && z > t.parent.heightLevel) continue
+      const p = await this.src.heights.get(z === t.id.z ? t.id : ancestor(t.id, z))
+      if (!p) continue
+      const h = decodeHeights(p.bytes, p.extra[0], p.extra[1])
+      return { data: z === t.id.z ? h : resample(h, uvInAncestor(t.id, z)), level: z }
+    }
+    throw new Error('No height data')
+  }
+
+  private async loadImage(t: Tile, kind: Images) {
+    const s: ImageSource = this.src[kind]
+    const inherit = () => {
+      const p = t.parent?.layers[kind]
+      if (p) t.layers[kind] = { tex: p.tex, z: p.z, own: false }
+    }
+    if (t.id.z < s.minLevel) return
+    if (t.id.z > s.maxLevel || (kind === 'detail' && !overlaps(t.id, this.src.siteBox))) return inherit()
+    const bmp = await s.load(t.id)
+    if (!bmp) return inherit()
+    const tex = new THREE.Texture(bmp)
+    tex.flipY = false
+    tex.colorSpace = kind === 'colour' ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    tex.anisotropy = this.anisotropy
+    tex.needsUpdate = true
+    t.layers[kind] = { tex, z: t.id.z, own: true }
+  }
+
+  private build(t: Tile) {
+    const b = tileBox(t.id), h = t.heights!
+    if (t.id.z > 0) {
+      t.level0 = h.reduce((a, v) => a + v, 0) / h.length
+      t.centre = toXYZ((b.west + b.east) / 2, (b.south + b.north) / 2, t.level0)
+    }
+    const p = new Float64Array(SIDE * SIDE * 3)
+    const step = (b.east - b.west) / CELLS
+    let peak = 0
+    for (let r = 0; r < SIDE; r++) {
+      const lat = Math.max(-90, Math.min(90, b.north - (r - 1) * step))
+      for (let c = 0; c < SIDE; c++) {
+        const i = r * SIDE + c
+        const v = toXYZ(b.west + (c - 1) * step, lat, h[i])
+        p[i * 3] = v[0] - t.centre[0]; p[i * 3 + 1] = v[1] - t.centre[1]; p[i * 3 + 2] = v[2] - t.centre[2]
+      }
+    }
+    const count = N * N + RIM.length
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2)
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const i = r * N + c, k = ((r + 1) * SIDE + c + 1) * 3
+      const e = k + 3, w = k - 3, n = k - SIDE * 3, s = k + SIDE * 3
+      const ax = p[e] - p[w], ay = p[e + 1] - p[w + 1], az = p[e + 2] - p[w + 2]
+      const bx = p[n] - p[s], by = p[n + 1] - p[s + 1], bz = p[n + 2] - p[s + 2]
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
+      const l = Math.hypot(nx, ny, nz)
+      if (l > 1e-9) { nx /= l; ny /= l; nz /= l } else { nx = 0; ny = b.north > 0 ? 1 : -1; nz = 0 }
+      pos.set([p[k], p[k + 1], p[k + 2]], i * 3)
+      nor.set([nx, ny, nz], i * 3)
+      uv.set([c / CELLS, r / CELLS], i * 2)
+      peak = Math.max(peak, Math.hypot(p[k], p[k + 1], p[k + 2]))
+    }
+    const drop = 1 - Math.max(3, tileMetres(t.id.z) * 0.02) / RADIUS
+    RIM.forEach((v, j) => {
+      const i = N * N + j
+      for (let a = 0; a < 3; a++) {
+        pos[i * 3 + a] = (pos[v * 3 + a] + t.centre[a]) * drop - t.centre[a]
+        nor[i * 3 + a] = nor[v * 3 + a]
+      }
+      uv[i * 2] = uv[v * 2]; uv[i * 2 + 1] = uv[v * 2 + 1]
+    })
+    t.radius = peak
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    g.setIndex(this.index)
+    const { colour, gray, detail } = t.layers
+    const at = (l?: Layer) => {
+      const u: Uv = l ? uvInAncestor(t.id, l.z) : { scale: 1, dx: 0, dy: 0 }
+      return { value: new THREE.Vector3(u.scale, u.dx, u.dy) }
+    }
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: tileVertex, fragmentShader: tileFragment,
+      uniforms: {
+        ...this.shared,
+        uColor: { value: colour!.tex }, uColorUv: at(colour),
+        uGray: { value: gray?.tex ?? this.blank }, uGrayUv: at(gray),
+        uDetail: { value: detail?.tex ?? this.blank }, uDetailUv: at(detail),
+        uGrayMix: { value: gray ? 1 : 0 },
+        uDetailMix: { value: detail ? 1 : 0 },
+        uGrayFade: { value: this.src.streaming ? 0 : 1 },
+        uGrayMean: { value: this.src.grayMean }, uDetailMean: { value: this.src.detailMean },
+      },
+    })
+    t.mesh = new THREE.Mesh(g, mat)
+    t.mesh.frustumCulled = false
+    t.mesh.visible = false
+    this.group.add(t.mesh)
+  }
+
+  private drop(t: Tile) {
+    if (t.mesh) {
+      this.group.remove(t.mesh)
+      t.mesh.geometry.setIndex(null) // shared by every tile, so keep it
+      t.mesh.geometry.dispose()
+      t.mesh.material.dispose()
+    }
+    for (const l of Object.values(t.layers)) {
+      if (l.own) { l.tex.dispose(); (l.tex.image as ImageBitmap).close?.() }
+    }
+    this.live.delete(t)
+  }
+
+  /** Frees the least recently used tiles once there are too many. */
+  private prune() {
+    let extra = this.live.size - this.cap
+    if (extra <= 0) return
+    const parents = [...this.live]
+      .filter((t) => t.children?.every((c) => !c.children && c.state !== 'loading' && c.used < this.frame - 30))
+      .sort((a, b) => a.children![0].used - b.children![0].used)
+    for (const p of parents) {
+      if (extra <= 0) break
+      for (const c of p.children!) { this.drop(c); extra-- }
+      p.children = null
+    }
+  }
+
+  /** Ground height from the finest loaded tile, with the level it came from. */
+  groundAt(lon: number, lat: number) {
+    const first = lonLatToTile(lon, lat, 0)
+    let t = this.roots[first.x], best: Tile | null = null
+    while (t && t.state === 'ready') {
+      best = t
+      if (!t.children) break
+      const id = lonLatToTile(lon, lat, t.id.z + 1)
+      t = t.children[(id.x & 1) + (id.y & 1) * 2]
+    }
+    if (!best) return null
+    const b = tileBox(best.id), h = best.heights!
+    const step = (b.east - b.west) / CELLS
+    const x = Math.min(CELLS - 1e-6, Math.max(0, ((((lon - b.west) % 360) + 360) % 360) / step))
+    const y = Math.min(CELLS - 1e-6, Math.max(0, (b.north - lat) / step))
+    const c = Math.floor(x), r = Math.floor(y), fx = x - c, fy = y - r
+    const v = (i: number, j: number) => h[(r + 1 + j) * SIDE + c + 1 + i]
+    const top = v(0, 0) * (1 - fx) + v(1, 0) * fx, low = v(0, 1) * (1 - fx) + v(1, 1) * fx
+    const m = step * (Math.PI / 180) * RADIUS
+    const dx = (v(1, 0) + v(1, 1) - v(0, 0) - v(0, 1)) / (2 * m * Math.cos((lat * Math.PI) / 180))
+    const dy = (v(0, 1) + v(1, 1) - v(0, 0) - v(1, 0)) / (2 * m)
+    return {
+      height: top * (1 - fy) + low * fy,
+      slope: (Math.atan(Math.hypot(dx, dy)) * 180) / Math.PI,
+      level: best.heightLevel,
+    }
+  }
+
+  dispose() {
+    for (const t of [...this.live]) this.drop(t)
+    this.sky.geometry.dispose()
+  }
+}
+
+/** Mid-afternoon sun as seen from a place, so the ground in view is always lit from one side. */
+export function sunFor(lon: number, lat: number, elevation = 34): Vec3 {
+  const { east, north, up } = localFrame(lon, lat)
+  const e = (elevation * Math.PI) / 180, a = (-62 * Math.PI) / 180
+  return [0, 1, 2].map((i) =>
+    up[i] * Math.sin(e) + Math.cos(e) * (north[i] * Math.cos(a) + east[i] * Math.sin(a))) as Vec3
+}
