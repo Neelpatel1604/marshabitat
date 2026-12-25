@@ -48,7 +48,8 @@ export interface PlanState {
   kept: boolean
   pick(tool: PlanState['tool']): void
   select(id: string | null): void
-  tapGround(at: { lon: number; lat: number }): void
+  /** heading is used for new objects. */
+  tapGround(at: { lon: number; lat: number }, heading?: number): void
   turn(id: string, by: number): void
   remove(id: string): void
   undo(): void
@@ -74,7 +75,7 @@ export const usePlan = create<PlanState>((set, get) => {
     items, past: [], future: [], selected: null, tool: null, kept: keep(items),
     pick: (tool) => set(tool && 'place' in tool ? { tool, selected: null } : { tool }),
     select: (selected) => set({ selected, tool: null }),
-    tapGround(at) {
+    tapGround(at, heading = 0) {
       const { tool, items } = get()
       if (!tool) { set({ selected: null }); return }
       if ('move' in tool) {
@@ -89,7 +90,7 @@ export const usePlan = create<PlanState>((set, get) => {
       const kind = tool.place, to = snap(kind, at, items)
       const n = Math.max(0, ...items.filter((o) => o.kind === kind).map((o) => o.n)) + 1
       const id = `${kind}-${Date.now().toString(36)}-${n}`
-      change([...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: 0 }], { tool: null, selected: id })
+      change([...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading }], { tool: null, selected: id })
     },
     turn: (id, by) => change(get().items.map((p) => (p.id === id ? { ...p, heading: (((p.heading + by) % 360) + 360) % 360 } : p))),
     remove: (id) => change(get().items.filter((p) => p.id !== id), { selected: null, tool: null }),

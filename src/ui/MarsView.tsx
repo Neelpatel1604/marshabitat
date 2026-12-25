@@ -54,7 +54,8 @@ function Scene({ src, orbit, onRead, ground, onModelError, labels, pins }: Props
       if (id) { s.select(id); return }
       if (s.tool && orbit.view.range > PLACE_RANGE) return
       const at = planet.hit(eye, dir)
-      if (at) s.tapGround(at)
+      // New objects turn their front towards you, to the nearest 15 degrees.
+      if (at) s.tapGround(at, (Math.round(orbit.view.heading / 15) * 15 + 540) % 360)
     }
   }, [orbit, plan, planet, camera, size])
 
