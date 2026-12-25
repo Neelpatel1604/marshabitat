@@ -1,0 +1,25 @@
+# Build plan
+
+One file per step of version 1. Each step is split into phases, and a phase is ticked in the same commit that finishes it.
+
+Version 1 is a first base for about 12 people at Erebus Montes, planned on real Mars terrain.
+
+| Step | What you get | Status |
+|---|---|---|
+| [1. Mars map](step-1-mars-map.md) | A 3D globe that zooms to detailed ground | Done |
+| [2. First buildings](step-2-first-buildings.md) | Place a Starship, landing pad and habitat | In progress |
+| [3. Full base](step-3-full-base.md) | Everything a crew of 12 needs, with robots | Not started |
+| [4. Supply checks](step-4-supply-checks.md) | Is there enough power, water, air, food and fuel? | Not started |
+| [5. Growth over time](step-5-growth.md) | Deliveries at each launch window | Not started |
+| [6. Save, compare, polish](step-6-save-compare-polish.md) | Keep and compare plans, on any device | Not started |
+
+The sources behind the numbers are in [research.md](../research.md).
+
+## How we work
+
+1. Pull `main` and start a new branch for the step.
+2. Commit every small change.
+3. Test when the step is finished, tick its phases here, and push.
+4. Review and merge into `main`.
+
+Steps 3 to 6 are the current idea, not a promise. Each is reviewed before it starts.
