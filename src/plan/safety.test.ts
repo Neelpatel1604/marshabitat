@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import type { Kind } from './catalog'
+import { example } from './example'
+import { cargo, moveCrew, shiftPlan, soil, stages, WINDOWS } from './growth'
+import { dose, safety, underSoil, type Check } from './safety'
+import { START, type Settings } from './settings'
+import { WINDOW } from './supply'
+
+type Base = ReturnType<typeof example>
+const run = (b: Base, set: Partial<Settings> = {}) => { const s = { ...START, ...set }; return safety(b.items, b.links, b.ships, s, stages(b.items, b.links, b.ships, s)) }
+const failing = (l: Check[]) => l.filter((c) => !c.ok).map((c) => c.name)
+/** The example, without some of its objects. */
+const without = (kind: Kind, keep = 0): Base => {
+  const b = example(), gone = new Set(b.items.filter((p) => p.kind === kind).slice(keep).map((p) => p.id))
+  return { ...b, items: b.items.filter((p) => !gone.has(p.id)), links: b.links.filter((l) => !gone.has(l.from!) && !gone.has(l.to!)) }
+}
+
+describe('radiation', () => {
+  it('matches the study’s soil depths', () => {
+    expect(underSoil(1.55) * 250).toBeCloseTo(100); expect(underSoil(2.15) * 250).toBeCloseTo(50)
+    for (const d of [0, 0.2, 0.4, 0.7]) expect(underSoil(d)).toBe(1)
+  })
+  it('adds up a trip by hand', () => {
+    const d = dose({ ...START, cover: 0 })
+    expect(d.flights).toBeCloseTo(648); expect(d.stay).toBeCloseTo(320); expect(d.ok).toBe(false)
+  })
+  it('gives a flight time that just passes', () => {
+    const n = dose(START).longest!
+    expect(dose({ ...START, flight: n }).ok).toBe(true); expect(dose({ ...START, flight: n + 1 }).ok).toBe(false)
+    expect(dose({ ...START, limit: 100 }).longest).toBe(null)
+  })
+  it('makes deeper soil cost more digging', () => { expect(soil('habitat', { cover: 3 }) - soil('habitat', { cover: 1 })).toBeCloseTo(450); expect(soil('well', { cover: 3 })).toBe(soil('well')) })
+})
+
+describe('the example base', () => {
+  it('fits on its ships and passes everything except radiation', () => {
+    const b = example(), s = run(b)
+    for (const o of b.ships) expect(cargo(o.id, b.items)).toBeLessThanOrEqual(100)
+    expect(s.crews.map((c) => [c.window, c.crew])).toEqual([[5, 4]])
+    expect(failing(s.crews[0].checks)).toEqual(['Radiation']); expect(s.earliest).toBe(5)
+  })
+  it('passes everything with shorter flights', () => { expect(failing(run(example(), { flight: 120 }).crews[0].checks)).toEqual([]) })
+})
+
+describe('each check fails for its own reason', () => {
+  const at = (b: Base, set = {}) => failing(run(b, { flight: 120, ...set }).crews[0].checks)
+  it('cargo in one window only', () => { const b = example(); b.ships.forEach((s) => { if (!s.crew && s.window < 5) s.window = 1 }); expect(at(b)).toEqual(['Landing works']) })
+  it('homes that come one window too late', () => { const b = example(); b.ships[3].window = 4; expect(at(b)).toEqual(['The base ran empty']) })
+  it('no Starship to fill', () => expect(at(without('starship'))).toEqual(['The way home is ready']))
+  it('no pipe to the pad', () => { const b = example(); b.links = b.links.filter((l) => l.id !== 'ex-gas-2'); expect(at(b)).toEqual(['The way home is ready']) })
+  it('one well', () => { const b = example(); b.items = b.items.map((p) => (p.id === 'ex-well-1' ? { ...p, kind: 'tanks' as const } : p)); expect(at(b)).toContain('Something can break') })
+  it('one habitat', () => { const b = example(); b.items = b.items.map((p) => (p.id === 'ex-habitat-2' ? { ...p, kind: 'storage' as const } : p)); expect(at(b)).toEqual(['Something can break']) })
+  it('too little food', () => expect(at(example(), { packed: 10 })).toEqual(['A supply ship can be lost']))
+  it('fuel not full on the day they leave', () => {
+    // A plant that needs the whole gap between windows is a flight time short when it starts one window before.
+    const b = example(); b.ships[2].window = 4
+    expect(at(b)).toEqual(['The way home is ready'])
+  })
+})
+
+describe('the crew date', () => {
+  it('moves later when the plan is late', () => { const b = example(); b.ships[3].window = 4; expect(run(b).earliest).toBe(6) })
+  it('is null when the base never works', () => expect(run(without('well')).earliest).toBe(null))
+  it('does not depend on radiation', () => expect(run(example(), { flight: 250 }).crews[0].checks.at(-1)!.ok).toBe(false))
+  it('is the same when the crew is planned too early, and holds once they move', () => {
+    const b = example(); b.ships[4].window = 2
+    const e = run(b).earliest!
+    expect(e).toBe(5); expect(failing(run({ ...b, ships: moveCrew(b.items, b.ships, e, 4) }).crews[0].checks)).toEqual(['Radiation'])
+  })
+  it('works with nobody on a ship yet', () => { const b = example(); b.ships[4].crew = 0; const s = run(b); expect(s.crews).toEqual([]); expect(s.earliest).toBe(5); expect(s.next.crew).toBe(4) })
+  it('has something to show for an empty plan', () => { const s = run({ items: [], links: [], ships: [] }); expect(s.earliest).toBe(null); expect(failing(s.next.checks)).toContain('Landing works') })
+})
+
+describe('moving a plan', () => {
+  it('leaves cargo behind when a crew moves', () => {
+    const b = example(); b.ships[3].crew = 3
+    const s = moveCrew(b.items, b.ships, 5, 4)
+    expect(s.find((o) => o.id === 'ex-d')).toMatchObject({ window: 3, crew: 0 }); expect(s.filter((o) => o.window === 5).reduce((a, o) => a + o.crew, 0)).toBe(7)
+  })
+  it('shifts ships and road windows together, and refuses what does not fit', () => {
+    const b = example(), s = shiftPlan(b.links, b.ships, 2)!
+    expect(s.ships.map((o) => o.window)).toEqual([3, 4, 4, 5, 7, 8]); expect(s.links.every((l) => l.window === 3)).toBe(true)
+    expect(shiftPlan(b.links, b.ships, 3)).toBe(null); expect(shiftPlan(b.links, b.ships, -2)).toBe(null)
+    expect(WINDOWS).toHaveLength(9); expect(WINDOW).toBe(780)
+  })
+  it('gives the dates in the plan for all three timelines', () => {
+    const dates = [-1, 0, 2].map((by) => { const b = example(), s = shiftPlan(b.links, b.ships, by)!; return WINDOWS[run({ ...b, ...s }).earliest!].year })
+    expect(dates).toEqual([2037, 2039, 2043])
+  })
+})

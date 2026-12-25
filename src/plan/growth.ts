@@ -14,7 +14,7 @@ export const WINDOWS = [
 export interface Ship { id: string; window: number; crew: number }
 export const MAX_CREW = 100
 
-const SHELF = 5, PERSON = 4, LINE_HOURS = 0.1, SOIL = 1.5, LEVEL = 0.3, COVER = 150, ROAD_SOIL = 8 * 0.1 * SOIL
+const SHELF = 5, PERSON = 4, LINE_HOURS = 0.1, SOIL = 1.5, LEVEL = 0.3, ROAD_SOIL = 8 * 0.1 * SOIL
 
 /** Tonnes one object adds to a ship. Starships fly themselves, and pads are made from Mars soil. */
 export function tonnes(k: Kind, s: Pick<Settings, 'packed'> = START): number {
@@ -34,11 +34,13 @@ export function tonnes(k: Kind, s: Pick<Settings, 'packed'> = START): number {
     default: return 0
   }
 }
+/** Square metres of habitat roof that get covered: the two side modules. */
+const ROOF = 150
 /** Tonnes of soil to move before something can be used. */
-export function soil(k: Kind) {
+export function soil(k: Kind, s: Pick<Settings, 'cover'> = START) {
   const { foot, parts, mobile } = CATALOG[k]
   if (!foot || parts || mobile || k === 'starship') return 0
-  return (foot.round ? Math.PI * (foot.w / 2) ** 2 : foot.w * foot.d) * LEVEL * SOIL + (k === 'habitat' ? COVER : 0)
+  return (foot.round ? Math.PI * (foot.w / 2) ** 2 : foot.w * foot.d) * LEVEL * SOIL + (k === 'habitat' ? ROOF * s.cover * SOIL : 0)
 }
 
 export const windowOf = (p: Placed, ships: Ship[]) => ships.find((s) => s.id === p.ship)?.window ?? 0
@@ -50,6 +52,36 @@ export function linkWindow(l: Link, items: Placed[], ships: Ship[]) {
 }
 export const cargo = (ship: string, items: Placed[], s: Pick<Settings, 'packed'> = START) => items.filter((p) => p.ship === ship).reduce((a, p) => a + tonnes(p.kind, s), 0)
 export const people = (ships: Ship[], window: number) => ships.reduce((a, s) => a + (s.window <= window ? s.crew : 0), 0)
+
+/** The window of the first ship that brings cargo, or null before there is any. */
+export function firstCargo(items: Placed[], ships: Ship[]) { return items.length ? Math.min(...items.map((p) => windowOf(p, ships))) : null }
+/** Where a new plan starts: 2031, the realistic timeline. */
+export const REALISTIC = 1
+export const TIMELINES = [
+  { name: 'Hopeful', window: 0, why: 'Everything works the first time, from the earliest date SpaceX gives.' },
+  { name: 'Realistic', window: REALISTIC, why: 'The first cargo lands about when Musk said in December 2026.' },
+  { name: 'Cautious', window: 3, why: 'Four more years of delays before the first cargo.' },
+]
+/** The whole plan, moved earlier or later. null when it would no longer fit in the launch windows we have. */
+export function shiftPlan(links: Link[], ships: Ship[], by: number): { links: Link[]; ships: Ship[] } | null {
+  const fits = (w: number) => w + by >= 0 && w + by < WINDOWS.length
+  const own = links.filter((l) => !(l.from && l.to) && l.window !== undefined)
+  if (![...ships.map((s) => s.window), ...own.map((l) => l.window!)].every(fits)) return null
+  return {
+    ships: ships.map((s) => ({ ...s, window: s.window + by })),
+    links: links.map((l) => (l.window === undefined ? l : { ...l, window: Math.min(WINDOWS.length - 1, Math.max(0, l.window + by)) })),
+  }
+}
+/** Moves the first crew to another window. Later crews that would now go before it go with it, and cargo stays on its ship. */
+export function moveCrew(items: Placed[], ships: Ship[], to: number, first: number): Ship[] {
+  const crewed = ships.filter((s) => s.crew)
+  if (!crewed.length) return [...ships, newShip(to, first)]
+  const from = Math.min(...crewed.map((s) => s.window))
+  return ships.flatMap((s) => {
+    if (!s.crew || s.window === to || !(s.window === from || s.window < to)) return [s]
+    return items.some((p) => p.ship === s.id) ? [{ ...s, crew: 0 }, newShip(to, s.crew)] : [{ ...s, window: to }]
+  })
+}
 
 let made = 0
 export const newShip = (window: number, crew = 0): Ship => ({ id: `ship-${Date.now().toString(36)}-${++made}`, window, crew })
@@ -102,6 +134,8 @@ export interface Stage {
   late: { id: string; name: string; why: 'robots' | 'diggers' }[]
   /** Everything that works by the time the next ships arrive. */
   ready: Set<string>
+  /** The day each thing was finished, counted from when the first window’s ships land. */
+  done: Map<string, number>
   /** What is missing for the people landing now. Empty when it is safe, null when nobody lands. */
   missing: Line[] | null
 }
@@ -109,7 +143,7 @@ export interface Stage {
 /** Works out every window in turn, up to the last one that is used or asked for. */
 export function stages(items: Placed[], links: Link[], ships: Ship[], s: Settings, upTo = 0): Stage[] {
   const last = Math.max(upTo, ...ships.map((o) => o.window), ...links.map((l) => linkWindow(l, items, ships)))
-  const when = new Map(items.map((p) => [p.id, windowOf(p, ships)])), out: Stage[] = [], ready = new Set<string>()
+  const when = new Map(items.map((p) => [p.id, windowOf(p, ships)])), out: Stage[] = [], ready = new Set<string>(), done = new Map<string, number>()
   const working = () => ({ items: items.filter((p) => ready.has(p.id)), links: links.filter((l) => ready.has(l.id)) })
   let todo: Job[] = [], eaten = 0
   for (let w = 0; w <= last; w++) {
@@ -125,8 +159,8 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
     const refill = eaten, tending = working().items.filter((p) => p.kind === 'greenhouse').length * BEDS_AREA * TENDING
     for (const p of landed) {
       const hours = tonnes(p.kind, s) * s.setup
-      if (CATALOG[p.kind].mobile || p.kind === 'starship') ready.add(p.id)
-      else todo.push({ id: p.id, name: title(p), hours, soil: soil(p.kind), rank: ORDER.indexOf(p.kind) })
+      if (CATALOG[p.kind].mobile || p.kind === 'starship') { ready.add(p.id); done.set(p.id, w * WINDOW) }
+      else todo.push({ id: p.id, name: title(p), hours, soil: soil(p.kind, s), rank: ORDER.indexOf(p.kind) })
     }
     for (const l of links) if (linkWindow(l, items, ships) === w) {
       const long = lengthOf(course(l, items)), ends = [l.from, l.to].map((id) => ORDER.indexOf(items.find((p) => p.id === id)?.kind as Kind))
@@ -142,7 +176,11 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
       h += j.hours; d += j.soil
       const a = Math.min(setup, j.hours), b = Math.min(move, j.soil)
       setup -= a; move -= b
-      if (j.hours - a < 1e-6 && j.soil - b < 1e-6) { ready.add(j.id); continue }
+      if (j.hours - a < 1e-6 && j.soil - b < 1e-6) {
+        ready.add(j.id)
+        done.set(j.id, w * WINDOW + Math.max(j.hours ? h / hours : 0, j.soil ? d / dig : 0))
+        continue
+      }
       left.push({ ...j, hours: j.hours - a, soil: j.soil - b })
       late.push({ id: j.id, name: j.name, why: j.hours - a >= 1e-6 ? 'robots' : 'diggers' })
     }
@@ -151,7 +189,7 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
     const room = here.reduce((a, o) => a + Math.max(0, s.payload - cargo(o.id, items, s)), 0)
     out.push({
       window: w, people: crew, landing, ships: here.length, heavy: here.filter((o) => cargo(o.id, items, s) > s.payload + 1e-6).length, cargo: load, refill, extra: Math.max(0, Math.ceil((refill - room) / s.payload - 1e-6)),
-      hours, dig, days: Math.max(h ? h / hours : 0, d ? d / dig : 0), late, ready: new Set(ready), missing,
+      hours, dig, days: Math.max(h ? h / hours : 0, d ? d / dig : 0), late, ready: new Set(ready), done, missing,
     })
     // What they eat until the next ships come has to be brought again.
     if (crew) {
