@@ -6,7 +6,7 @@
 
 ## Phases
 
-- [ ] **Models:** Starship, landing pad and habitat, made in Blender at real size
+- [x] **Models:** Starship, landing pad and habitat, made in Blender at real size
 - [ ] **Placing:** pick an object, then tap the ground
 - [ ] **Editing:** select, move, turn, delete, undo and redo
 - [ ] **Warnings:** too steep, too close, overlapping, or no detailed ground. Each says why
