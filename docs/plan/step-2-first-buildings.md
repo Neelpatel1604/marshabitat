@@ -15,6 +15,8 @@
 
 ## Rules used
 
+The slope limit must hold for nine-tenths of the ground under an object. At Erebus Montes the ground is lumpy: asking for every point would leave about 1% of the site for a landing pad, and nine-tenths leaves about 21%.
+
 | Rule | Limit | Source |
 |---|---|---|
 | Slope under a Starship or pad | 5° over 10 m | Golombek et al. 2021 |
