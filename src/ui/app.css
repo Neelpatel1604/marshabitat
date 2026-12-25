@@ -90,9 +90,9 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 480px) and (min-height: 780px) { .corner { width: calc(100% - 24px); } }
 @media (max-width: 480px) {
-  .places.build { flex-wrap: wrap; gap: 2px 5px; padding-inline: 12px; }
+  .places.build { flex-wrap: wrap; gap: 2px 4px; padding-inline: 12px; }
   .places.build > span { width: 100%; padding-left: 4px; }
-  .places.build button { flex: 1 1 auto; padding: 0 8px; font-size: 14.5px; }
+  .places.build button { flex: 1 1 auto; padding: 0 4px; font-size: 13.5px; }
 }
 .tools .word { font-size: 15px; }
 .tools [aria-pressed=true] { background: var(--ink); color: var(--ground); }
