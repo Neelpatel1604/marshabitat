@@ -87,3 +87,8 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 480px) and (min-height: 780px) { .corner { width: calc(100% - 24px); } }
+@media (max-width: 480px) {
+  .places.build { flex-wrap: wrap; gap: 2px 5px; padding-inline: 12px; }
+  .places.build > span { width: 100%; padding-left: 4px; }
+  .places.build button { flex: 1 1 auto; padding: 0 8px; font-size: 14.5px; }
+}
