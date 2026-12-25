@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
 import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
-import { MarsView, type Reading } from './MarsView'
+import { CATALOG, KINDS, type Kind, type Placed } from '../plan/catalog'
+import { check } from '../plan/checks'
+import { usePlan } from '../plan/store'
+import { useGround } from '../plan/useGround'
+import { MarsView, PLACE_RANGE, type Reading } from './MarsView'
+import { PlanPanel } from './PlanPanel'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 ? `${num(m / 1000, 1)} km` : `${num(m)} m`)
@@ -25,11 +30,38 @@ export function App() {
   const [target, setTarget] = useState<Place | 'planet' | null>(null)
   const [about, setAbout] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [noModels, setNoModels] = useState(false)
+  const { items, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
+  const ground = useGround(src, items)
+  const warnings = useMemo(() => new Map(items.map((p) => [p.id, check(p, items, ground)])), [items, ground])
+  const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
   useEffect(() => { orbit.onUser = () => { setTouched(true); setTarget(null) } }, [orbit])
   const onRead = useCallback((r: Reading) => setRead(r), [])
 
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
+      else if (e.key === 'Escape' && !about) { if (tool) pick(null); else select(null) }
+      else if (e.key === 'Delete' && selected && !tool) remove(selected)
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [undo, redo, pick, select, remove, selected, tool, about])
+
+  const goTo = (p: Placed) => {
+    const { height, radius } = CATALOG[p.kind]
+    setTarget(null)
+    orbit.flyTo({ ...orbit.view, lon: p.lon, lat: p.lat, range: Math.max(height * 3.6, radius * 4.5), tilt: 70 }, 2200)
+  }
+  /** Detailed ground is only at the first base so far, so placing starts there. */
+  const build = (kind: Kind) => {
+    const on = tool && 'place' in tool && tool.place === kind
+    pick(on ? null : { place: kind })
+    if (!on && (!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
+  }
   const go = (p: Place) => {
     setTarget(p); setTouched(true)
     // The phone version has no close photos outside Erebus Montes, so stay higher there.
@@ -45,7 +77,7 @@ export function App() {
   return (
     <main>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} />}
       <header>
         <h1>Mars habitat planner</h1>
         <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
@@ -68,7 +100,15 @@ export function App() {
         <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
           <svg viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
         </button>
+        <button onClick={undo} disabled={!past.length} aria-label="Undo">↶</button>
+        <button onClick={redo} disabled={!future.length} aria-label="Redo">↷</button>
       </nav>
+      {read?.ready && (
+        <div className="corner">
+          {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
+          <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} />
+        </div>
+      )}
       </div>
 
       <footer>
@@ -81,7 +121,15 @@ export function App() {
             <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
           </div>
         )}
-        <div className="places">
+        <div className="places build" role="group" aria-label="Build">
+          <span>Build</span>
+          {KINDS.map((k) => {
+            const on = !!tool && 'place' in tool && tool.place === k
+            return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => build(k)} disabled={!read?.ready}>{CATALOG[k].name}</button>
+          })}
+        </div>
+        <div className="places" role="group" aria-label="Go to">
+          <span>Go to</span>
           <button className={active === 'planet' ? 'on' : ''} aria-pressed={active === 'planet'} onClick={() => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }}>Whole planet</button>
           {PLACES.map((p) => <button key={p.id} className={active === p ? 'on' : ''} aria-pressed={active === p} onClick={() => go(p)}>{p.name}{p.tag && <small>{p.tag}</small>}</button>)}
         </div>
@@ -92,13 +140,15 @@ export function App() {
         <div className="veil" onClick={() => setAbout(false)}>
           <section role="dialog" aria-modal="true" aria-label="Map data and credits" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setAbout(false)}>
             <h2>What you’re looking at</h2>
-            <p>Every shape and photo here comes from spacecraft data. Nothing has been invented, so ground outside the detailed area looks soft up close.</p>
+            <p>All the ground here comes from spacecraft data. None of it has been invented, so ground outside the detailed area looks soft up close.</p>
             <dl>
               <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC</dd>
               <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain, NASA/JPL/MSSS/USGS</dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
+              <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. Its legs, the landing pad and the habitat are our own designs.</dd>
+              <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Habitat slope and the 1 km landing distance from NASA’s exploration zone paper.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>
