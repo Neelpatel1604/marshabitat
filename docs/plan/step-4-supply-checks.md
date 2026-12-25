@@ -1,6 +1,6 @@
 # Step 4: Supply checks
 
-**Status:** done on `feat/supply-checks`, waiting to be merged
+**Status:** done and merged
 
 **Goal:** say whether the base would work, and show the reason.
 
