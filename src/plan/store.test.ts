@@ -52,3 +52,7 @@ test('damaged saves are ignored', () => {
   expect(store.parsePlan('{"version":9,"items":[]}')).toEqual([])
   expect(store.parsePlan('{"version":1,"items":[{"id":"a","kind":"castle","n":1,"lon":0,"lat":0,"heading":0},null]}')).toEqual([])
 })
+test('plans saved before the new objects still load', () => {
+  const old = ['starship', 'pad', 'habitat'].map((kind, i) => ({ id: kind, kind, n: 1, lon: -167.9, lat: 39.8 + i / 100, heading: 30 }))
+  expect(store.parsePlan(JSON.stringify({ version: 1, items: old }))).toEqual(old)
+})

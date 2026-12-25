@@ -24,6 +24,8 @@ const press = (label) => page.evaluate((l) => {
   if (!b || b.disabled) throw new Error(`No button ${l}`)
   b.click()
 }, label)
+const GROUP = { Starship: 'Landing', 'Landing pad': 'Landing', Habitat: 'Living', Greenhouse: 'Living', Storage: 'Living', 'Solar field': 'Power', Reactor: 'Power', 'Ice well': 'Supplies', 'Fuel plant': 'Supplies', 'Fuel tanks': 'Supplies', 'Robot team': 'Robots', Digger: 'Robots', 'Crew rover': 'Robots', Garage: 'Robots' }
+const build = async (name) => { await press(GROUP[name]); await wait(120); await press(name); await wait(60) }
 const fly = async (v) => { await page.evaluate((x) => window.mars.fly(x), v); await wait(150); await calm() }
 const tap = async (lon, lat) => {
   const [x, y] = await page.evaluate((a, b) => window.mars.at(a, b), lon, lat)
@@ -39,21 +41,21 @@ const over = { ...c, range: 5200, heading: 0, tilt: 0 }
 
 await page.goto(url)
 await calm()
-await press('Starship')
+await build('Starship')
 await wait(3900); await calm()
 check('Build flies to the first base from far away', (await page.$eval('.reading', (e) => e.innerText)).includes('39.858° N'), await card())
 await press('Cancel')
 
 await fly(over)
-await press('Landing pad'); await tap(c.lon, c.lat)
+await build('Landing pad'); await tap(c.lon, c.lat)
 let p = await plan()
 const off = Math.hypot((p[0].lon - c.lon) / E, (p[0].lat - c.lat) / M)
 check('a tap places the pad where tapped', p.length === 1 && p[0].kind === 'pad' && off < 12, `${off.toFixed(1)} m off`)
-await press('Starship'); await tap(c.lon + 12 * E, c.lat)
+await build('Starship'); await tap(c.lon + 12 * E, c.lat)
 p = await plan()
 check('a Starship snaps onto the pad', p[1].lon === p[0].lon && p[1].lat === p[0].lat)
 check('a Starship on a pad is selected and has no warnings', /^Starship 1.*No problems/.test(await card()), await card())
-await press('Habitat'); await tap(c.lon + 600 * E, c.lat)
+await build('Habitat'); await tap(c.lon + 600 * E, c.lat)
 check('a close habitat gets a distance warning', /Too close to Landing pad 1: \d+ m/.test(await card()), await card())
 const seen = await card()
 await snap('rings')
@@ -84,7 +86,7 @@ await fly({ lon: c.lon, lat: c.lat, range: 420, heading: 25, tilt: 74 }); await 
 await fly(over)
 if (!phone) {
   const n = (await plan()).length, before = await page.$eval('.reading', (e) => e.innerText)
-  await press('Habitat')
+  await build('Habitat')
   await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(640, 360, { steps: 6 }); await page.mouse.up(); await wait(300)
   check('dragging moves the map and places nothing', (await plan()).length === n && (await page.$eval('.reading', (e) => e.innerText)) !== before)
   await page.keyboard.press('Escape'); await wait(100)
@@ -93,7 +95,7 @@ if (!phone) {
 const kept = JSON.stringify(await plan())
 await page.reload(); await calm()
 check('the plan is still there after a reload', JSON.stringify(await plan()) === kept && (await card()).includes('3 objects'), await card())
-await press('Habitat'); await wait(3900); await calm()
+await build('Habitat'); await wait(3900); await calm()
 await fly({ lon: -167.8, lat: 39.6, range: 9000, heading: 0, tilt: 0 }); await tap(-167.8, 39.6)
 check('says when there is no detailed ground', (await card()).includes('No detailed ground'), await card())
 const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight < 36).map((e) => e.textContent || e.ariaLabel))
