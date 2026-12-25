@@ -7,7 +7,9 @@ main { position: relative; overflow: hidden; display: grid; grid-template-rows: 
 button { font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 44px; }
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
 .map { position: absolute; inset: 0; }
-.map canvas { touch-action: none; cursor: grab; display: block; }
+.map { touch-action: none; }
+.map canvas, .pins button { touch-action: none; }
+.map canvas { cursor: grab; display: block; }
 .map canvas:active { cursor: grabbing; }
 
 header { position: absolute; inset: 0 76px auto 0; padding: 16px; pointer-events: none; text-shadow: 0 1px 8px #000a, 0 0 2px #000c; }

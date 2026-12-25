@@ -218,20 +218,31 @@ export class OrbitView {
     const measure = () => { this.frame = { w: el.clientWidth, h: el.clientHeight, tan: Math.tan((fov * RAD) / 2) } }
     /** A pointer's position from the top left of the map. */
     const spot = (e: MouseEvent) => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] as const }
+    /** Holds the spot between two fingers, so that pinching zooms towards it. */
+    const between = () => {
+      const [a, b] = [...this.pointers.values()], r = el.getBoundingClientRect()
+      this.grab((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
+    }
     const turning = (e: PointerEvent) => this.button === 2 || e.shiftKey || e.ctrlKey
     const begin = () => { measure(); this.flight = this.goal = this.held = null; this.onUser() }
     const down = (e: PointerEvent) => {
-      el.setPointerCapture(e.pointerId)
+      // Names of objects lie on top of the map. They keep the press until it turns into a drag.
+      if (e.target === el) el.setPointerCapture(e.pointerId)
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       this.button = e.button
       this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, at: performance.now() } : null
       begin()
       if (this.pointers.size === 1 && !turning(e)) this.grab(...spot(e))
+      if (this.pointers.size === 2) between()
     }
     const move = (e: PointerEvent) => {
       const p = this.pointers.get(e.pointerId)
       if (!p) return
       if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 8) this.press = null
+      if (!el.hasPointerCapture(e.pointerId)) {
+        if (this.press) return
+        el.setPointerCapture(e.pointerId)
+      }
       const dx = e.clientX - p.x, dy = e.clientY - p.y
       const v = this.view
       if (this.pointers.size === 1) {
@@ -250,6 +261,7 @@ export class OrbitView {
         v.range = this.limit((v.range * Math.hypot(a.x, a.y)) / Math.max(10, Math.hypot(b.x, b.y)))
         v.heading = wrapLon(v.heading - (Math.atan2(b.y, b.x) - Math.atan2(a.y, a.x)) / RAD)
         v.tilt = clamp(Math.min(v.tilt, maxTilt(v.range)) - dy * 0.16, 0, maxTilt(v.range))
+        this.hold()
       }
       p.x = e.clientX; p.y = e.clientY
       this.onChange()
@@ -258,6 +270,11 @@ export class OrbitView {
       this.pointers.delete(e.pointerId)
       this.held = null
       if (this.pointers.size) this.button = 0
+      // The finger that stays down takes hold again.
+      if (this.pointers.size === 1) {
+        const [p] = this.pointers.values(), b = el.getBoundingClientRect()
+        this.grab(p.x - b.left, p.y - b.top)
+      }
       if (e.type === 'pointercancel') this.press = null
     }
     // Acting on the click, not on lifting the finger, stops the same tap from also pressing whatever appears there.
@@ -287,14 +304,15 @@ export class OrbitView {
       e.preventDefault()
     }
     const menu = (e: Event) => e.preventDefault()
-    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift)
-    el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('keydown', key)
+    const map = el.closest<HTMLElement>('.map') ?? el
+    map.addEventListener('pointerdown', down); map.addEventListener('pointermove', move)
+    map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift)
+    map.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('keydown', key)
     el.addEventListener('contextmenu', menu); el.addEventListener('click', click)
     return () => {
-      el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', lift); el.removeEventListener('pointercancel', lift)
-      el.removeEventListener('wheel', wheel); el.removeEventListener('keydown', key)
+      map.removeEventListener('pointerdown', down); map.removeEventListener('pointermove', move)
+      map.removeEventListener('pointerup', lift); map.removeEventListener('pointercancel', lift)
+      map.removeEventListener('wheel', wheel); el.removeEventListener('keydown', key)
       el.removeEventListener('contextmenu', menu); el.removeEventListener('click', click)
     }
   }
