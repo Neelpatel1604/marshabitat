@@ -3,7 +3,7 @@
 Sources, all free to use (CC0) and stored so that a part can be read without the whole file:
 - HiRISE photos from the USGS copy, https://stac.astrogeology.usgs.gov/docs/data/mars/uncontrolled_hirise/
 - CTX 20 m heights with their photo, https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms
-And from the HiRISE team (no copyright, credit asked): the 1 m heights and matching photo at Phlegra PM-1.
+The HiRISE team also has 1 m heights for Phlegra PM-1, but its server answered with error 500 on 26 December 2026.
 Planet heights come from pipeline/get_planet_heights.mjs.
 """
 import urllib.request
@@ -31,12 +31,13 @@ PHOTOS = {
     "ap9-060811": ("ESP_060811_2205_RED", 2, None),
     "ap9-060811-core": ("ESP_060811_2205_RED", 1, (-156.71, 39.975, -156.59, 40.065)),
     "ap9-060811-colour": ("ESP_060811_2205_COLOR", 2, None),
+    "pm1-059507": ("ESP_059507_2155_RED", 2, None),
+    "pm1-059507-core": ("ESP_059507_2155_RED", 1, (163.90, 35.185, 164.0, 35.275)),
     "pm1-059507-colour": ("ESP_059507_2155_COLOR", 2, None),
 }
 HEIGHTS = ["J20_052424_2201_XN_40N158W__J20_052490_2201_XN_40N158W", "J19_052068_2201_XN_40N158W__J20_052701_2200_XN_40N158W",
            "J16_050868_2201_XN_40N157W__J16_050934_2201_XN_40N157W", "K19_060811_2203_XN_40N156W__K18_060323_2203_XN_40N156W",
            "K16_059507_2158_XN_35N196W__K14_058795_2155_XN_35N196W"]
-PHLEGRA = "https://hirise-pds.lpl.arizona.edu/PDS/DTM/ESP/ORB_059500_059599/ESP_059507_2155_ESP_058795_2155/"
 
 
 def photo(name, src, n, box):
@@ -79,5 +80,3 @@ if __name__ == "__main__":
                 whole(f"{S3}ctx/controlled/usgs/{h}/{h}_{k}.tif", f"{h[:10]}_{k}.tif")
         for n, q in PHOTOS.items():
             photo(n, *q)
-        whole(PHLEGRA + "DTEEC_059507_2155_058795_2155_A01.IMG", "pm1_dtm.img")
-        whole(PHLEGRA + "ESP_059507_2155_RED_A_01_ORTHO.JP2", "pm1_red_a.jp2")
