@@ -18,6 +18,8 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [10. Clear ground](step-10-clear-ground.md) | Sharp, real ground from every height | In progress |
 | [11. Explore](step-11-explore.md) | Find and open everything on the map, with search and layers | Checks pending |
 
+Work that is paused is listed in [PENDING.md](PENDING.md).
+
 The sources behind the numbers are in [research.md](../research.md).
 
 ## How we work
