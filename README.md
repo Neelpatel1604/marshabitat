@@ -37,6 +37,8 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 - `node scripts/supply.mjs http://localhost:5173 phone` checks the supply check.
 - `node scripts/growth.mjs http://localhost:5173 phone` checks launch windows and ships.
 - `node scripts/safety.mjs http://localhost:5173 phone` checks the safety panel, timelines and example base.
+- `node scripts/plans.mjs http://localhost:5173 phone` checks saving, opening and comparing plans.
+- `node scripts/light.mjs http://localhost:5173 phone` checks the time of day, night and dust.
 
 The 3D objects are made by `models/build_models.py` and `models/build_lines.py` in Blender 5.1. The command is at the top of each file. `pipeline/build_ice.py` packs the ice map.
 
