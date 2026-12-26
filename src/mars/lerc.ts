@@ -6,6 +6,8 @@ export function decodeLerc(buf: ArrayBuffer) {
   // After the header comes a mask of missing points, then the heights in small blocks.
   if (v.getFloat32(46, true) !== 1 || v.getInt32(42, true)) throw new Error('Height tile has gaps')
   let p = 50
+  // A few of the service's files end too early.
+  if (p + 16 + v.getInt32(p + 8, true) > buf.byteLength) throw new Error('Height tile is cut short')
   const down = v.getInt32(p, true), across = v.getInt32(p + 4, true), top = v.getFloat32(p + 12, true)
   p += 16
   const bh = Math.floor(height / down), bw = Math.floor(width / across), data = new Float32Array(width * height)

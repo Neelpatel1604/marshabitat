@@ -39,3 +39,11 @@ export function resample(src: Float32Array, uv: Uv) {
   }
   return out
 }
+
+/** Whether fine heights follow the same ground as coarser ones, allowing for detail that only the fine ones have. */
+export function alike(fine: Float32Array, coarse: Float32Array) {
+  let sum = 0, square = 0, gap = 0
+  for (let i = 0; i < coarse.length; i++) { sum += coarse[i]; square += coarse[i] ** 2; gap += (fine[i] - coarse[i]) ** 2 }
+  const n = coarse.length, spread = Math.sqrt(Math.max(0, square / n - (sum / n) ** 2))
+  return Math.sqrt(gap / n) < 90 + 0.5 * spread
+}
