@@ -62,6 +62,33 @@ function ctxPhotos(url: (t: TileId) => string): ImageSource {
   }
 }
 
+/**
+ * Our own photos around the base, which line up with the detailed ground, over the online ones.
+ * Red holds the photo and green how much to use it, so that it fades out at its edge.
+ */
+function layered(store: PackStore, online: ImageSource): ImageSource {
+  return {
+    minLevel: online.minLevel, maxLevel: online.maxLevel,
+    async load(t) {
+      const p = await store.get(t)
+      if (!p) return online.load(t)
+      const own = decode(new Blob([p.bytes], { type: 'image/jpeg' }))
+      if (p.extra[0]) return own
+      const [top, under] = await Promise.all([own, online.load(t)])
+      if (!under) { top.close(); return null }
+      const read = (b: ImageBitmap) => {
+        const g = new OffscreenCanvas(512, 512).getContext('2d', { willReadFrequently: true })!
+        g.drawImage(b, 0, 0, 512, 512); b.close()
+        return { g, d: g.getImageData(0, 0, 512, 512) }
+      }
+      const a = read(top).d.data, { g, d } = read(under)
+      for (let i = 0; i < a.length; i += 4) d.data[i] += (a[i] - d.data[i]) * a[i + 1] / 255
+      g.putImageData(d, 0, 0)
+      return createImageBitmap(g.canvas, { colorSpaceConversion: 'none' })
+    },
+  }
+}
+
 function packed(store: PackStore): ImageSource {
   return {
     minLevel: Math.min(...store.manifest.bands.map((b) => b[0])),
@@ -87,25 +114,26 @@ const CTX = 'https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer
 
 /** Bundled builds carry their own smaller map and never contact another server. */
 export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = './tiles'): Promise<Sources> {
-  const [h, d] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`)])
+  const [h, d, g] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`)])
   const heights = new PackStore(`${base}/height`, h, 48)
   const detail = packed(new PackStore(`${base}/detail`, d, 12))
+  const near = new PackStore(`${base}/gray`, g, 16)
   const common = { heights, detail, ctxBox: h.ctxBox, siteBox: h.siteBox, 
     // The regional photos are brighter than average here, so the site photo is matched to them.
     detailMean: d.mean * 0.8 }
   if (!bundled) {
     return {
-      ...common, streaming: true, grayMean: 0.56,
+      ...common, streaming: true, grayMean: g.mean,
       colour: remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`),
-      gray: ctxPhotos((t) => `${CTX}/${t.z}/${t.y}/${t.x}`),
+      gray: layered(near, ctxPhotos((t) => `${CTX}/${t.z}/${t.y}/${t.x}`)),
       levels: { site: 17, region: 13, planet: 12 },
     }
   }
-  const [c, g] = await Promise.all([json<ImageManifest>(`${base}/colour.json`), json<ImageManifest>(`${base}/gray.json`)])
+  const c = await json<ImageManifest>(`${base}/colour.json`)
   const colour = packed(new PackStore(`${base}/colour`, c, 40))
   return {
     ...common, streaming: false, colour, grayMean: g.mean,
-    gray: packed(new PackStore(`${base}/gray`, g, 8)),
+    gray: packed(near),
     levels: { site: heights.maxLevel, region: 13, planet: 7 },
   }
 }

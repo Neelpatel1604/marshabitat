@@ -58,54 +58,17 @@ def trek(t):
     return f"{z}/{x}/{y}", out.getvalue(), []
 
 
-def region():
-    """Photos around the site from the CC0 USGS image, about 22 m per pixel."""
-    with rasterio.open(RAW / "ctx_ortho.tif") as d:
-        a, m = d.read(1), np.pi / 180 * 3396190
-        w, n, s = d.bounds.left / m, d.bounds.top / m, d.res[0] / m
-    ok = a > -30000
-    lo, hi = np.percentile(a[ok], [.5, 99.5])
-    mean = float(a[ok].mean())
-    v = (np.where(ok, a, mean) - lo) / (hi - lo)
-    v = np.clip(v, 0, 1) * .75 + .15
-    mean = float(v[ok].mean())
-    pad = 1400                                           # black beyond the photo means no data
-    v = np.pad(np.where(ok, v, 0), pad)
-    small = v[: v.shape[0] // 8 * 8, : v.shape[1] // 8 * 8].reshape(v.shape[0] // 8, 8, -1, 8).min((1, 3)) > 0
-    small = nd.binary_closing(small, iterations=3)       # ignore small holes, fade only at the outer edge
-    edge = np.clip(nd.distance_transform_edt(small) * 8 * s * m / 6000, 0, 1)
-    edge = nd.gaussian_filter(edge * edge * (3 - 2 * edge), 3)
-    out, h = [], a.shape[0]
-    for z in (8, 9, 10):
-        x0, y0, x1, y1 = tile_range(z, w, n - h * s, w + a.shape[1] * s, n)
-        px, r = width(z) / 512, max(1, round(width(z) / 512 / s))
-        b = v[: v.shape[0] // r * r, : v.shape[1] // r * r]
-        b = b.reshape(b.shape[0] // r, r, -1, r)
-        b = np.where((b == 0).any((1, 3)), 0, b.mean((1, 3)))
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                c = (-180 + x * width(z) + (np.arange(512) + .5) * px - w) / s + pad
-                q = (n - (90 - y * width(z) - (np.arange(512) + .5) * px)) / s + pad
-                ci, qi = (np.clip((t / r).astype(int), 0, k - 1) for t, k in ((c, b.shape[1]), (q, b.shape[0])))
-                f = io.BytesIO()
-                fade = nd.map_coordinates(edge, np.meshgrid(q / 8, c / 8, indexing="ij"), order=1)
-                g = b[np.ix_(qi, ci)]                    # red holds the photo, green how much to use it
-                rgb = np.stack([g, fade, g], 2) * 255
-                Image.fromarray(rgb.astype(np.uint8)).save(f, "JPEG", quality=88, subsampling=0)
-                out.append((f"{z}/{x}/{y}", f.getvalue(), []))
-    return out, mean
-
-
 if __name__ == "__main__":
-    import rasterio
-    from scipy import ndimage as nd
     CACHE.mkdir(parents=True, exist_ok=True)
     ids = [(z, y, x) for z in range(6) for y in range(2**z) for x in range(2 ** (z + 1))]
     with ThreadPoolExecutor(8) as ex:
         colour = list(ex.map(trek, ids))
     save("colour", GLOBAL, colour, {"mean": 0})
-    gray, mean = region()
-    save("gray", [(8, 10, 8)], gray, {"mean": round(mean, 3)})
+    for old in DST.glob("*/*.bin"):
+        if old.parent.name != "colour":
+            old.unlink()
+    g = json.loads((OUT / "gray.json").read_text())
+    save("gray", g["bands"], (t for p in (OUT / "gray").glob("*.bin") for t in read_pack(p)), {"mean": g["mean"]})
     h = json.loads((OUT / "height.json").read_text())
     save("height", HEIGHTS, (t for p in (OUT / "height").glob("*.bin") for t in read_pack(p)),
          {"ctxBox": h["ctxBox"], "siteBox": h["siteBox"]})
