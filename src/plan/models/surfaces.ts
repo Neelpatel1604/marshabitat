@@ -44,7 +44,7 @@ const vertexColour = /* glsl */ `
 const fragmentTop = /* glsl */ `
   varying vec4 vFx; varying float vUpward;
   uniform sampler2D uGrunge; uniform float uNight;
-  const vec3 DUST = vec3(0.40, 0.205, 0.115);
+  const vec3 DUST = vec3(0.50, 0.265, 0.165);
   /** Bright parts bend towards white instead of being cut off. Darker ones stay as they are, like the ground. */
   vec3 soften(vec3 c) { return mix(c, 0.62 + 0.38 * (1.0 - exp(-(c - 0.62) / 0.38)), step(0.62, c)); }
 `
@@ -103,11 +103,11 @@ const glowing = /* glsl */ `
   #endif
 `
 const corners = /* glsl */ `
-  float open = vFx.r;
+  float open = mix(0.30, 1.0, smoothstep(0.0, 0.92, vFx.r));
   reflectedLight.indirectDiffuse *= open;
-  reflectedLight.indirectSpecular *= clamp(open * 1.25 - 0.08, 0.0, 1.0);
-  reflectedLight.directDiffuse *= mix(0.45, 1.0, smoothstep(0.0, 0.45, open));
-  reflectedLight.directSpecular *= smoothstep(0.0, 0.5, open);
+  reflectedLight.indirectSpecular *= open;
+  reflectedLight.directDiffuse *= mix(0.6, 1.0, smoothstep(0.3, 0.6, open));
+  reflectedLight.directSpecular *= smoothstep(0.25, 0.6, open);
 `
 const last = /* glsl */ `
   #ifdef SEE
