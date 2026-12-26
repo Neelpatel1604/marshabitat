@@ -19,8 +19,8 @@ export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
       <section className="card missions" aria-label={mission.name}>
         <div className="top"><button className="back" onClick={() => choose(null)} aria-label="All missions">‹</button><h2>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close missions">×</button></div>
         <p>{mission.summary}</p>
-        <p className="soft">Landed {day(mission.landed)} at {position(mission.lon, mission.lat)}. {mission.km ? `Drove ${num(mission.km, mission.km < 1 ? 1 : 1)} km. ` : ''}{mission.status}</p>
-        <p className="lesson"><b>For your base:</b> {mission.lesson}</p>
+        <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `Drove ${num(mission.km, mission.km < 1 ? 1 : 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.')}</p>
+        {mission.lesson && <p className="lesson"><b>For your base:</b> {mission.lesson}</p>}
         {failed ? <p className="bad">The stops couldn’t load. Close this and try again.</p> : !trip ? <p className="soft" role="status">Loading the stops…</p> : (
           <>
             <div className="row"><button className="main" onClick={() => onStop(named[0]?.[1] ?? 0)}>Follow the journey</button></div>
@@ -39,10 +39,10 @@ export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
       <p className="soft">Where they stood, and the pictures they took there.</p>
       {failed && <p className="bad">The missions couldn’t load. Close this and try again.</p>}
       <ul className="mission-list">
-        {all.map((m) => (
-          <li key={m.id}><button onClick={() => onMission(m)}>
+        {all.map((m, i) => (
+          <li key={m.id}>{m.other && !all[i - 1]?.other && <h3>Others that reached the surface</h3>}<button onClick={() => onMission(m)}>
             <span><b>{m.name}</b><small>{years(m)}{m.km ? `, ${num(m.km, m.km < 1 ? 1 : 0)} km` : ''}</small></span>
-            <small>{num(m.pictures)} pictures</small>
+            <small>{m.other ? m.status.split(/[;,]/)[0] : `${num(m.pictures)} pictures`}</small>
           </button></li>
         ))}
       </ul>

@@ -5,7 +5,9 @@ export interface Mission {
   id: string; name: string; kind: 'rover' | 'lander' | 'helicopter'
   landed: string; ended: string | null; status: string
   lon: number; lat: number; km: number | null
-  summary: string; /** What it teaches someone planning a base. */ lesson: string
+  summary: string; /** What it teaches someone planning a base. */ lesson: string | null
+  /** One of the craft that is only a single point, often a rough one. */
+  other: boolean
   /** Number of named and of all stops, and of pictures. */
   named: number; stops: number; pictures: number
 }

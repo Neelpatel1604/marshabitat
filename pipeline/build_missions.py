@@ -20,7 +20,7 @@ SRC = Path(os.environ.get("MISSIONS") or ROOT.parent / "mars-data" / "missions")
 DATA = ROOT / "src" / "missions" / "data"
 PICS = OUT / "missions"
 ORDER = ["curiosity", "perseverance", "ingenuity", "opportunity", "spirit", "insight", "phoenix", "pathfinder", "viking1", "viking2"]
-MOST = 6                                                 # pictures kept for one named stop
+MOST = {"rover": 6, "helicopter": 6, "lander": 12}         # pictures kept for one named stop
 SMALL = 40                                               # drive stops that share one file
 Image.MAX_IMAGE_PIXELS = None
 
@@ -56,10 +56,29 @@ def short(t, n=420):
     return t[:cut + 1] if cut > 60 else t[:n].rsplit(" ", 1)[0] + "…"
 
 
-def build(m, ex):
-    d = SRC / m
-    info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
-    path = (load(d / "path.json") or {}).get("points", [])
+def where(t):
+    """How a position is known, without the file codes."""
+    t = tidy(t) or ""
+    rmc = re.search(r"RMC (\d+)_(\d+)", t)
+    if not rmc:
+        return t
+    sol = re.search(r"by sol (\d+)", t)
+    return f"Position from NASA's rover map, site {rmc[1]}, drive {rmc[2]}." + (f" The name was matched to it by Mars day {int(sol[1]):,}." if sol else "")
+
+
+def craft(o):
+    """One of the other craft, as a mission with a single stop."""
+    stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
+    return {**o, "kind": "lander"}, [stop], [{**p, "stop": o["id"], "camera": "Seen from orbit" if p.get("view") == "orbit" else p.get("camera")} for p in o["pictures"]], []
+
+
+def build(m, ex, other=None):
+    d = SRC / ("others" if other else m)
+    if other:
+        info, stops, pics, path = craft(other)
+    else:
+        info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
+        path = (load(d / "path.json") or {}).get("points", [])
     of = {}
     for p in pics:
         of.setdefault(p["stop"], []).append(p)
@@ -78,7 +97,7 @@ def build(m, ex):
                     keep.append(p)
             # One wide view goes first when there is one, then the rest in their own order.
             keep.sort(key=lambda p: not p.get("panorama"))
-            keep = keep[:MOST]
+            keep = keep[:MOST[info["kind"]]]
             file = f"{m}-{re.sub(r'[^a-z0-9]+', '-', s['id'].lower()).strip('-')}" if keep else None
             rest = []
         else:
@@ -104,7 +123,7 @@ def build(m, ex):
             rows.append(row)
         out.append({"id": s["id"], "name": s.get("name"), "lon": round(s["lon"], 7), "lat": round(s["lat"], 7), "elev": s.get("elev_m") if s.get("elev_m") is None else round(s["elev_m"], 1),
                     "sol": s.get("sol"), "solEnd": s.get("sol_end"), "date": (s.get("date") or None) and s["date"][:10], "km": s.get("km") if s.get("km") is None else round(s["km"], 3),
-                    "text": s.get("text"), "from": tidy(s.get("position_source")) or "", "pictures": rows, "file": file})
+                    "text": s.get("text"), "from": where(s.get("position_source")), "pictures": rows, "file": file})
     for (file, at, _, i, k), (b, w, h) in zip(jobs, ex.map(shrink, [j[2] for j in jobs], chunksize=8)):
         files.setdefault(file, {})[str(at)] = (b, [])
         out[i]["pictures"][k].update(w=w, h=h)
@@ -114,7 +133,7 @@ def build(m, ex):
     mb = sum(len(b) for f in files.values() for b, _ in f.values()) / 1e6
     print(m, "stops", len(out), "named", sum(bool(s["name"]) for s in out), "pictures", sum(len(s["pictures"]) for s in out), "in app", len(jobs), "files", len(files), "MB", round(mb, 1), flush=True)
     return {"id": m, "name": info["name"], "kind": info["kind"], "landed": info["landed"][:10], "ended": (info.get("ended") or None) and info["ended"][:10], "status": info["status"],
-            "lon": info["lon"], "lat": info["lat"], "km": info.get("distance_km"), "summary": info["summary"], "lesson": info["what_it_means_for_a_base"],
+            "lon": info["lon"], "lat": info["lat"], "km": info.get("distance_km"), "summary": info["summary"], "lesson": info["what_it_means_for_a_base"], "other": bool(other),
             "named": sum(bool(s["name"]) for s in out), "stops": len(out), "pictures": sum(len(s["pictures"]) for s in out)}
 
 
@@ -129,4 +148,9 @@ if __name__ == "__main__":
                 for old in PICS.glob(f"{m}-*.bin"):
                     old.unlink()
                 known[m] = build(m, ex)
+        others = load(SRC / "others" / "mission.json", [])
+        for o in others:
+            if not only or "others" in only:
+                known[o["id"]] = build(o["id"], ex, o)
+    ORDER += [o["id"] for o in others]
     (DATA / "missions.json").write_text(json.dumps([known[m] for m in ORDER if m in known], ensure_ascii=False, indent=1), encoding="utf8")
