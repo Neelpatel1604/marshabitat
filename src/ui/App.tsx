@@ -5,19 +5,20 @@ import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
-import { usePlan } from '../plan/store'
+import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
-import { linkWindow, people, stages, windowOf, WINDOWS } from '../plan/growth'
+import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
 import { START } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
 import { safety } from '../plan/safety'
-import { report, supplies } from '../plan/supply'
+import { supplyOf } from '../plan/summary'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
 import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
+import { PlansPanel } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
 import { SupplyPanel } from './SupplyPanel'
 
@@ -79,15 +80,8 @@ export function App() {
     const todo = unconnected(items.filter((p) => !now.later.has(p.id)), now.links)
     return new Map([...spacing].map(([id, w]) => [id, [...w, ...(todo.get(id) ?? [])]]))
   }, [items, now, spacing])
-  const living = people(ships, view ?? Infinity), waiting = !living
-  const next = Math.min(...ships.filter((s) => s.crew && s.window > (view ?? Infinity)).map((s) => s.window))
-  const crew = living || (Number.isFinite(next) ? people(ships, next) : settings.first ?? START.first)
-  const supply = useMemo(() => {
-    const ok = view === null ? null : steps[view].ready
-    return supplies(ok ? items.filter((p) => ok.has(p.id)) : items, ok ? links.filter((l) => ok.has(l.id)) : links, { ...settings, crew })
-  }, [items, links, settings, steps, view, crew])
-  const short = useMemo(() => report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length, [supply, waiting])
-  const [side, setSide] = useState<'supply' | 'growth' | 'safety' | null>(null)
+  const { supply, waiting, short } = useMemo(() => supplyOf({ items, links, ships, settings }, steps, view), [items, links, ships, settings, steps, view])
+  const [side, setSide] = useState<'supply' | 'growth' | 'safety' | 'plans' | null>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
@@ -123,6 +117,14 @@ export function App() {
     const [w, e, s, n] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
     setTarget(null)
     orbit.flyTo({ ...orbit.view, lon: (w + e) / 2, lat: (s + n) / 2, range: Math.max(60, Math.max(e - w, n - s) * 59274 * 1.5), tilt: 45 }, 2200)
+  }
+  /** Shows the part of an opened plan where most of it stands. */
+  const goToPlan = ({ items }: Plan) => {
+    if (!items.length) return
+    const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1], lon = mid(items.map((p) => p.lon)), lat = mid(items.map((p) => p.lat))
+    const far = mid(items.map((p) => Math.hypot(p.lon - lon, p.lat - lat) * 59274))
+    setTarget(null)
+    orbit.flyTo({ ...orbit.view, lon, lat, range: Math.min(6000, Math.max(620, far * 3)), tilt: 52 }, 3000)
   }
   /** Detailed ground is only at the first base so far, so placing starts there. */
   const build = (kind: Kind | LinkKind) => {
@@ -176,7 +178,7 @@ export function App() {
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
         </div>
       )}
       </div>
@@ -204,7 +206,10 @@ export function App() {
           <button className={active === 'planet' ? 'on' : ''} aria-pressed={active === 'planet'} onClick={() => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }}>Whole planet</button>
           {PLACES.map((p) => <button key={p.id} className={active === p ? 'on' : ''} aria-pressed={active === p} onClick={() => go(p)}>{p.name}{p.tag && <small>{p.tag}</small>}</button>)}
         </div>
-        <button className="credit" onClick={() => setAbout(true)}>Map data and credits</button>
+        <div className="foot">
+          <button onClick={() => { setGroup(null); select(null); setSide('plans') }} disabled={!read?.ready}>Save, open or compare</button>
+          <button className="credit" onClick={() => setAbout(true)}>Map data and credits</button>
+        </div>
       </footer>
 
       {about && (
