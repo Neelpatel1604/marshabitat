@@ -3,7 +3,10 @@ const haze = /* glsl */ `
   const float R = 3396190.0;
   const float H = 11100.0;
   const float BETA = 1.5e-5;
-  const vec3 DUST = vec3(0.62, 0.40, 0.25);
+  // Sky colours measured from rover pictures: a clear day from Perseverance's natural colour view
+  // (PIA25830), the change in a storm from Curiosity (PIA22520), and sunset from Curiosity (PIA19400).
+  const vec3 DUST = vec3(0.62, 0.385, 0.215);
+  const vec3 STORM = vec3(0.62, 0.31, 0.150);
   uniform vec3 uCentre;
   uniform vec3 uSun;
   // For a chosen time of day: uReal is 1, and the others compare with the usual look.
@@ -14,6 +17,15 @@ const haze = /* glsl */ `
     float d = h1 - h0;
     float e0 = exp(-max(h0, -9000.0) / H), e1 = exp(-max(h1, -9000.0) / H);
     return BETA * uDust * dist * (abs(d) < 50.0 ? 0.5 * (e0 + e1) : H * (e0 - e1) / d);
+  }
+  /** Colour of dusty air in one direction. It turns blue round a low sun, as fine dust sends blue light forward. */
+  vec3 air(vec3 dir) {
+    float storm = smoothstep(2.5, 5.0, uDust) * uReal;
+    float low = 1.0 - smoothstep(0.03, 0.30, dot(normalize(-uCentre), uSun));
+    low *= uReal * (1.0 - storm) * exp(-max(length(uCentre) - R, 0.0) / 30000.0);
+    float off = degrees(acos(clamp(dot(dir, uSun), -1.0, 1.0)));
+    vec3 blue = mix(vec3(0.39, 0.43, 0.51), vec3(0.38, 0.53, 0.73), exp(-off * off / 40.0));
+    return mix(mix(DUST, STORM, storm), blue, low * exp(-off / 30.0));
   }
   float daylight(vec3 p) { return smoothstep(-0.12, 0.35, dot(normalize(p - uCentre), uSun)); }
   /** Direct sun fades near the horizon. In the usual look the sun is never low, so nothing changes. */
@@ -134,7 +146,7 @@ export const tileFragment = /* glsl */ `
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
-    lit = mix(lit, DUST * day, f * 0.86);
+    lit = mix(lit, air(normalize(vP)) * day, f * 0.86);
     // Pixel size has to be read outside the loop.
     vec3 stepX = dFdx(vP), stepY = dFdy(vP);
     for (int i = 0; i < 8; i++) {
@@ -187,7 +199,7 @@ export const skyFragment = /* glsl */ `
     float a = 1.0 - exp(-tau);
     day /= max(tau, 1e-6);
     float c = max(dot(dir, uSun), 0.0);
-    vec3 col = DUST * day * a * (0.9 + 0.35 * exp(-tau * 0.25));
+    vec3 col = air(dir) * day * a * (0.9 + 0.35 * exp(-tau * 0.25));
     col += vec3(0.50, 0.62, 0.78) * pow(c, 40.0) * 0.45 * a * day;
     col += vec3(1.0, 0.96, 0.9) * smoothstep(0.99996, 0.99999, c) * exp(-tau * 0.4) * 3.0;
     vec3 cell = floor(dir * 260.0);
@@ -248,7 +260,7 @@ export const roadFragment = /* glsl */ `
     float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
-    gl_FragColor = vec4(mix(lit, DUST * day, f * 0.86), edge);
+    gl_FragColor = vec4(mix(lit, air(normalize(vP)) * day, f * 0.86), edge);
     #include <colorspace_fragment>
   }
 `
