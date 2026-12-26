@@ -25,8 +25,10 @@ check('an empty plan can be opened over but not saved', await page.evaluate(() =
 await press('Close plans'); await press('Load an example base'); await wait(3500); await ready()
 await press('Save, open or compare')
 await page.type('#plan-name', 'First idea'); await wait(200)
-await press('Save to a file'); await wait(1200)
-const names = readdirSync(dir).filter((f) => f.endsWith('.json'))
+await press('Save to a file')
+const made = () => readdirSync(dir).filter((f) => f.endsWith('.json'))
+for (let i = 0; i < 80 && !made().length; i++) await wait(100)
+const names = made()
 check('saves a named file', names.join() === 'mars-plan-first-idea.json', names.join())
 const before = await saved(), disk = names[0] ? JSON.parse(readFileSync(join(dir, names[0]), 'utf8')) : {}
 check('the file holds the whole plan', JSON.stringify(disk) === JSON.stringify(before))
