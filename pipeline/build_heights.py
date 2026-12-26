@@ -1,4 +1,4 @@
-"""Merge MOLA (planet), CTX (22 m) and HiRISE (1 m) heights into one tile pyramid."""
+"""Merge MOLA (planet), Mars Express with MOLA (163 m, round the base), CTX (22 m) and HiRISE (1 m) heights into one tile pyramid."""
 import json
 from collections import defaultdict
 
@@ -7,7 +7,7 @@ import rasterio
 from scipy import ndimage as nd
 
 from common import *
-from grid import Grid, packed_heights, sample_mola
+from grid import Grid, packed_heights, sample_mola, sample_planet
 
 class Raster:
     """A raster whose pixels are linear in longitude and latitude."""
@@ -87,13 +87,13 @@ print(f"HiRISE minus CTX: median {np.median(d):.2f} m, spread {d.std():.2f} m")
 ctx.a = np.where(ctx.ok, ctx.a + np.median(d), ctx.a)
 lo2, la2 = np.linspace(ctx.box[0], ctx.box[2], 300), np.linspace(ctx.box[3], ctx.box[1], 300)
 hc, wc = ctx.sample(lo2, la2, 2000)
-dm = (hc - sample_mola(lo2, la2))[wc > .99]
-print(f"CTX (shifted) minus MOLA: median {np.median(dm):.2f} m, spread {dm.std():.2f} m")
+dm = (hc - sample_planet(lo2, la2))[wc > .99]
+print(f"CTX (shifted) minus planet: median {np.median(dm):.2f} m, spread {dm.std():.2f} m")
 
 # Region at level 13, aligned to level 7 tiles.
 r7 = tile_range(7, *ctx.box)
 reg = Grid(13, *[v * 64 for v in r7])
-reg.v = sample_mola(reg.lons, reg.lats, order=3)
+reg.v = sample_planet(reg.lons, reg.lats)
 hc, wc = ctx.sample(reg.lons, reg.lats, 2000)
 # Bend the regional heights to meet the detailed ones, so no step shows at the edge.
 h1, w1 = site.sample(reg.lons, reg.lats, 100)
