@@ -21,6 +21,7 @@ DATA = ROOT / "src" / "missions" / "data"
 PICS = OUT / "missions"
 ORDER = ["curiosity", "perseverance", "ingenuity", "opportunity", "spirit", "insight", "phoenix", "pathfinder", "viking1", "viking2"]
 MOST = {"rover": 6, "helicopter": 6, "lander": 12}         # pictures kept for one named stop
+NAMES = {"curiosity": "Curiosity", "ingenuity": "Ingenuity helicopter", "opportunity": "Opportunity", "spirit": "Spirit", "pathfinder": "Pathfinder and Sojourner", "viking1": "Viking 1", "viking2": "Viking 2", "schiaparelli": "Schiaparelli", "zhurong": "Zhurong"}
 SMALL = 40                                               # drive stops that share one file
 Image.MAX_IMAGE_PIXELS = None
 
@@ -149,7 +150,7 @@ def build(m, ex, other=None):
     (DATA / f"trip-{m}.json").write_text(json.dumps({"path": [[round(p[0], 6), round(p[1], 6)] for p in path], "stops": out}, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
     mb = sum(len(b) for f in files.values() for b, _ in f.values()) / 1e6
     print(m, "stops", len(out), "named", sum(bool(s["name"]) for s in out), "pictures", sum(len(s["pictures"]) for s in out), "in app", len(jobs), "files", len(files), "MB", round(mb, 1), flush=True)
-    return {"id": m, "name": info["name"], "kind": info["kind"], "landed": info["landed"][:10], "ended": (info.get("ended") or None) and info["ended"][:10], "status": info["status"],
+    return {"id": m, "name": NAMES.get(m, info["name"]), "kind": info["kind"], "landed": info["landed"][:10], "ended": (info.get("ended") or None) and info["ended"][:10], "status": info["status"],
             "lon": info["lon"], "lat": info["lat"], "km": info.get("distance_km"), "summary": info["summary"], "lesson": info["what_it_means_for_a_base"], "other": bool(other),
             "named": sum(bool(s["name"]) for s in out), "stops": len(out), "pictures": sum(len(s["pictures"]) for s in out)}
 

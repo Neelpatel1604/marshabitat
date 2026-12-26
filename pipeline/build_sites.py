@@ -292,7 +292,7 @@ def lay(g, name, feather, sink=None):
     ok = np.isfinite(v)
     if ok.sum() < 100:
         print("  nothing from", name[-50:], flush=True)
-        return sink
+        return sink, ok
     cell = width(g.z) / CELLS * M
     wt = np.clip(nd.distance_transform_edt(np.pad(ok, 1), sampling=(cell, cell * np.cos(np.radians(g.lats.mean()))))[1:-1, 1:-1] / feather, 0, 1)
     wt = wt * wt * (3 - 2 * wt)
@@ -302,7 +302,7 @@ def lay(g, name, feather, sink=None):
         off, sink = sink, sink if abs(sink) > 40 else 0.0
         print(f"  {name[-50:]}: covers {ok.mean():.0%}, {off:+.1f} m from the planet map, moved {-sink:+.1f} m, spread {np.nanstd((v - g.v)[ok]):.1f} m", flush=True)
     g.v += np.where(ok, v - sink - g.v, 0) * wt
-    return sink
+    return sink, ok
 
 
 def heights(site, pts, k, box):
@@ -315,11 +315,14 @@ def heights(site, pts, k, box):
     rr, cc = (part.y0 - reg.y0) * CELLS, (part.x0 - reg.x0) * CELLS
     view = np.s_[rr:rr + len(part.lats), cc:cc + len(part.lons)]
     part.v = reg.v[view].copy()
-    sinks = {n: lay(part, n, 700 if "Victoria" not in n else 200) for n in SITES[site]["dems"]}
+    sinks = {n: lay(part, n, 700)[0] for n in SITES[site]["dems"]}
     out = {}
 
-    def put(g, keep):
+    def put(g, keep, real=None):
         for x, y, t in g.tiles():
+            r, c = (y - g.y0) * CELLS, (x - g.x0) * CELLS
+            if real is not None and real[r:r + SIDE, c:c + SIDE].mean() < .1:
+                continue                                 # no point in packing the planet map this finely
             if (g.z, x, y) in keep if isinstance(keep, set) else overlap(g.z, x, y, keep):
                 out[f"{g.z}/{x}/{y}"] = packed_heights(t)
 
@@ -329,12 +332,14 @@ def heights(site, pts, k, box):
         g = Grid(FINE, *[q * 8 for q in tile_range(13, *near)])
         a, b = np.meshgrid((part.lats[0] - g.lats) / (width(13) / CELLS), (g.lons - part.lons[0]) / (width(13) / CELLS), indexing="ij")
         g.v = nd.map_coordinates(part.v, [a, b], order=3, mode="nearest", output=np.float32)
+        real = np.zeros(g.v.shape, bool)
         for n in SITES[site]["dems"]:
             if sinks[n] is not None and "_20m_" not in n and "50pix" not in n:
-                lay(g, n, 700 if "Victoria" not in n else 200, sinks[n])
+                real |= lay(g, n, 700, sinks[n])[1]
         while g.z > 13:
-            put(g, tiles_near(pts, g.z, {16: 200, 15: 600, 14: 1500}[g.z], k))
+            put(g, tiles_near(pts, g.z, {16: 200, 15: 600, 14: 1500}[g.z], k), real)
             g = g.half()
+            real = np.pad(real, 1, mode="edge")[::2, ::2][:g.v.shape[0], :g.v.shape[1]]
         a, b = (g.y0 - part.y0) * CELLS, (g.x0 - part.x0) * CELLS
         part.v[a + 1:a + g.v.shape[0] - 1, b + 1:b + g.v.shape[1] - 1] = g.v[1:-1, 1:-1]
     # Fade back to the planet map at the edge of the part, so that no step shows.

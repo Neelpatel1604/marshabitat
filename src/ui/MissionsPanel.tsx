@@ -19,15 +19,15 @@ export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
       <section className="card missions" aria-label={mission.name}>
         <div className="top"><button className="back" onClick={() => choose(null)} aria-label="All missions">‹</button><h2>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close missions">×</button></div>
         <p>{mission.summary}</p>
-        <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `Drove ${num(mission.km, mission.km < 1 ? 1 : 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.')}</p>
+        <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `${mission.kind === 'helicopter' ? 'Flew' : 'Drove'} ${num(mission.km, 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.')}</p>
         {mission.lesson && <p className="lesson"><b>For your base:</b> {mission.lesson}</p>}
         {failed ? <p className="bad">The stops couldn’t load. Close this and try again.</p> : !trip ? <p className="soft" role="status">Loading the stops…</p> : (
           <>
-            <div className="row"><button className="main" onClick={() => onStop(named[0]?.[1] ?? 0)}>Follow the journey</button></div>
-            <h3>{num(named.length)} places{mission.stops > named.length ? `, and ${num(mission.stops - named.length)} more stops as dots on the map` : ''}</h3>
+            <div className="row"><button className="main" onClick={() => onStop(named[0]?.[1] ?? 0)}>{trip.stops.length > 1 ? 'Follow the journey' : 'Look at this place'}</button></div>
+            {trip.stops.length > 1 && <><h3>{num(named.length)} places{mission.stops > named.length ? `, and ${num(mission.stops - named.length)} more stops as dots on the map` : ''}</h3>
             <ol className="places-list">
               {named.map(([s, i]) => <li key={s.id}><button onClick={() => onStop(i)}><span>{s.name}</span><small>{s.sol !== null ? `Day ${num(s.sol)}` : ''}</small></button></li>)}
-            </ol>
+            </ol></>}
           </>
         )}
       </section>
