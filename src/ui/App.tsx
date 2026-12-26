@@ -159,7 +159,7 @@ export function App() {
   }
   const inZone = (lon: number, lat: number) => src?.zones.some(({ box: b }) => lon > b[0] && lon < b[2] && lat > b[1] && lat < b[3])
   /** On a phone the card covers the lower part of the map, so aim a little nearer to keep the place in sight. */
-  const aim = (lat: number, range: number) => lat - (innerWidth < 600 ? (range * 0.3) / 59274 : 0)
+  const aim = (lat: number, range: number) => lat - (innerWidth < 600 ? (range * 0.55) / 59274 : 0)
   const goMission = async (m: Mission) => {
     setTarget(null); select(null)
     const trip = await missions.choose(m)
@@ -174,7 +174,7 @@ export function App() {
     if (!s) return
     setTarget(null); select(null); setSide(null)
     useMissions.getState().goStop(i)
-    const range = Math.min(orbit.view.range, 420)
+    const range = Math.max(Math.min(orbit.view.range, 420), orbit.minRange(s.lon, s.lat))
     orbit.flyTo({ ...orbit.view, lon: s.lon, lat: aim(s.lat, range), range, heading: 0, tilt: 55 }, 1800)
   }, [orbit, select])
   const go = (p: Place) => {

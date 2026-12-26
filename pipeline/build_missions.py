@@ -7,6 +7,7 @@ in public/tiles/missions.
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -15,7 +16,7 @@ from PIL import Image
 
 from common import *
 
-SRC = ROOT.parent / "mars-data" / "missions"
+SRC = Path(os.environ.get("MISSIONS") or ROOT.parent / "mars-data" / "missions")
 DATA = ROOT / "src" / "missions" / "data"
 PICS = OUT / "missions"
 ORDER = ["curiosity", "perseverance", "ingenuity", "opportunity", "spirit", "insight", "phoenix", "pathfinder", "viking1", "viking2"]
