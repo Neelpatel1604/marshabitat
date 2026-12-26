@@ -21,7 +21,7 @@ BANDS = [(8, 10, 8), (11, 11, 9), (12, 12, 10)]
 PX, TOP, LOW = 512, 12, 8
 # Brightness and contrast of the online CTX photos here, so that the two can be mixed.
 MEAN, SPREAD = 0.570, 0.122
-EDGE = 2500                                              # metres over which the photo fades out
+EDGE = 5000                                              # metres over which the photo fades out
 
 m = np.pi / 180 * 3396190
 info = json.loads(SRC.with_suffix(".json").read_text())["bounds_deg"]
