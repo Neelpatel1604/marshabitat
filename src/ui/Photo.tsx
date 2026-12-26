@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { compass, lookingAt, pictureUrl, type Picture, type Stop } from '../missions/missions'
 
+// Archive formats can't be shown by a browser, and mars.nasa.gov limits how often it may be asked: those stay links.
+const shows = /^https:\/\/(?!mars\.nasa\.gov\/).*\.(jpe?g|png|webp)$/i
+
 /** Loads a picture that comes with the app, or the one at NASA where the app may go online. */
 export function usePhoto(file: string | null, p: Picture | undefined, online: boolean) {
   const [url, setUrl] = useState<string | null>(null), [failed, setFailed] = useState(false)
@@ -9,7 +12,7 @@ export function usePhoto(file: string | null, p: Picture | undefined, online: bo
     setUrl(null); setFailed(false)
     if (!p) return
     if (file && p.at !== null) pictureUrl(file, p.at).then((u) => { if (on) setUrl(u) }, () => { if (on) setFailed(true) })
-    else if (online) setUrl(p.url)
+    else if (online && shows.test(p.url)) setUrl(p.url)
     else setFailed(true)
     return () => { on = false }
   }, [file, p, online])
@@ -20,7 +23,7 @@ export const caption = (p: Picture) => p.title ?? p.camera
 
 export function Photo({ file, p, online, className }: { file: string | null; p: Picture; online: boolean; className?: string }) {
   const { url, failed, fail } = usePhoto(file, p, online)
-  if (failed) return <span className={`photo none ${className ?? ''}`}>This picture couldn’t load here. Open it at NASA below.</span>
+  if (failed) return <span className={`photo none ${className ?? ''}`}>This one is only at NASA. Open it with the link below.</span>
   return url ? <img className={`photo ${className ?? ''}`} src={url} alt={caption(p)} onError={fail} draggable={false} /> : <span className={`photo ${className ?? ''}`} aria-busy="true" />
 }
 

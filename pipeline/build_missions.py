@@ -33,7 +33,7 @@ def shrink(job):
     path, wide, small = job
     im = Image.open(path).convert("RGB")
     if small:
-        im.thumbnail((560, 560), Image.LANCZOS)
+        im.thumbnail((1400, 420) if im.width > 2 * im.height else (560, 560), Image.LANCZOS)
     elif wide:
         im.thumbnail((4096, 1100), Image.LANCZOS)
     else:
@@ -59,6 +59,17 @@ def short(t, n=420):
 def where(t):
     """How a position is known, without the file codes."""
     t = tidy(t) or ""
+    log = re.search(r"\((-?[\d.]+) m north, (-?[\d.]+) m east\), (log|position)", t)
+    if log:
+        n, e = float(log[1]), float(log[2])
+        how = "set by the team from the lander's pictures" if log[3] == "log" else "reported by the rover itself, counting its wheel turns"
+        return f"{abs(n):g} m {'north' if n >= 0 else 'south'} and {abs(e):g} m {'east' if e >= 0 else 'west'} of the lander, {how}."
+    if t.startswith("Mars Trek dot"):
+        return "Position from NASA Mars Trek."
+    table = re.search(r"(traverse table|picture labels).*?site (\d+) drive (\d+)", t)
+    if table:
+        how = "Position from NASA's table of drives" if table[1] == "traverse table" else "Position worked out from the picture labels"
+        return f"{how}, site {table[2]}, drive {table[3]}." + (" This is where the rover stood, not the place it looked at." if "not the feature" in t else "")
     rmc = re.search(r"RMC (\d+)_(\d+)", t)
     if not rmc:
         return t
@@ -107,7 +118,7 @@ def build(m, ex, other=None):
             keep = local[:1]
             file = f"{m}-drive-{small // SMALL}" if keep else None
             small += bool(keep)
-            rest = [p for p in have if p not in keep][:3]
+            rest = [p for p in have if p not in keep][:1 if keep else 2]
         rows = []
         for k, p in enumerate(keep + rest):
             at = None

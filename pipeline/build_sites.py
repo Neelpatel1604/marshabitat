@@ -1,6 +1,7 @@
 """Sharp photos and heights along every mission's path.
 
 Usage: python pipeline/build_sites.py [site ...]   then   python pipeline/build_sites.py join
+Set ONLY=heights or ONLY=photos to do half of a site again and keep the rest.
 Photos come from the map tiles NASA's Mars Trek shows at each site, which share our tile grid, and heights from
 its 1 m height maps. Everything fetched is kept in data/sites, so that a stopped run goes on where it was.
 """
@@ -29,27 +30,29 @@ CACHE = ROOT / "data" / "sites"
 DATA = ROOT / "src" / "missions" / "data"
 TREK = "https://trek.nasa.gov/tiles/Mars/EQ/{}/1.0.0/default/default028mm/{}/{}/{}.png"
 DEM = "https://trek.nasa.gov/mars/trekarcgis/rest/services/{}/ImageServer/exportImage?"
-JEZ = "/vsicurl/https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/mars2020_trn/"
+# Fetched once by mars-data/scripts/get_heights.sh. The west of Jezero comes from pipeline/get_jezero_west.py.
+FILES = ROOT.parent / "mars-data" / "heights"
 M = np.pi / 180 * 3396190
 PX, TOP, FINE = 512, 15, 16
 GRAY = [(8, 10, 8), (11, 11, 9), (12, 12, 10)]
 DETAIL = [(13, 14, 11), (15, 15, 12), (16, 16, 13)]
 HEIGHTS = [(7, 10, 7), (11, 13, 10), (14, 15, 12), (16, 16, 13)]
+ONLY = os.environ.get("ONLY")
 NEAR, REACH = 210, 330                                   # metres from the path: full sharp photo, and none
 MEAN, SPREAD, GRAYMEAN, DETAILMEAN = .57, .122, .56, .5709 * .8
 
 # photo: sharp layer and its deepest level. wide: the softer photo round it. dems: heights, best last.
 SITES = {
-    "curiosity": dict(photo=("curiosity_hirise_mosaic", 16), wide=("Gale_CTX_BlockAdj_dd", 12), dems=["Gale_DEM_SMG_1m"]),
+    "curiosity": dict(photo=("curiosity_hirise_mosaic", 16), wide=("Gale_CTX_BlockAdj_dd", 12), dems=["MSL_Gale_DEM_Mosaic_1m_v3.tif"]),
     "perseverance": dict(photo=("JEZ_hirise_soc_006_orthoMosaic_25cm_Eqc_latTs0_lon0_first_dd", 17), wide=("JEZ_ctx_B_soc_008_orthoMosaic_6m_Eqc_latTs0_lon0", 13),
-                         dems=[JEZ + "CTX/JEZ_ctx_B_soc_008_DTM_MOLAtopography_DeltaGeoid_20m_Eqc_latTs0_lon0.tif", JEZ + "HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif"]),
-    "opportunity": dict(photo=("opportunity_hirise_mosaic", 17), wide=("S_Meridiani_Sinus_Planium_CTX_BlockAdj_dd", 12), dems=["DEM_1m_VictoriaCrater", "DEM_1m_Endeavour_Crater_isis3_2017_04_14"]),
+                         dems=["JEZ_ctx_B_soc_008_DTM_MOLAtopography_DeltaGeoid_20m_Eqc_latTs0_lon0.tif", "JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif", "MSR_hirise_soc_003_DTM_MOLATopography_DeltaGeoid_1m_Eqc_latTs0_lon0_Blend40.tif"]),
+    "opportunity": dict(photo=("opportunity_hirise_mosaic", 17), wide=("S_Meridiani_Sinus_Planium_CTX_BlockAdj_dd", 12), dems=["DEM_1m_Endeavour_Crater_isis3_2017_04_14", "DTEEC_021747_1780_022380_1780_U01.IMG"]),
     "spirit": dict(photo=("spirit_hirise_mosaic", 17), wide=("Gusev_CTX_BlockAdj_dd", 12), dems=["DEM_1m_ColumbiaHills"]),
-    "insight": dict(photo=("ESP_058005_1845_RED_spline_rect", 17), wide=("InSightCTXMosaic_112917", 13), dems=["InSight_HiRISE_CTX_HRSC_dem_mosaic_50pix_sigma5_exp3_gcs"]),
-    "phoenix": dict(photo=("phoenix_hirise_mosaic", 16), wide=None, dems=[]),
-    "pathfinder": dict(photo=("sojourner_hirise_mosaic", 16), wide=None, dems=[]),
-    "viking1": dict(photo=("PSP_001521_2025_RED", 17), wide=("Viking_CTX_BlockAdj_dd", 12), dems=[]),
-    "viking2": dict(photo=("PSP_001501_2280_RED", 16), wide=("b16_015887_2280_xn_48n225w", 12), dems=[]),
+    "insight": dict(photo=("ESP_058005_1845_RED_spline_rect", 17), wide=("InSightCTXMosaic_112917", 13), dems=["InSight_HiRISE_CTX_HRSC_dem_mosaic_50pix_sigma5_exp3_gcs", "DTEEC_037262_1845_036761_1845_U01.IMG"]),
+    "phoenix": dict(photo=("phoenix_hirise_mosaic", 16), wide=None, dems=["DTEPC_008591_2485_008644_2485_U01.IMG"]),
+    "pathfinder": dict(photo=("sojourner_hirise_mosaic", 16), wide=None, dems=["DTEEC_002391_1995_001890_1995_A01.IMG"]),
+    "viking1": dict(photo=("PSP_001521_2025_RED", 17), wide=("Viking_CTX_BlockAdj_dd", 12), dems=["DTEEC_001521_2025_001719_2025_U01.IMG"]),
+    "viking2": dict(photo=("PSP_001501_2280_RED", 16), wide=("b16_015887_2280_xn_48n225w", 12), dems=["DTEEC_002055_2280_001976_2280_A01.IMG"]),
 }
 
 
@@ -142,11 +145,15 @@ def tone(a, stats):
     return (a.astype(np.float32) - stats[0]) / stats[1] * SPREAD + MEAN
 
 
+def area(pts, k, margin=6000):
+    x, y = margin / M / k, margin / M
+    return pts[:, 0].min() - x, pts[:, 1].min() - y, pts[:, 0].max() + x, pts[:, 1].max() + y
+
+
 def photos(site, pts, named, k):
     s = SITES[site]
     sharp, wide = Layer(*s["photo"]), Layer(*(s["wide"] or s["photo"]))
-    margin = 6000
-    w, e, n, so = pts[:, 0].min() - margin / M / k, pts[:, 0].max() + margin / M / k, pts[:, 1].max() + margin / M, pts[:, 1].min() - margin / M
+    w, so, e, n = area(pts, k)
     x0, y0, x1, y1 = (q * 16 for q in tile_range(8, w, so, e, n))
     a = np.zeros(((y1 - y0) * PX, (x1 - x0) * PX), np.uint8)
     ids = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if overlap(12, x, y, (w, so, e, n))]
@@ -228,26 +235,39 @@ def dem(name, g):
     s = width(g.z) / CELLS
     H, W = len(g.lats), len(g.lons)
     out = np.full((H, W), np.nan, np.float32)
-    if name.startswith("/vsi"):
-        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(name) as d:
+    if "." in name:
+        with rasterio.open(FILES / name) as d:
             cs = d.crs.to_dict()
-            m = 1 if d.crs.is_geographic else np.pi / 180 * (cs.get("R") or cs.get("a") or 3396190)
-            k = m * (1 if d.crs.is_geographic else np.cos(np.radians(cs.get("lat_ts", 0))))
-            c, r = (((g.lons - cs.get("lon_0", 0) + 180) % 360 - 180) * k - d.bounds.left) / d.res[0] - .5, (d.bounds.top - g.lats * m) / d.res[1] - .5
-            ci, ri = np.flatnonzero((c > 0) & (c < d.width - 1)), np.flatnonzero((r > 0) & (r < d.height - 1))
-            c0, r0, c1, r1 = int(c[ci[0]]), int(r[ri[0]]), int(c[ci[-1]]) + 2, int(r[ri[-1]]) + 2
-            n = max(1, int((r[1] - r[0]) + .01))         # read no finer than needed
+            m = np.pi / 180 * (cs.get("R") or cs.get("a") or 3396190)
+            lon = (g.lons - cs.get("lon_0", 0) + 180) % 360 - 180
+            if cs.get("proj") == "stere":                # looking down on the north pole
+                rho = 360 / np.pi * m * np.tan(np.radians(90 - g.lats) / 2)
+                X, Y = np.outer(rho, np.sin(np.radians(lon))), -np.outer(rho, np.cos(np.radians(lon)))
+            elif d.crs.is_geographic:
+                X, Y = np.meshgrid(g.lons, g.lats)
+            else:
+                X, Y = np.meshgrid(lon * m * np.cos(np.radians(cs.get("lat_ts", 0))), g.lats * m)
+            c, r = (X - d.bounds.left) / d.res[0] - .5, (d.bounds.top - Y) / d.res[1] - .5
+            hit = (c > 0) & (c < d.width - 1) & (r > 0) & (r < d.height - 1)
+            if not hit.any():
+                return out
+            c0, r0, c1, r1 = int(c[hit].min()), int(r[hit].min()), int(c[hit].max()) + 2, int(r[hit].max()) + 2
+            n = max(1, int(s * (1 if d.crs.is_geographic else M) / d.res[1] + .01))   # read no finer than needed
             h, w = (r1 - r0) // n, (c1 - c0) // n
-            f = CACHE / "heights" / f"{name.rsplit('/', 1)[1]}-{c0}-{r0}-{c1}-{r1}-{n}.npy"
+            f = CACHE / "heights" / f"{name}-{c0}-{r0}-{c1}-{r1}-{n}.npy"
+            bad = d.nodata if d.nodata is not None else -32768
             if not f.exists():
                 f.parent.mkdir(parents=True, exist_ok=True)
-                rows = [(r0 + i * n, min(256, h - i) * n) for i in range(0, h, 256)]
-                np.save(f, np.concatenate([d.read(1, window=((a, a + b), (c0, c0 + w * n)), out_shape=(b // n, w), resampling=rasterio.enums.Resampling.average) for a, b in rows]))
+                parts = []
+                for i in range(0, h, 256):
+                    k = min(256, h - i)
+                    q = d.read(1, window=((r0 + i * n, r0 + (i + k) * n), (c0, c0 + w * n))).astype(np.float32)
+                    q[(q == bad) | (q < -20000) | (q > 30000)] = np.nan
+                    parts.append(q.reshape(k, n, w, n).mean((1, 3)))
+                np.save(f, np.concatenate(parts))
             v = np.load(f)
-            bad = d.nodata if d.nodata is not None else -32768
-            v = np.where((v == bad) | (v < -20000) | (v > 30000), np.nan, v).astype(np.float32)
-            rr, cc = np.meshgrid((r[ri] - r0 + .5) / n - .5, (c[ci] - c0 + .5) / n - .5, indexing="ij")
-            out[np.ix_(ri, ci)] = nd.map_coordinates(v, [rr, cc], order=1, mode="nearest", cval=np.nan)
+            o = nd.map_coordinates(v, [(r[hit] - r0 + .5) / n - .5, (c[hit] - c0 + .5) / n - .5], order=1, mode="nearest", output=np.float32)
+            out[hit] = o
         return out
     B = 1024
     for r in range(0, H, B):
@@ -278,7 +298,9 @@ def lay(g, name, feather, sink=None):
     wt = wt * wt * (3 - 2 * wt)
     if sink is None:
         sink = float(np.median((v - g.v)[wt > .9] if (wt > .9).any() else (v - g.v)[ok]))
-        print(f"  {name[-50:]}: covers {ok.mean():.0%}, set {-sink:+.1f} m, spread {np.nanstd((v - g.v)[ok]):.1f} m", flush=True)
+        # These maps already share the rovers' height scale, so only a badly placed one is moved.
+        off, sink = sink, sink if abs(sink) > 40 else 0.0
+        print(f"  {name[-50:]}: covers {ok.mean():.0%}, {off:+.1f} m from the planet map, moved {-sink:+.1f} m, spread {np.nanstd((v - g.v)[ok]):.1f} m", flush=True)
     g.v += np.where(ok, v - sink - g.v, 0) * wt
     return sink
 
@@ -301,7 +323,7 @@ def heights(site, pts, k, box):
             if (g.z, x, y) in keep if isinstance(keep, set) else overlap(g.z, x, y, keep):
                 out[f"{g.z}/{x}/{y}"] = packed_heights(t)
 
-    if any("1m" in n for n in SITES[site]["dems"]):         # no point in going finer than the map itself
+    if any("_1m" in n or ".IMG" in n for n in SITES[site]["dems"]):         # no point in going finer than the map itself
         m = 600
         near = (pts[:, 0].min() - m / M / k, pts[:, 1].min() - m / M, pts[:, 0].max() + m / M / k, pts[:, 1].max() + m / M)
         g = Grid(FINE, *[q * 8 for q in tile_range(13, *near)])
@@ -330,12 +352,18 @@ def heights(site, pts, k, box):
 def build(site):
     t = time.time()
     pts, named, k = line(site)
-    gray, detail, box = photos(site, pts, named, k)
-    print(site, "photos", len(gray), len(detail), "MB", round(sum(len(b) for q in (gray, detail) for b, _ in q.values()) / 1e6, 1), f"{time.time() - t:.0f}s", flush=True)
-    hi = heights(site, pts, k, box) if SITES[site]["dems"] else {}   # otherwise the planet map is all there is
-    print(site, "heights", len(hi), "MB", round(sum(len(b) for b, _ in hi.values()) / 1e6, 1), f"{time.time() - t:.0f}s", flush=True)
+    if ONLY == "heights":
+        box = area(pts, k)
+        gray = detail = None
+    else:
+        gray, detail, box = photos(site, pts, named, k)
+        print(site, "photos", len(gray), len(detail), "MB", round(sum(len(b) for q in (gray, detail) for b, _ in q.values()) / 1e6, 1), f"{time.time() - t:.0f}s", flush=True)
+    hi = None if ONLY == "photos" else heights(site, pts, k, box)
+    if hi:
+        print(site, "heights", len(hi), "MB", round(sum(len(b) for b, _ in hi.values()) / 1e6, 1), f"{time.time() - t:.0f}s", flush=True)
     for kind, blobs in (("gray", gray), ("detail", detail), ("height", hi)):
-        write_pack(CACHE / "built" / f"{site}-{kind}.bin", blobs)
+        if blobs is not None:
+            write_pack(CACHE / "built" / f"{site}-{kind}.bin", blobs)
     (CACHE / "built" / f"{site}.json").write_text(json.dumps({"id": site, "box": [round(float(b), 5) for b in box], "max": FINE}))
 
 
