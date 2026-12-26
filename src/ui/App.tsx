@@ -38,10 +38,14 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
-  if (src.zones.some(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3]) ) return r.level >= 7 ? `Mission site: sharp photo from orbit, a height every ${r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : '40 m or more'}` : 'Mission site: sharp photo from orbit, but only a height every 1.9 km'
-  if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
-  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots 5 m wide`
-  return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
+  const zone = src.zones.find(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3])
+  const step = r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 11 ? '40 m or more' : r.level >= 10 ? '160 m' : r.level >= 7 ? '300 m or more' : '1.9 km or more'
+  if (zone && !zone.place) return `Mission site: sharp photo from orbit, a height every ${step}`
+  if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
+  if (zone) return `Sharp photo from orbit, a height every ${step}`
+  if (r.level >= 11) return 'Medium detail: a height every 22 m, photo dots 5 m wide'
+  if (r.level >= 7) return `Medium detail: photo dots 5 m wide up close, a height every ${step}`
+  return 'Low detail: a height every 1.9 km or more. Zoom in for more'
 }
 const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
 /** Phones show Explore as a sheet under the map. Matches the width in app.css. */
