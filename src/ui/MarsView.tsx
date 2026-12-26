@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
 import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
+import { skyAt, type Light } from '../mars/light'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
 import { LABELS } from '../places'
@@ -24,10 +25,10 @@ export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now }
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null }
 type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, now: { later, links }, labels, pins }: Props & Boxes) {
+function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, labels, pins }: Props & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
   const { items, selected, tool } = usePlan()
   const hidden = useMemo(() => new Set(later.keys()), [later])
@@ -58,7 +59,8 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, now: { la
     invalidate()
   }, [ice?.map, ice?.depth, planet, invalidate])
 
-  useEffect(() => { invalidate() }, [items, links, hidden, selected, tool, ground, steep, invalidate])
+  const sky = useMemo(() => light && skyAt(light.at, light.lon, light.lat, light.haze), [light])
+  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, ground, steep, invalidate])
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
@@ -95,16 +97,16 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, now: { la
     const { lon, lat, range, heading, tilt } = orbit.view
     // From far out the sun sits higher, so most of the planet in view is lit.
     const far = Math.min(1, Math.max(0, Math.log10(range / 3e5) / 1.2))
-    const sun = sunFor(lon, lat, 34 + far * 28)
+    const sun = sky?.sun ?? sunFor(lon, lat, 34 + far * 28)
     const chosen = tool && 'move' in tool ? tool.move : selected
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
-    const nearest = plan.update(planet, eye, sun, items, ground, focus, chosen, hidden)
-    lines.update(planet, eye, orbit.altitude, items, hidden.size ? plan.shown.filter((s) => !hidden.has(s.p.id)) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
+    const nearest = plan.update(planet, eye, sun, sky, items, ground, focus, chosen, hidden)
+    lines.update(planet, eye, sky, orbit.altitude, items, hidden.size ? plan.shown.filter((s) => !hidden.has(s.p.id)) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    planet.update(cam, eye, sun, size.height * gl.getPixelRatio())
+    planet.update(cam, eye, sun, size.height * gl.getPixelRatio(), sky)
 
     const box = labels.current
     if (box) {
@@ -152,7 +154,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, now: { la
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving && lines.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
-      view: orbit.view,
+      view: orbit.view, sky,
       /** Place on the ground under a pixel, for tests. */
       under: (x: number, y: number) => {
         const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(cam).normalize()

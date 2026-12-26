@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
 import { loadIce, type IceMap } from '../mars/ice'
+import type { Light } from '../mars/light'
 import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
@@ -16,6 +17,7 @@ import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
 import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
+import { LightPanel } from './LightPanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
 import { PlansPanel } from './PlansPanel'
@@ -34,6 +36,9 @@ function quality(r: Reading, src: Sources) {
   return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
 }
 
+const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]
+/** Where most of a plan stands. */
+const middle = (items: Placed[]) => (items.length ? { lon: mid(items.map((p) => p.lon)), lat: mid(items.map((p) => p.lat)) } : null)
 const isLine = (k: Kind | LinkKind): k is LinkKind => k in LINKS
 
 export function App() {
@@ -52,6 +57,8 @@ export function App() {
   const [ice, setIce] = useState<number | null>(null)
   const [iceMap, setIceMap] = useState<IceMap | null>(null)
   const [noIce, setNoIce] = useState(false)
+  /** A chosen time of day, or null for the usual light. */
+  const [light, setLight] = useState<Light | null>(null)
   const { items, links, settings, ships, view, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
   const steep = useRoads(src, links, items)
@@ -101,9 +108,14 @@ export function App() {
   /** These panels take the corner when nothing else needs it. */
   const inSide = !!side && !group && !tool && !selected
 
+  /** The time of day is for where most of the plan stands, or the first base while there is none. */
+  const site = useMemo(() => { const p = middle(items); return p ?? { lon: PLACES[0].view.lon, lat: PLACES[0].view.lat } }, [items])
+  const haze = settings.haze ?? START.haze
+  const lit = useMemo(() => light && ice === null ? { at: light, ...site, haze } : null, [light, site, haze, ice])
+  const showLight = () => { if (light) setLight(null); else { setLight({ hour: 17.5, season: 'middle', storm: false }); setIce(null); setGroup(null); setSide(null); select(null) } }
   const showIce = () => {
     if (ice !== null) { setIce(null); return }
-    setIce(0); setGroup(null); setSide(null); setNoIce(false)
+    setIce(0); setLight(null); setGroup(null); setSide(null); setNoIce(false)
     loadIce().then(setIceMap, () => setNoIce(true))
   }
   const goTo = (p: Placed) => {
@@ -120,8 +132,9 @@ export function App() {
   }
   /** Shows the part of an opened plan where most of it stands. */
   const goToPlan = ({ items }: Plan) => {
-    if (!items.length) return
-    const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1], lon = mid(items.map((p) => p.lon)), lat = mid(items.map((p) => p.lat))
+    const at = middle(items)
+    if (!at) return
+    const { lon, lat } = at
     const far = mid(items.map((p) => Math.hypot(p.lon - lon, p.lat - lat) * 59274))
     setTarget(null)
     orbit.flyTo({ ...orbit.view, lon, lat, range: Math.min(6000, Math.max(620, far * 3)), tilt: 52 }, 3000)
@@ -147,7 +160,7 @@ export function App() {
   return (
     <main>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
       <header>
         <h1>Mars habitat planner</h1>
         <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
@@ -171,6 +184,7 @@ export function App() {
           <svg viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
         </button>
         <button className="word" aria-pressed={ice !== null} onClick={showIce} disabled={!read?.ready} aria-label="Buried ice">Ice</button>
+        <button className="word" aria-pressed={!!light} onClick={showLight} disabled={!read?.ready} aria-label="Time of day">Sun</button>
         <button onClick={undo} disabled={!past.length && !(tool && 'draw' in tool)} aria-label="Undo">↶</button>
         <button onClick={redo} disabled={!future.length} aria-label="Redo">↷</button>
       </nav>
@@ -178,6 +192,7 @@ export function App() {
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
+          {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
           {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
         </div>
       )}

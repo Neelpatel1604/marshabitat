@@ -200,3 +200,15 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .versus .differs td { background: #9fd0e824; color: var(--ink); font-weight: 650; }
 .versus td { color: var(--soft); }
 .supply .versus [scope=rowgroup] { color: var(--ink); font-weight: 700; padding-top: 14px; }
+
+.light .top { gap: 12px; }
+.light .top .soft { flex: 1; }
+.light h2 { font-variant-numeric: tabular-nums; min-width: 2.6em; }
+.hour { display: flex; align-items: center; gap: 12px; margin: 2px 0 8px; }
+.hour button { flex: none; min-width: 6.4em; padding: 0 11px; border-radius: 10px; background: #ffffff1c; font-weight: 600; font-size: 15px; }
+.hour input { flex: 1; height: 44px; margin: 0; accent-color: var(--sky); cursor: pointer; }
+.light .chips { margin: 0 0 6px; }
+.light .chips button { flex: 1 1 auto; padding: 0 8px; }
+.light summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--sky); font-weight: 600; font-size: 14px; }
+/* The map is what matters while choosing light, so the plan card gets out of the way on phones. */
+@media (max-width: 480px) { .corner:has(.light) .light ~ .card { display: none; } }
