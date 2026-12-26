@@ -55,19 +55,31 @@ export function loadTrip(id: string) {
 type Files = ReturnType<typeof parsePack>
 const packs = new Map<string, Promise<Files>>(), urls = new Map<string, string>()
 
+/** The phone version puts several stops in one file; this says which file each stop is in. */
+let groups: Promise<Record<string, string>> | null = null
+function groupOf(file: string): Promise<string> | string {
+  if (import.meta.env.VITE_BUNDLED !== '1') return file
+  if (!groups) {
+    groups = fetch('./tiles/missions.json').then((r) => { if (!r.ok) throw new Error(`missions.json: ${r.status}`); return r.json() })
+    groups.catch(() => { groups = null })
+  }
+  return groups.then((g) => g[file] ?? file)
+}
+
 /** Address of a picture that comes with the app. Pictures of one stop share a file, so the first one brings the rest. */
 export async function pictureUrl(file: string, at: string | number) {
   const key = `${file}#${at}`, known = urls.get(key)
   if (known) return known
-  let p = packs.get(file)
+  const pack = await groupOf(file)
+  let p = packs.get(pack)
   if (!p) {
-    p = fetch(`./tiles/missions/${file}.bin`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer() }).then(parsePack)
-    p.catch(() => packs.delete(file))
-    packs.set(file, p)
+    p = fetch(`./tiles/missions/${pack}.bin`).then((r) => { if (!r.ok) throw new Error(`${pack}: ${r.status}`); return r.arrayBuffer() }).then(parsePack)
+    p.catch(() => packs.delete(pack))
+    packs.set(pack, p)
     if (packs.size > 10) packs.delete(packs.keys().next().value!)
   }
   const { index, buf, start } = await p
-  const e = index[at]
+  const e = index[pack === file ? at : key]
   if (!e) throw new Error(`No picture ${key}`)
   const url = URL.createObjectURL(new Blob([buf.slice(start + e[0], start + e[0] + e[1])], { type: 'image/jpeg' }))
   urls.set(key, url)

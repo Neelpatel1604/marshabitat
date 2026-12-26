@@ -72,14 +72,24 @@ def smaller(p):
             im.save(out, "JPEG", quality=64, optimize=True, progressive=True)
             b = min(b, out.getvalue(), key=len)
         blobs[k] = (b, e)
-    write_pack(DST / "missions" / p.name, blobs)
+    return p.stem, blobs
 
 
 def missions():
     for old in [*DST.glob("missions/*.bin"), *DST.glob("sites/*/*.bin")]:
         old.unlink()
     with ProcessPoolExecutor(6) as ex:
-        list(ex.map(smaller, sorted((OUT / "missions").glob("*.bin")), chunksize=8))
+        groups, n, size, held = {}, 0, 0, {}              # several stops share a file, so there are fewer to send
+        for stem, blobs in ex.map(smaller, sorted((OUT / "missions").glob("*.bin")), chunksize=8):
+            more = sum(len(b) for b, _ in blobs.values())
+            if held and size + more > 2.5e6:
+                write_pack(DST / "missions" / f"{n}.bin", held)
+                n, size, held = n + 1, 0, {}
+            held.update({f"{stem}#{k}": v for k, v in blobs.items()})
+            size += more
+            groups[stem] = str(n)
+        write_pack(DST / "missions" / f"{n}.bin", held)
+    (DST / "missions.json").write_text(json.dumps(groups, separators=(",", ":")))
     man = json.loads((OUT / "sites.json").read_text())
     for kind, bands in SITES.items():                    # fewer and larger files, without the finest level
         packs = defaultdict(dict)
