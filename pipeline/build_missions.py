@@ -83,6 +83,8 @@ def remark(t):
     """The part of a picture's matching note that helps a reader."""
     out = []
     for s in re.split(r"(?<=[.;])\s+(?=[A-Z])", tidy(t) or ""):
+        if "-8888" in s:                                 # the archive's code for "not known"
+            continue
         az = re.search(r"compass azimuth (\d+)", s)
         if az:
             out.append("Camera pointed " + "north north-east east south-east south south-west west north-west".split()[round(int(az[1]) / 45) % 8] + ".")
