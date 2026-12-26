@@ -75,7 +75,7 @@ for name in names:
         for i, (tag, aim, back, far) in enumerate(module.VIEWS):
             kit.shoot(PICTURES / f"{name}-{tag}.png", aim, back, far, (960, 720))
         if not QUICK:                   # the small picture for the Build buttons, on a clear background
-            bpy.data.objects.remove(ground)
+            ground.is_shadow_catcher = True     # hides what is under the ground
             tag, aim, back, far = getattr(module, "BUTTON", ("", *module.VIEWS[0][1:]))
             kit.shoot(PICTURES / f"button-{name}.png", aim, back, far, (576, 420))
         print(f"PICTURES {name}: {time.time() - t:.0f} s", flush=True)
