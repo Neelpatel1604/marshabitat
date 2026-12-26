@@ -50,3 +50,7 @@ Colours are linear and textures add the pattern. Dust, worn edges, soft corner s
 | far | up to 15,000 | up to 200 KB |
 
 All full versions together stay under 45 MB. The phone holds only mid, far and the small pictures, at most 12 MB.
+
+## Roads, cables and pipes
+
+`src/plan/LinkView.ts` first looks for `src/plan/lines/<kind>.bin`, then for the old `<kind>.glb`. Write the packed file with `kit.write(path, [("span", corners), ("span_lo", corners), ...])`, where corners comes from `kit.gather(floor, reach)`. The names of the parts stay the same.
