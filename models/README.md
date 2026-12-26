@@ -54,3 +54,11 @@ All full versions together stay under 45 MB. The phone holds only mid, far and t
 ## Roads, cables and pipes
 
 `src/plan/LinkView.ts` first looks for `src/plan/lines/<kind>.bin`, then for the old `<kind>.glb`. Write the packed file with `kit.write(path, [("span", corners), ("span_lo", corners), ...])`, where corners comes from `kit.gather(floor, reach)`. The names of the parts stay the same.
+
+## Still to do
+
+- Pad, greenhouse and storage: the code is done, but the packed files are not built, so the app still shows the old `.glb`. Look at the bank ends of the pad and the greenhouse film after the last fixes.
+- Check in the app that soil mounds match the ground. They were too dark before the last change to `surfaces.ts`.
+- Check phone, night, frame rate, and the phone build with `npm run build:phone`.
+- New Build button pictures, except for the robot.
+- Delete the old `.glb` files, and `readOld` in `library.ts`, once every object has `.bin` files.
