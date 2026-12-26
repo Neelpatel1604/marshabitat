@@ -8,7 +8,7 @@ import struct
 import time
 import urllib.request
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 from PIL import Image
 
@@ -58,14 +58,42 @@ def trek(t):
     return f"{z}/{x}/{y}", out.getvalue(), []
 
 
+def smaller(p):
+    """One stop's pictures, at a size that suits a phone."""
+    blobs = {}
+    for k, b, e in read_pack(p):
+        if "-drive-" not in p.name:
+            im = Image.open(io.BytesIO(b))
+            im.thumbnail((2800, 640) if im.width > 1.9 * im.height else (960, 960), Image.LANCZOS)
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=70, optimize=True, progressive=True)
+            b = min(b, out.getvalue(), key=len)
+        blobs[k] = (b, e)
+    write_pack(DST / "missions" / p.name, blobs)
+
+
+def missions():
+    for old in DST.glob("missions/*.bin"):
+        old.unlink()
+    with ProcessPoolExecutor(6) as ex:
+        list(ex.map(smaller, sorted((OUT / "missions").glob("*.bin")), chunksize=8))
+    for f in (OUT / "sites").glob("*/*.bin"):
+        (DST / "sites" / f.parent.name).mkdir(parents=True, exist_ok=True)
+        (DST / "sites" / f.parent.name / f.name).write_bytes(f.read_bytes())
+    (DST / "sites.json").write_bytes((OUT / "sites.json").read_bytes())
+    for d in ("missions", "sites"):
+        fs = [*(DST / d).rglob("*.bin")]
+        print(d, "files", len(fs), "MB", round(sum(f.stat().st_size for f in fs) / 1e6, 1), flush=True)
+
+
 if __name__ == "__main__":
     CACHE.mkdir(parents=True, exist_ok=True)
     ids = [(z, y, x) for z in range(6) for y in range(2**z) for x in range(2 ** (z + 1))]
     with ThreadPoolExecutor(8) as ex:
         colour = list(ex.map(trek, ids))
     save("colour", GLOBAL, colour, {"mean": 0})
-    for old in DST.glob("*/*.bin"):
-        if old.parent.name != "colour":
+    for old in [*DST.glob("*/*.bin"), *DST.glob("sites/*/*.bin")]:
+        if old.parent.name not in ("colour", "missions"):
             old.unlink()
     g = json.loads((OUT / "gray.json").read_text())
     save("gray", g["bands"], (t for p in (OUT / "gray").glob("*.bin") for t in read_pack(p)), {"mean": g["mean"]})
@@ -74,3 +102,4 @@ if __name__ == "__main__":
          {"ctxBox": h["ctxBox"], "siteBox": h["siteBox"]})
     d = json.loads((OUT / "detail.json").read_text())
     save("detail", DETAIL, (t for p in (OUT / "detail").glob("*.bin") for t in read_pack(p)), {"mean": d["mean"]})
+    missions()
