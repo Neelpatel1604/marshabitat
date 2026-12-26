@@ -53,19 +53,3 @@ export const SITES = ([
   id: `site-${code}`, name: `${code}, ${area}`, lon, lat, line: `${rank} choice, ${below} km below Mars datum`,
   note: `${note}${note && ' '}On a shortlist of Starship landing places from 2021, written with SpaceX. It isn’t a final choice.`,
 }))
-
-export const LABELS = [
-  { name: 'EM-16', lon: -167.97, lat: 39.89, max: 9e5, site: true },
-  { name: 'EM-15', lon: -164.38, lat: 39.75, max: 9e5, site: true },
-  { name: 'AP-1', lon: -157.9, lat: 39.8, max: 9e5, site: true },
-  { name: 'AP-8', lon: -158.7, lat: 40.75, max: 9e5, site: true },
-  { name: 'AP-9', lon: -156.65, lat: 40.02, max: 9e5, site: true },
-  { name: 'PM-1', lon: 163.95, lat: 35.23, max: 9e5, site: true },
-  { name: 'PM-7', lon: 162.16, lat: 36.43, max: 9e5, site: true },
-  { name: 'Erebus Montes', lon: -167.95, lat: 39.86, max: 3e7, min: 9e5, site: true },
-  { name: 'Olympus Mons', lon: -133.8, lat: 18.65, max: 3e7, min: 3e5 },
-  { name: 'Valles Marineris', lon: -65, lat: -13, max: 3e7, min: 6e5 },
-  { name: 'Hellas Planitia', lon: 70, lat: -42.7, max: 3e7, min: 6e5 },
-  { name: 'Gale Crater', lon: 137.8, lat: -5.4, max: 6e6, min: 6e4 },
-  { name: 'Jezero Crater', lon: 77.5, lat: 18.4, max: 6e6, min: 4e4 },
-]
