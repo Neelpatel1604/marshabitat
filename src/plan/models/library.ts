@@ -16,20 +16,25 @@ async function unpack(r: Response) {
 }
 
 /** Reads an older model that has not been redone yet. Goes away with the last .glb file. */
-async function readOld(raw: ArrayBuffer) {
-  const { scene } = await new GLTFLoader().parseAsync(raw, ''), list: Piece[] = []
+async function readOld(raw: ArrayBuffer, parts: boolean) {
+  const { scene } = await new GLTFLoader().parseAsync(raw, ''), out = new Map<string, Piece[]>([['v0', []]])
   scene.updateMatrixWorld(true)
-  scene.traverse((o) => { if (o instanceof THREE.Mesh) list.push({ geometry: o.geometry, material: o.material as THREE.Material, matrix: o.matrixWorld.clone(), casts: true }) })
-  return new Map([['v0', list]])
+  for (const node of scene.children) {
+    const list: Piece[] = []
+    node.traverse((o) => { if (o instanceof THREE.Mesh) list.push({ geometry: o.geometry, material: o.material as THREE.Material, matrix: o.matrixWorld.clone(), casts: true }) })
+    if (parts) out.set(node.name, list)
+    else out.get('v0')!.push(...list)
+  }
+  return out
 }
 
 /** Reads a model that models/kit.py wrote. One list of pieces for each named part. */
-export async function readModel(url: string | undefined, name: string) {
+export async function readModel(url: string | undefined, name: string, parts = false) {
   if (!url) throw new Error(`Model ${name}: no file`)
   const r = await fetch(url)
   if (!r.ok) throw new Error(`Model ${name}: ${r.status}`)
   const raw = await unpack(r)
-  if (new DataView(raw).getUint32(0, true) === 0x46546c67) return readOld(raw)
+  if (new DataView(raw).getUint32(0, true) === 0x46546c67) return readOld(raw, parts)
   const bytes = new Uint8Array(raw), length = new DataView(raw).getUint32(0, true)
   const nodes = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length))) as { name: string; mid: [number, number, number]; half: number; pieces: [string, number, number][] }[]
   let at = 4 + length
