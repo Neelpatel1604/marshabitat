@@ -1,6 +1,6 @@
 # Step 7: Save, compare and polish
 
-**Status:** built, waiting to be merged. Real phones and going online are still to do.
+**Status:** built and merged. Real phones and going online are still to do.
 
 **Goal:** make it something you can share and rely on.
 
