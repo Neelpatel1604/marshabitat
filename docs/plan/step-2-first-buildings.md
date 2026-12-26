@@ -36,4 +36,4 @@ SpaceX has not published a final pad or habitat design that we found. The pad, t
 
 - [ ] Placing on detailed ground at the other candidate sites. Their detailed maps are not built yet
 - [ ] Speed check on a real phone
-- [ ] Saving a plan to a file, in [step 6](step-6-save-compare-polish.md)
+- [ ] Saving a plan to a file, in [step 7](step-7-save-compare-polish.md)

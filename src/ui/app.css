@@ -176,3 +176,12 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .ship-pick select:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
 .pins .later span { background: #1a100c99; color: var(--soft); font-weight: 500; }
 .pins .building span { box-shadow: inset 0 -3px 0 var(--sky); }
+.when { padding: 9px 11px; border-radius: 9px; background: #ffffff14; margin: 4px 0 10px; font-size: 15px; }
+.when p { margin: 0; }
+.when .row { margin: 8px 0 0; }
+.supply details { margin: 4px 0; }
+.supply summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--sky); font-weight: 600; }
+.supply summary::before { content: '+'; width: 1em; }
+.supply details[open] summary::before { content: '−'; }
+.sum.safe { width: 100%; }
+@media (max-width: 480px) { .corner:has(.ice) .safe { display: none; } }

@@ -110,10 +110,28 @@ test('placing something keeps the settings', () => {
   s().undo(); expect(s().items).toHaveLength(0); expect(s().settings).toEqual({ area: 90 })
 })
 const crews = () => s().ships.map((o) => [o.window, o.crew])
-test('a new plan brings 12 people one window after its cargo', () => {
-  place('habitat')
-  expect(crews()).toEqual([[1, 12], [0, 0]])
-  expect(s().ships.find((o) => o.id === s().items[0].ship)?.window).toBe(0)
+test('a new plan starts in 2031 with cargo and nobody on board', () => {
+  place('habitat'); place('pad'); expect(crews()).toEqual([[1, 0]])
+})
+test('an empty plan saved by just opening the old app counts as new, but a chosen crew stays', async () => {
+  const open = async (ships: object[]) => { disk.set('mars-plan', JSON.stringify({ version: 1, items: [], links: [], settings: {}, ships })); vi.resetModules(); store = await import('./store'); return crews() }
+  expect(await open([{ id: 'x', window: 1, crew: 12 }])).toEqual([])
+  expect(await open([{ id: 'x', window: 1, crew: 8 }])).toEqual([[1, 8]])
+})
+test('the crew and the whole plan can move, one step to undo each', () => {
+  place('habitat'); s().send(4); expect(crews()).toEqual([[1, 0], [4, 4]])
+  s().send(5); expect(crews()).toEqual([[1, 0], [5, 4]])
+  expect(s().shift(2)).toBe(true); expect(crews()).toEqual([[3, 0], [7, 4]])
+  expect(s().shift(2)).toBe(false); expect(crews()).toEqual([[3, 0], [7, 4]])
+  s().undo(); s().undo(); s().undo(); expect(crews()).toEqual([[1, 0]])
+})
+test('the example only fills an empty plan, and reads back the same', () => {
+  s().loadExample(); const n = s().items.length
+  expect(n).toBeGreaterThan(30)
+  const saved = disk.get('mars-plan')!, items = store.parsePlan(saved)
+  expect(items).toEqual(s().items); expect(store.parseLinks(saved, items)).toEqual(s().links); expect(store.parseShips(saved)).toEqual(s().ships)
+  s().undo(); expect(s().items).toEqual([])
+  place('habitat'); s().loadExample(); expect(s().items).toHaveLength(1)
 })
 test('plans from before there were ships still open, with their people', async () => {
   const old = { id: 'h', kind: 'habitat', n: 1, ...site, heading: 0 }
@@ -127,10 +145,10 @@ test('plans from before there were ships still open, with their people', async (
 })
 test('things land in the window being looked at, and moving them to another ship can be undone', () => {
   s().look(2); place('habitat'); const id = s().items[0].id
-  expect(crews()).toEqual([[1, 12], [2, 0]])
+  s().board(1, 12); expect(crews()).toEqual([[2, 0], [1, 12]])
   s().carry(id, 3); expect(crews()).toEqual([[1, 12], [3, 0]])
-  s().undo(); expect(crews()).toEqual([[1, 12], [2, 0]])
-  s().carry(id, s().ships[0].id); expect(crews()).toEqual([[1, 12]])
+  s().undo(); expect(crews()).toEqual([[2, 0], [1, 12]])
+  s().carry(id, s().ships[1].id); expect(crews()).toEqual([[1, 12]])
   s().remove(id); expect(crews()).toEqual([[1, 12]])
   s().board(s().ships[0].id, 0); expect(crews()).toEqual([])
   s().board(1, 500); expect(crews()).toEqual([[1, 100]])

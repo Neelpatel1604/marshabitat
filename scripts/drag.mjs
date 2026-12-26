@@ -40,7 +40,7 @@ for (let i = 1; i <= 20; i++) { await page.mouse.move(640 + i * 5, 330); await w
 await page.mouse.up()
 check('no jumps near the pole', most < 3, `largest step ${most.toFixed(2)}° for 5 px`)
 await fly(globe); const w0 = await view()
-await page.mouse.move(80, 600); await page.mouse.down(); await page.mouse.move(80, 480, { steps: 8 }); await page.mouse.up(); await calm(); const w1 = await view()
+await page.mouse.move(80, 420); await page.mouse.down(); await page.mouse.move(80, 300, { steps: 8 }); await page.mouse.up(); await calm(); const w1 = await view()
 check('dragging from empty space also moves up and down', Math.abs(w1.lat - w0.lat) > 5, `${w0.lat.toFixed(0)}° to ${w1.lat.toFixed(0)}°`)
 // A touchpad swipe is a burst of many small scroll events that fades out.
 const swipe = async (total, ctrl = false) => {

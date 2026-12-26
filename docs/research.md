@@ -84,10 +84,25 @@ Each covers a small area. Whether the first one contains the exact EM-16 point h
 - **Food:** about 2.39 kg per person per day, including packaging. ([NASA BVAD 2022](https://ntrs.nasa.gov/api/citations/20210024855/downloads/BVAD_2.15.22-final.pdf), checked in the document)
 - **Robots:** in January 2026 Musk said no Optimus robots were doing useful factory work. Treat robot labour as an adjustable assumption. ([IIoT World](https://www.iiot-world.com/smart-manufacturing/tesla-optimus-manufacturing-2026/), read through a search summary)
 
+## Sending people
+
+Checked in December 2026. SpaceX's own pages could not be read, so its plans come from news reports, Wikipedia and an independent tracker.
+
+- **Moon first:** in February 2026 Musk moved the focus to a [city on the Moon](https://www.nbcnews.com/science/space/spacex-prioritizes-moon-before-mars-musk-says-rcna258168), with a Mars city starting in [about 5 to 7 years](https://www.foxbusiness.com/technology/musk-says-spacex-shifting-focus-self-growing-city-moon-before-mars-push).
+- **Mars dates:** cargo no earlier than 2028, a landing "within five or six years" said in December 2026, and no date for people. ([Mars Progress](https://marsprogress.com/starship/mars-plan/))
+- **Not shown yet by Starship:** refuelling between ships, landing on the Moon or Mars, or carrying people. Nobody has made rocket fuel on Mars.
+- **Radiation:** about 0.64 mSv a day on the ground and 1.8 in flight, or [about 1 sievert](https://www.space.com/23875-mars-radiation-life-manned-mission.html) for a round trip. NASA's [career limit](https://www.nasa.gov/wp-content/uploads/2023/03/radiation-protection-technical-brief-ochmo.pdf) is 0.6. Read through search summaries.
+- **Soil against radiation:** about 1.5 to 1.6 m keeps the yearly dose under 100 mSv when the sun is quiet, and 2.1 to 2.2 m under 50. Shallow soil can make it worse, with a peak at 30 to 40 cm. We read its results on soil depth, not the whole paper: [Zhang and others, 2022](https://doi.org/10.1029/2021JE007157).
+- **Flight time:** the [2024 study](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf) gives a shortest flight to Mars of 177 days in 2029, 122 in 2033 and 112 in 2035. We found nothing for later years.
+- **Low gravity:** NASA says there is [no direct evidence](https://ntrs.nasa.gov/citations/20210019591) of its long-term effects on people. Read through a search summary.
+- **Oxygen from Mars air:** the MOXIE test made [122 grams](https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/) in 16 runs.
+- **Landing:** the heaviest payload so far is [about 1 tonne](https://www.guinnessworldrecords.com/world-records/650337-heaviest-payload-soft-landed-on-mars).
+- **Independent dates:** a 2014 National Academies report gives [2043 to 2050](https://www.nationalacademies.org/read/18801/chapter/6) by way of the Moon. The page could not be opened, so this is from a search summary.
+
 ## Deliveries and building
 
 - **Launch dates:** the lowest-energy dates from 2028 to 2046 are in NASA's [Mission Design Handbook](https://ntrs.nasa.gov/api/citations/20100037210/downloads/20100037210.pdf), tables 1 and 3 to 11. Those trips take about 6 to 13 months. SpaceX aims for faster ones.
-- **Cargo:** a [2024 study](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf) found that Starship can land 100 t in every window, but with slower flights than SpaceX states.
+- **Cargo:** a [2024 study](https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf) found that Starship can land 100 t in every window, but with slower flights than SpaceX states. The same study could not find a workable round trip, mainly because of the flight home.
 - **Habitat:** 19.3 t for four people, in a [NASA comparison](https://ntrs.nasa.gov/api/citations/20180006797/downloads/20180006797.pdf). An earlier [study for six](https://ntrs.nasa.gov/api/citations/20090040343/downloads/20090040343.pdf) gives 21.5 t.
 - **Reactor:** 10.0 t with margins, without its rover. ([40 kW reactor paper](https://ntrs.nasa.gov/api/citations/20220004670/downloads/40%20kW%20Deployable%20FSP%20Paper_FINAL.pdf)) The paper says NASA's goal is 6 t.
 - **Ice well:** 4.8 t, of which 3.2 t is the rover it is built on. ([Hoffman and others](https://ntrs.nasa.gov/api/citations/20180007948/downloads/20180007948.pdf))

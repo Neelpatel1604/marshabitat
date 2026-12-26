@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FACTS, SETTING_KEYS, SETTINGS, START } from '../plan/settings'
+import { FACTS, SETTING_KEYS, SETTINGS, START, type SettingKey } from '../plan/settings'
 import { usePlan } from '../plan/store'
 import { report, WEATHERS, type Supply } from '../plan/supply'
 
@@ -8,25 +8,28 @@ const whole = (v: number) => Math.round(v).toLocaleString('en')
 const Source = ({ link, guess }: { link?: string; guess?: boolean }) =>
   link ? <a href={link} target="_blank" rel="noreferrer">Source</a> : guess ? <em>Our guess</em> : null
 
+/** One slider, with where its starting value comes from. */
+export function Slider({ k }: { k: SettingKey }) {
+  const { settings, adjust } = usePlan(), s = SETTINGS[k], v = settings[k] ?? START[k]
+  return (
+    <li>
+      <label htmlFor={`set-${k}`}>{s.name} <b>{v.toLocaleString('en')}{s.unit === '%' ? '%' : s.unit && ` ${s.unit}`}</b></label>
+      <input id={`set-${k}`} type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => adjust(k, Number(e.target.value))} />
+      <p className="soft">{v !== START[k] && <>Started at {START[k].toLocaleString('en')}. </>}{s.why} <Source link={s.link} guess={s.guess && !s.link} /></p>
+    </li>
+  )
+}
+
 /** Sliders for the uncertain numbers, and where every number comes from. */
 function Numbers({ onBack }: { onBack: () => void }) {
-  const { settings, adjust, resetSettings } = usePlan(), changed = Object.keys(settings).length > 0
+  const { settings, resetSettings } = usePlan(), changed = Object.keys(settings).length > 0
   return (
     <section className="card supply" aria-label="Numbers and sources">
       <div className="top"><h2>Numbers and sources</h2><button className="x" onClick={onBack} aria-label="Close numbers">×</button></div>
       <p className="soft">Move a slider to try a different value. Your changes are saved with the plan.</p>
       <div className="row"><button onClick={onBack}>Back to the check</button><button onClick={resetSettings} disabled={!changed}>Reset all</button></div>
       <ul className="numbers">
-        {SETTING_KEYS.map((k) => {
-          const s = SETTINGS[k], v = settings[k] ?? START[k]
-          return (
-            <li key={k}>
-              <label htmlFor={`set-${k}`}>{s.name} <b>{v.toLocaleString('en')}{s.unit === '%' ? '%' : s.unit && ` ${s.unit}`}</b></label>
-              <input id={`set-${k}`} type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => adjust(k, Number(e.target.value))} />
-              <p className="soft">{v !== START[k] && <>Started at {START[k].toLocaleString('en')}. </>}{s.why} <Source link={s.link} guess={s.guess && !s.link} /></p>
-            </li>
-          )
-        })}
+        {SETTING_KEYS.map((k) => <Slider key={k} k={k} />)}
       </ul>
       <h3>Fixed numbers</h3>
       <ul className="facts">{FACTS.map((f) => <li key={f.text} className="soft">{f.text} <Source {...f} /></li>)}</ul>
@@ -39,12 +42,6 @@ export function SupplyPanel({ supply, year, waiting, onClose }: { supply: Supply
   const [numbers, setNumbers] = useState(false)
   if (numbers) return <Numbers onBack={() => setNumbers(false)} />
   const all = report(supply).filter((l) => !waiting || l.name !== 'Fuel to fly home'), lines = [...all.filter((l) => l.state === 'short'), ...all.filter((l) => l.state === 'ok')], short = lines.filter((l) => l.state === 'short').length
-  if (!supply.crew) return (
-    <section className="card supply" aria-label="Supply check">
-      <div className="top"><h2>Supply check</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
-      <p>Nobody lives here{year ? ` after the ${year} ships land` : ''}, and nobody is on the way. Add a ship with people under Growth over time.</p>
-    </section>
-  )
   const { tending, robots } = supply.food, crew = Math.max(0, tending - robots) / Math.max(1, supply.crew)
   const top = Math.max(1, ...WEATHERS.flatMap((w) => [supply.power[w].made, supply.power[w].need]))
   return (

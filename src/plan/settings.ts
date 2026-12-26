@@ -17,6 +17,9 @@ const RUCKER = 'https://ntrs.nasa.gov/api/citations/20150000526/downloads/201500
 const SOLAR = 'https://ntrs.nasa.gov/api/citations/20160011275/downloads/20160011275.pdf'
 const MAIWALD = 'https://elib.dlr.de/204394/1/Maiwald_et_al-2024-Scientific_Reports.pdf'
 
+const ZHANG = 'https://doi.org/10.1029/2021JE007157'
+const RAD = 'https://www.jpl.nasa.gov/news/data-from-nasa-rovers-voyage-to-mars-aids-planning/'
+
 const list = {
   ships: { name: 'Ships flying home each launch window', start: 1, min: 0, max: 6, step: 1, unit: '', why: 'A 2024 study of SpaceX’s plans has two. We start with one.', guess: true },
   habitat: { name: 'Power for one habitat', start: 12.1, min: 5, max: 30, step: 0.1, unit: 'kW', why: 'NASA’s 2007 figure for four people. Later NASA models for six people work out about the same per person.', link: RUCKER },
@@ -28,10 +31,18 @@ const list = {
   area: { name: 'Growing area to feed one person', start: 107, min: 40, max: 200, step: 1, unit: 'm²', why: 'NASA lists 65 m² for a menu with 61% of the energy a person needs, so we scaled it up. Other studies say 46 to 155.', link: BVAD },
   packed: { name: 'Packed food in each storage', start: 15, min: 0, max: 70, step: 1, unit: 'tonnes', why: 'Our guess. About 70 tonnes would fill all six boxes.', guess: true },
   energy: { name: 'Energy to make 1 kg of fuel', start: 12, min: 6, max: 20, step: 0.5, unit: 'kWh', why: 'From a 2024 study that hopes for better machines. Another estimate gives 17 for the methane step alone.', link: MAIWALD },
-  payload: { name: 'Cargo on one ship', start: 100, min: 20, max: 200, step: 5, unit: 'tonnes', why: 'SpaceX’s goal. A 2024 study found it possible in every launch window, but with slower flights.', link: MAIWALD },
+  payload: { name: 'Cargo on one ship', start: 100, min: 20, max: 200, step: 5, unit: 'tonnes', why: 'SpaceX’s goal. A 2024 study found it possible in every launch window with slower flights, but found no workable way to fly home.', link: MAIWALD },
   setup: { name: 'Work to unload and set up cargo', start: 20, min: 2, max: 100, step: 1, unit: 'hours a tonne', why: 'Our guess, in hours a person would take. Nobody has built a base there yet.', guess: true },
   dig: { name: 'Soil moved by one digger', start: 2.7, min: 0.5, max: 50, step: 0.1, unit: 'tonnes a day', why: 'The least NASA expects from its RASSOR 2.0 digging robot, which has a mass of 66 kg. Ours is larger, so it may do more.', link: 'https://ntrs.nasa.gov/citations/20210011366' },
   robot: { name: 'Work done by one robot', start: 4, min: 0, max: 24, step: 1, unit: 'hours a day', why: 'Our guess, counted in hours a person would take. No robot does this work yet.', guess: true },
+  first: { name: 'Size of the first crew', start: 4, min: 2, max: 12, step: 1, unit: 'people', why: 'Used until you put people on a ship. NASA’s Mars studies often use 4 to 6.', guess: true },
+  flight: { name: 'Flight time each way', start: 180, min: 60, max: 270, step: 5, unit: 'days', why: 'The usual figure in Mars trip sums, including a 2024 study of Starship. That study found flights of about 120 days possible in 2033 and 110 in 2035, but only to Mars, and it didn’t look at later years.', link: MAIWALD },
+  stay: { name: 'Days on Mars', start: 500, min: 30, max: 900, step: 10, unit: 'days', why: 'A usual long stay, waiting for the planets to line up again.', link: 'https://arxiv.org/abs/2409.02001' },
+  cover: { name: 'Soil over the habitat', start: 2, min: 0, max: 5, step: 0.1, unit: 'm', why: 'Our choice. Diggers have to move it, and less than about 0.8 m doesn’t help. The drawing doesn’t change with it.', guess: true },
+  shelter: { name: 'Time spent under that soil', start: 16, min: 0, max: 24, step: 1, unit: 'hours a day', why: 'Our guess: sleep, meals and indoor work.', guess: true },
+  space: { name: 'Radiation in flight', start: 1.8, min: 0.5, max: 3, step: 0.1, unit: 'mSv a day', why: 'Measured by the Curiosity rover on its way to Mars.', link: RAD },
+  ground: { name: 'Radiation on open ground', start: 0.64, min: 0.2, max: 1, step: 0.01, unit: 'mSv a day', why: 'Measured by Curiosity on Mars in 2012 and 2013. It rises when the sun is quiet and falls when it is active.', link: 'https://arxiv.org/abs/2208.00892' },
+  limit: { name: 'Radiation limit for one person', start: 600, min: 100, max: 1500, step: 50, unit: 'mSv', why: 'NASA’s limit for a whole career. Some other space agencies allow 1,000.', link: 'https://www.nasa.gov/wp-content/uploads/2023/03/radiation-protection-technical-brief-ochmo.pdf' },
 } satisfies Record<string, Setting>
 
 export type SettingKey = keyof typeof list
@@ -63,7 +74,8 @@ export const FACTS: { text: string; link?: string; guess?: boolean }[] = [
   { text: 'A fuel plant has a mass of 63 tonnes, scaled from 75 kg for every 2 kg made a day, plus 10%.', link: MAIWALD },
   { text: 'A crew rover has a mass of 5.2 tonnes.', link: 'https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf' },
   { text: 'Other masses in tonnes: solar field 5.5, tanks 12, garage 8, empty storage 5, digger 0.5, robot team 0.3. Cables and pipes are not counted.', guess: true },
-  { text: 'Sites are levelled by moving a layer of soil 0.3 m deep. A habitat gets 150 tonnes more on top. Roads take 1.2 tonnes a metre. Pads are made from local soil.', guess: true },
+  { text: 'Sites are levelled by moving a layer of soil 0.3 m deep. Covering a habitat takes 225 tonnes more for each metre of depth. Roads take 1.2 tonnes a metre. Pads are made from local soil.', guess: true },
+  { text: 'With a quiet sun, it takes about 1.5 m of soil to bring radiation down to 100 mSv a year, and 2.1 m for 50. At 30 to 40 cm it can be worse than with no soil. We count no benefit until about 0.8 m.', link: ZHANG },
   { text: 'Each person does 4 hours of building work a day. Cables and pipes take 6 minutes a metre.', guess: true },
   { text: 'Storage, the garage, and each robot team or digger use 1 kW each.', guess: true },
 ]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
 import { loadIce, type IceMap } from '../mars/ice'
 import { openSources, type Sources } from '../mars/sources'
@@ -10,6 +10,7 @@ import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { linkWindow, people, stages, windowOf, WINDOWS } from '../plan/growth'
 import { START } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
+import { safety } from '../plan/safety'
 import { report, supplies } from '../plan/supply'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
@@ -17,6 +18,7 @@ import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { PlanPanel } from './PlanPanel'
+import { SafetyPanel } from './SafetyPanel'
 import { SupplyPanel } from './SupplyPanel'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
@@ -53,6 +55,12 @@ export function App() {
   const ground = useGround(src, items)
   const steep = useRoads(src, links, items)
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
+  // The safety check is the slowest sum, so it may follow a moving slider a little late.
+  const plan = useDeferredValue(useMemo(() => ({ items, links, ships, settings }), [items, links, ships, settings]))
+  const safe = useMemo(() => {
+    const s = { ...START, ...plan.settings }
+    return safety(plan.items, plan.links, plan.ships, s, stages(plan.items, plan.links, plan.ships, s))
+  }, [plan])
   /** What has landed and what works in the year being looked at. */
   const now = useMemo((): Now => {
     if (view === null) return { later: new Map(), links, building: new Set() }
@@ -61,23 +69,25 @@ export function App() {
       links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(steps[view].late.map((l) => l.id)),
     }
   }, [items, links, ships, steps, view])
+  // Spacing counts everything planned, so that nothing gets built where something comes later.
+  // It is slow to measure, so it is kept apart from what changes with the year or a slider.
+  const spacing = useMemo(() => new Map<string, Warning[]>([
+    ...items.map((p) => [p.id, check(p, items, ground)] as [string, Warning[]]),
+    ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
+  ]), [items, links, ground, steep])
   const warnings = useMemo(() => {
-    // Spacing counts everything planned, so that nothing gets built where something comes later.
     const todo = unconnected(items.filter((p) => !now.later.has(p.id)), now.links)
-    return new Map<string, Warning[]>([
-      ...items.map((p) => [p.id, [...check(p, items, ground), ...(todo.get(p.id) ?? [])]] as [string, Warning[]]),
-      ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
-    ])
-  }, [items, links, now, ground, steep])
+    return new Map([...spacing].map(([id, w]) => [id, [...w, ...(todo.get(id) ?? [])]]))
+  }, [items, now, spacing])
   const living = people(ships, view ?? Infinity), waiting = !living
   const next = Math.min(...ships.filter((s) => s.crew && s.window > (view ?? Infinity)).map((s) => s.window))
-  const crew = living || (Number.isFinite(next) ? people(ships, next) : 0)
+  const crew = living || (Number.isFinite(next) ? people(ships, next) : settings.first ?? START.first)
   const supply = useMemo(() => {
     const ok = view === null ? null : steps[view].ready
     return supplies(ok ? items.filter((p) => ok.has(p.id)) : items, ok ? links.filter((l) => ok.has(l.id)) : links, { ...settings, crew })
   }, [items, links, settings, steps, view, crew])
-  const short = useMemo(() => (crew ? report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length : null), [supply, crew, waiting])
-  const [side, setSide] = useState<'supply' | 'growth' | null>(null)
+  const short = useMemo(() => report(supply).filter((l) => l.state === 'short' && !(waiting && l.name === 'Fuel to fly home')).length, [supply, waiting])
+  const [side, setSide] = useState<'supply' | 'growth' | 'safety' | null>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
@@ -166,7 +176,7 @@ export function App() {
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
         </div>
       )}
       </div>
@@ -212,6 +222,7 @@ export function App() {
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
+              <dt>Safety check</dt><dd>Radiation measured by NASA’s Curiosity rover, with soil depths from Zhang and others, 2022. The 600 mSv limit is NASA’s. The other five rules are our own choice.</dd>
               <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
               <dt>Growth over time</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
