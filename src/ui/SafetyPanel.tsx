@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { firstCargo, TIMELINES, WINDOWS } from '../plan/growth'
+import { firstCargo, WINDOWS } from '../plan/growth'
 import type { SettingKey } from '../plan/settings'
 import type { Safety } from '../plan/safety'
 import { usePlan } from '../plan/store'
@@ -16,19 +16,18 @@ const UNKNOWN = [
   'Whether Starship can land here, make fuel and fly home. It hasn’t been done.',
 ]
 
-/** Moves the whole plan to a hopeful, realistic or cautious start. */
-function Timelines() {
-  const { items, links, ships, shift } = usePlan(), from = firstCargo(items, ships), [note, setNote] = useState('')
+const SPACEX = 'https://www.spacex.com/humanspaceflight/mars'
+const MUSK = 'https://www.teslarati.com/elon-musk-predicts-spacex-will-land-moon-mars/'
+
+/** When this plan starts, beside what SpaceX says. */
+function FirstCargo() {
+  const { items, ships } = usePlan(), from = firstCargo(items, ships)
   if (from === null) return null
-  const now = TIMELINES.find((t) => t.window === from)
   return (
     <section className="town">
-      <h3>How soon does it start?</h3>
-      <div className="chips" role="group" aria-label="Timeline">{TIMELINES.map((t) => (
-        <button key={t.name} className={t === now ? 'on' : ''} aria-pressed={t === now} onClick={() => setNote(t === now || shift(t.window - from) ? '' : `The ${t.name.toLowerCase()} timeline doesn’t fit. Some ships would leave after ${WINDOWS.at(-1)!.year}, the last date we have. Move them earlier first.`)}>{t.name}</button>
-      ))}</div>
-      {note && <p className="bad" role="alert">{note}</p>}
-      <p className="soft">The first cargo leaves in {WINDOWS[from].year}. {now?.why} Choosing one moves {links.length ? 'every ship and road' : 'every ship'} together. These timelines are our own estimates.</p>
+      <h3>When does it start?</h3>
+      <p>The first cargo in this plan leaves in {WINDOWS[from].year}.</p>
+      <p className="soft">SpaceX’s plan: cargo flights to Mars start <a href={SPACEX} target="_blank" rel="noreferrer">no earlier than 2028</a>. In December 2026 Elon Musk said Starship will probably land there <a href={MUSK} target="_blank" rel="noreferrer">within five or six years</a>, without people at first.</p>
     </section>
   )
 }
@@ -62,7 +61,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
           </li>
         ))}
       </ul>
-      <Timelines />
+      <FirstCargo />
       <section className="town">
         <h3>What nobody can check yet</h3>
         <ul className="facts">{UNKNOWN.map((t) => <li key={t} className="soft">{t}</li>)}</ul>

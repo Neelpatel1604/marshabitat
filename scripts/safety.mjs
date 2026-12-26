@@ -1,4 +1,4 @@
-// Checks the safety panel, timelines and example base. Usage: node scripts/safety.mjs <url> [laptop|phone]
+// Checks the safety panel and example base. Usage: node scripts/safety.mjs <url> [laptop|phone]
 import puppeteer from 'puppeteer-core'
 const [url, size = 'laptop'] = process.argv.slice(2), phone = size === 'phone'
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
@@ -37,11 +37,9 @@ check('shorter flights make every check pass', /All 6 checks pass/.test(t), t.sl
 await slide('cover', 0.4); t = await text()
 check('too little soil fails again', /1 of 6 checks fails/.test(t), t.slice(0, 200))
 await slide('cover', 2)
-await press('Cautious'); t = await text()
-check('the cautious timeline is refused when ships don’t fit', /cautious timeline doesn’t fit/.test(t) === ((await saved()).ships.find((s) => s.crew).window === 5), t.slice(-900))
-await press('Hopeful'); t = await text()
-check('the hopeful timeline gives 2037', /ready for people from 2037/.test(t) && (await crews()) === '4:4', await crews())
-await press('Realistic'); check('and realistic gives 2039 again', /ready for people from 2039/.test(await text()) && (await crews()) === '5:4', await crews())
+t = await text()
+check('the plan starts in 2031, beside SpaceX’s plan', /first cargo in this plan leaves in 2031/.test(t) && /SpaceX’s plan: cargo flights to Mars start no earlier than 2028/.test(t), t.slice(-900))
+check('there is one timeline, with nothing to choose', !/hopeful|realistic|cautious|our own estimates/i.test(t) && !(await page.$('[aria-label="Timeline"]')))
 await press('Close safety check')
 
 // A crew that goes too early.
