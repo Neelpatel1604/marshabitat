@@ -1,4 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { example } from './example'
+import { firstCargo, WINDOWS } from './growth'
 
 const site = { lon: -167.95, lat: 39.82 }
 const M = 1 / 59274
@@ -11,7 +13,7 @@ beforeEach(async () => {
   store = await import('./store')
 })
 const s = () => store.usePlan.getState()
-const place = (kind: 'starship' | 'pad' | 'habitat', at = site) => { s().pick({ place: kind }); s().tapGround(at) }
+const place = (kind: 'starship' | 'pad' | 'habitat' | 'robot', at = site) => { s().pick({ place: kind }); s().tapGround(at) }
 
 test('placing selects the object and numbers each kind', () => {
   place('pad'); place('pad', { ...site, lat: 39.85 }); place('habitat')
@@ -118,12 +120,21 @@ test('an empty plan saved by just opening the old app counts as new, but a chose
   expect(await open([{ id: 'x', window: 1, crew: 12 }])).toEqual([])
   expect(await open([{ id: 'x', window: 1, crew: 8 }])).toEqual([[1, 8]])
 })
-test('the crew and the whole plan can move, one step to undo each', () => {
+test('the crew can move, one step to undo each', () => {
   place('habitat'); s().send(4); expect(crews()).toEqual([[1, 0], [4, 4]])
   s().send(5); expect(crews()).toEqual([[1, 0], [5, 4]])
-  expect(s().shift(2)).toBe(true); expect(crews()).toEqual([[3, 0], [7, 4]])
-  expect(s().shift(2)).toBe(false); expect(crews()).toEqual([[3, 0], [7, 4]])
-  s().undo(); s().undo(); s().undo(); expect(crews()).toEqual([[1, 0]])
+  s().undo(); expect(crews()).toEqual([[1, 0], [4, 4]]); s().undo(); expect(crews()).toEqual([[1, 0]])
+})
+test.each([[-1, 2028], [2, 2035]])('a plan once moved by %i windows, to start in %i, still opens without loss', async (by, year) => {
+  // The app used to move every ship and road together. Those plans keep their own dates.
+  const b = example(), ships = b.ships.map((o) => ({ ...o, window: o.window + by })), links = b.links.map((l) => ({ ...l, window: l.window! + by }))
+  const text = store.writePlan(b.items, links, {}, ships, 'Moved')
+  expect(opened(text)).toEqual({ plan: { name: 'Moved', items: b.items, links, settings: {}, ships }, dropped: 0 })
+  disk.set('mars-plan', text); vi.resetModules(); store = await import('./store')
+  expect([s().items, s().links, s().ships]).toEqual([b.items, links, ships])
+  expect(WINDOWS[firstCargo(s().items, s().ships)!].year).toBe(year)
+  // New things join the ships that are there, so the plan stays together.
+  place('robot'); expect(s().ships).toEqual(ships)
 })
 test('the example only fills an empty plan, and reads back the same', () => {
   s().loadExample(); const n = s().items.length
