@@ -6,7 +6,7 @@ import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
-import type { Mission } from '../missions/missions'
+import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
@@ -34,7 +34,7 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
-  if (src.zones.some(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3]) && r.level >= 9) return 'Real ground from orbit, measured at this mission site'
+  if (src.zones.some(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3]) ) return r.level >= 7 ? `Mission site: sharp photo from orbit, a height every ${r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : '20 m or more'}` : 'Mission site: sharp photo from orbit, but only a height every 1.9 km'
   if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
   if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots 5 m wide`
   return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
@@ -164,7 +164,7 @@ export function App() {
     setTarget(null); select(null)
     const trip = await missions.choose(m)
     if (!trip) return
-    const all = trip.path.length > 1 ? trip.path : trip.stops.map((s) => [s.lon, s.lat] as [number, number])
+    const all = trip.path.length > 1 ? trip.path : trip.stops.filter((s) => apart(s, m) < 60000).map((s) => [s.lon, s.lat] as [number, number])
     const lon = all.map((p) => p[0]), lat = all.map((p) => p[1]), [w, e, s, n] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
     const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * 1.7)
     orbit.flyTo({ lon: (w + e) / 2, lat: aim((s + n) / 2, range), range, heading: 0, tilt: 35 }, 3200)

@@ -79,6 +79,9 @@ def build(m, ex, other=None):
     else:
         info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
         path = (load(d / "path.json") or {}).get("points", [])
+    for p in pics:
+        if (p.get("file") or "").startswith("missions/"):  # some lists count from the top folder
+            p["file"] = p["file"].split("/", 2)[2]
     of = {}
     for p in pics:
         of.setdefault(p["stop"], []).append(p)

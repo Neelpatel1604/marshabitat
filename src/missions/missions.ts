@@ -91,5 +91,9 @@ export function step(stops: Stop[], at: number, by: 1 | -1, namedOnly: boolean):
   return null
 }
 
+/** Metres between two places, near enough over a mission's own ground. */
+export const apart = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
+  Math.hypot((((a.lon - b.lon + 540) % 360) - 180) * Math.cos((b.lat * Math.PI) / 180), a.lat - b.lat) * 59274
+
 /** "12.3456° N, 137.4416° E", east up to 360 like the rest of the app. */
 export const position = (lon: number, lat: number) => `${Math.abs(lat).toFixed(5)}° ${lat < 0 ? 'S' : 'N'}, ${((lon + 360) % 360).toFixed(5)}° E`

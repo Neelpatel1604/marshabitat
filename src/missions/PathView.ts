@@ -4,7 +4,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { localFrame, toXYZ, type Vec3 } from '../mars/geo'
 import type { Planet } from '../mars/planet'
-import type { Trip } from './missions'
+import { apart, type Trip } from './missions'
 
 const INK = '#f8ece0', SHADE = '#1a100c'
 
@@ -46,7 +46,7 @@ export class PathView {
   private build(trip: Trip, planet: Planet, range: number) {
     this.clear()
     const all = trip.path.length > 1 ? trip.path : trip.stops.map((s) => [s.lon, s.lat] as [number, number])
-    const mid = all[all.length >> 1], up = localFrame(...mid).up
+    const mid = trip.path.length > 1 ? all[all.length >> 1] : all[0], up = localFrame(...mid).up
     const o = toXYZ(mid[0], mid[1], planet.groundAt(mid[0], mid[1])?.height ?? 0)
     this.origin = o
     // The line floats a little higher from further away, where the ground drawn is coarser.
@@ -60,7 +60,8 @@ export class PathView {
       this.geo.setPositions(trip.path.flatMap(([a, b]) => at(a, b)))
       this.mats.forEach((m, i) => { const l = new Line2(this.geo!, m); l.renderOrder = 5 + i; l.frustumCulled = false; this.group.add(l) })
     }
-    this.spots = trip.stops.map((s) => at(s.lon, s.lat))
+    // Places felt or seen from far away get a marker, but no dot here.
+    this.spots = trip.stops.map((s) => (apart(s, trip.stops[0]) > 60000 ? { ...s, lon: mid[0], lat: mid[1] } : s)).map((s) => at(s.lon, s.lat))
     this.dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(this.spots.flat(), 3))
     this.dots = new THREE.Points(this.dotGeo, this.dotMat)
     this.dots.frustumCulled = false; this.dots.renderOrder = 9
@@ -100,10 +101,6 @@ export class PathView {
     })
     return best
   }
-
-  /** Where a stop is, relative to the camera. */
-  spot(i: number, into: THREE.Vector3) { const s = this.spots[i]; return s ? into.set(...s).add(this.group.position) : null }
-  get shown() { return this.group.visible && this.spots.length > 0 }
 
   dispose() { this.clear(); this.dotGeo.dispose(); this.dotMat.dispose(); this.map.dispose(); this.mats.forEach((m) => m.dispose()) }
 }

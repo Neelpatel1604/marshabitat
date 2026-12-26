@@ -171,11 +171,10 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
       const first = (el: HTMLElement) => Number(el.classList.contains('on'))
       for (const el of els.sort((a, b) => first(b) - first(a))) {
         const i = Number(el.dataset.i)
-        if (trip) { const at = route.shown && range < 60000 ? route.spot(i, v) : null; if (at) v.project(cam); put(el, !!at, el.textContent ?? ''); continue }
-        const m = all[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
+        const m = trip ? trip.stops[i] : all[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
         v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
         const facing = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
-        v.project(cam); put(el, facing, m.name)
+        v.project(cam); put(el, facing, el.textContent ?? '')
       }
     }
     const busy = !planet.idle

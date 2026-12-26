@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadMissions, loadTrip, compass, lookingAt, position, step, type Stop } from './missions'
+import { apart, loadMissions, loadTrip, compass, lookingAt, position, step, type Stop } from './missions'
 
 describe('mission helpers', () => {
   it('names compass directions', () => {
@@ -27,11 +27,11 @@ describe('mission data', async () => {
     expect(stops.length).toBe(m.stops)
     expect(new Set(stops.map((s) => s.id)).size).toBe(stops.length)
     for (const s of stops) {
-      // No craft here ever got further than 60 km from where it landed.
-      expect(Math.hypot((s.lon - m.lon) * Math.cos((m.lat * Math.PI) / 180), s.lat - m.lat) * 59.274, s.id).toBeLessThan(60)
+      // No craft here ever got further than 60 km from where it landed. InSight also felt impacts far away.
+      if (!s.id.startsWith('impact-')) expect(apart(s, m), s.id).toBeLessThan(60000)
       for (const p of s.pictures) { expect(p.url).toMatch(/^https?:\/\//); expect(p.credit).toBeTruthy(); if (p.at !== null) expect(s.file).toBeTruthy() }
     }
-    for (const [lon, lat] of path) expect(Math.hypot((lon - m.lon) * Math.cos((m.lat * Math.PI) / 180), lat - m.lat) * 59.274).toBeLessThan(60)
+    for (const [lon, lat] of path) expect(apart({ lon, lat }, m)).toBeLessThan(60000)
     expect(m.named).toBe(stops.filter((s) => s.name).length)
   })
 })
