@@ -373,6 +373,17 @@ export class Planet {
     }
   }
 
+  /** What is drawn at a place right now, for tests: the tile's level, and the level of each picture and of the heights. */
+  shownAt(lon: number, lat: number) {
+    for (const t of this.live) {
+      if (!t.mesh?.visible) continue
+      const b = tileBox(t.id)
+      if (lon < b.west || lon >= b.east || lat < b.south || lat >= b.north) continue
+      return { tile: t.id.z, colour: t.layers.colour?.z, gray: t.layers.gray?.z, detail: t.layers.detail?.z, height: t.heightLevel }
+    }
+    return null
+  }
+
   /** Where a ray from the camera first meets the ground. */
   hit(eye: Vec3, dir: Vec3) {
     const at = (s: number) => {
