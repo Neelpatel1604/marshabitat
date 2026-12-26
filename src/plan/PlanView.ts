@@ -118,6 +118,13 @@ export class PlanView {
     const near = this.shown.map((s) => ({ s, d: dist(s.base, eye) })).sort((a, b) => a.d - b.d)
     const { marks } = planet
     let bars = 0, rings = 0, full = 0
+    const shade = this.aim(near.find((n) => !later.has(n.s.p.id)), sun, sky)
+    const map = this.sun.shadow.map?.depthTexture ?? null
+    marks.uShade.value = map
+    marks.uShadeM.value = this.sun.shadow.matrix
+    marks.uShadeOn.value = shade && map ? 1 : 0
+    // The picture exists only after its first frame.
+    if (shade && !map) this.onChange()
     const lists = new Map<string, { pieces: Piece[]; at: THREE.Matrix4[]; shadow: boolean }>()
     for (const { s, d } of near) {
       const { p } = s, info = CATALOG[p.kind], f = localFrame(p.lon, p.lat), a = (p.heading * Math.PI) / 180
@@ -155,7 +162,7 @@ export class PlanView {
           list.at.push(m)
         })
       }
-      if (d < Math.min(2e4, info.radius * 1200) && found) for (const b of info.shadow) {
+      if (d < Math.min(2e4, info.radius * 1200) && found && !(shade && map && shade(s.rel, info.radius))) for (const b of info.shadow) {
         if (bars >= 24) break
         const put = (v: Vec3, to: THREE.Vector3) => to.set(...([0, 1, 2].map((i) => rel[i] + x[i] * v[0] + f.up[i] * v[1] + z[i] * v[2]) as Vec3))
         put(b.a, marks.uBarA.value[bars]); put(b.b, marks.uBarB.value[bars])
@@ -174,7 +181,6 @@ export class PlanView {
     marks.uLamps.value = lamps.length
     marks.uNight.value = night
     this.batches.fill(lists)
-    this.aim(near.find(({ s }) => !later.has(s.p.id)), sun, sky)
     if (near.length) {
       // Reflections turn with the sun, so that the bright side of the sky is where it should be.
       const Y = new THREE.Vector3(...near[0].s.up), Z = new THREE.Vector3(...sun).cross(Y)
@@ -185,12 +191,15 @@ export class PlanView {
     return near.length ? near[0].d : Infinity
   }
 
-  /** Points the shadow picture at the nearest object. It is sharper up close, and covers more from further away. */
-  private aim(close: { s: Shown; d: number } | undefined, sun: Vec3, sky: Sky | null) {
+  /**
+   * Points the shadow picture at the nearest object. It is sharper up close, and covers more from further away.
+   * Gives a test for whether something is fully inside it, or null without one.
+   */
+  private aim(close: { s: Shown; d: number } | undefined, sun: Vec3, sky: Sky | null): ((at: Vec3, radius: number) => boolean) | null {
     const { shadow, target } = this.sun, on = !!close && close.d < 6000 && (!sky || sky.high > 0.03)
     this.sun.castShadow = on
     const dir = new THREE.Vector3(...sun)
-    if (!on) { this.sun.position.copy(dir).multiplyScalar(1000); target.position.set(0, 0, 0); return }
+    if (!on) { this.sun.position.copy(dir).multiplyScalar(1000); target.position.set(0, 0, 0); return null }
     const { s, d } = close, info = CATALOG[s.p.kind], size = Math.max(info.radius, info.height * 0.7)
     // Steps in size, so that edges do not crawl while the camera moves.
     const wide = 1.3 ** Math.ceil(Math.log(Math.min(420, Math.max(size * 1.7, d * 1.05))) / Math.log(1.3)), deep = wide * 2 + 60
@@ -203,6 +212,10 @@ export class PlanView {
       cam.updateProjectionMatrix()
       shadow.normalBias = (wide * 2 / SHADOW) * 1.4
       shadow.bias = -0.02 / deep
+    }
+    return (at, radius) => {
+      const q = new THREE.Vector3(...at).sub(c)
+      return q.addScaledVector(dir, -q.dot(dir)).length() + radius < wide * 0.97
     }
   }
 

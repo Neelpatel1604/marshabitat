@@ -44,6 +44,10 @@ const shadows = /* glsl */ `
   uniform int uBars;
   uniform vec3 uBarA[24], uBarB[24];
   uniform float uBarR[24];
+  // The shadow picture of objects near the camera, seen from the sun.
+  uniform highp sampler2DShadow uShade;
+  uniform mat4 uShadeM;
+  uniform float uShadeOn;
   // Lamps on buildings at night: place and reach. A reach below zero is a pink grow light.
   uniform int uLamps;
   uniform vec4 uLamp[16];
@@ -70,6 +74,13 @@ const shadows = /* glsl */ `
       s = max(dot(uBarA[i] + d * u - p, uSun), 0.0);
       float gap = length(p + uSun * s - uBarA[i] - d * u);
       light = min(light, smoothstep(uBarR[i] - 0.2 - s * 0.006, uBarR[i] + 0.2 + s * 0.006, gap));
+    }
+    vec3 q = (uShadeM * vec4(p, 1.0)).xyz;
+    if (uShadeOn > 0.0 && q.z < 1.0 && all(greaterThan(q.xy, vec2(0.004))) && all(lessThan(q.xy, vec2(0.996)))) {
+      vec2 t = 1.0 / vec2(textureSize(uShade, 0));
+      q.z -= 0.0004;
+      light = min(light, (texture(uShade, q) * 2.0 + texture(uShade, q + vec3(t.x, t.y * 0.4, 0.0)) + texture(uShade, q + vec3(-t.x * 0.4, t.y, 0.0))
+        + texture(uShade, q - vec3(t.x, t.y * 0.4, 0.0)) + texture(uShade, q - vec3(-t.x * 0.4, t.y, 0.0))) / 6.0);
     }
     return light;
   }
@@ -171,7 +182,7 @@ export const tileFragment = /* glsl */ `
     albedo = hue * mix(far, near, photo);
     vec3 n = normalize(vN);
     float day = daylight(vP);
-    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
@@ -286,7 +297,7 @@ export const roadFragment = /* glsl */ `
     if (edge < 0.02) discard;
     vec3 albedo = vec3(0.318, 0.148, 0.097) * tone;
     vec3 n = normalize(vN);
-    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     gl_FragColor = vec4(mix(lit, air(normalize(vP)) * day, f * 0.86), edge);
