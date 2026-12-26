@@ -46,6 +46,7 @@ function quality(r: Reading, src: Sources) {
 const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
 /** Phones show Explore as a sheet under the map. Matches the width in app.css. */
 const isPhone = () => innerWidth <= 700
+const wholePlanet = (lon: number) => ({ ...GLOBE, lon, range: isPhone() ? 1.15e7 : GLOBE.range })
 
 const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]
 /** Where most of a plan stands. */
@@ -53,7 +54,8 @@ const middle = (items: Placed[]) => (items.length ? { lon: mid(items.map((p) => 
 const isLine = (k: Kind | LinkKind): k is LinkKind => k in LINKS
 
 export function App() {
-  const orbit = useMemo(() => new OrbitView(), [])
+  // The side with the base sites faces you first. A narrow window looks from further out, to fit the planet.
+  const orbit = useMemo(() => { const o = new OrbitView(); o.view = wholePlanet(-172); return o }, [])
   const [src, setSrc] = useState<Sources | null>(null)
   const [error, setError] = useState('')
   const [read, setRead] = useState<Reading | null>(null)
@@ -193,7 +195,7 @@ export function App() {
     setTarget(null)
     if (i.id === 'site-EM-16') { go(PLACES[0]); return }
     if (i.id === 'base') { goToPlan({ items } as Plan); return }
-    const best = { mission: 5000, site: 60000, zone: 420000, name: Math.min(6e6, (i.size ?? 0) * 2600), ice: 40000, glacier: 40000, spot: 40000 }[i.kind]
+    const best = { mission: 5000, site: 60000, zone: 420000, name: Math.min(6e6, (i.size ?? 0) * 2600), ice: 40000, glacier: 40000, land: 16000, target: 60000, spot: 40000 }[i.kind]
     const range = Math.max(best, orbit.minRange(i.lon, i.lat), 3000)
     orbit.flyTo({ lon: i.lon, lat: i.lat, range, heading: 0, tilt: Math.min(range > 1e6 ? 0 : 40, maxTilt(range)) }, 3200)
   }
@@ -208,7 +210,7 @@ export function App() {
     const z = src?.zones[n], m = z && missions.all.find((x) => x.id === z.id)
     if (m) goMission(m); else { explore.hide(); go(PLACES[0]) }
   }
-  const goPlanet = () => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }
+  const goPlanet = () => { setTarget('planet'); orbit.flyTo(wholePlanet(orbit.view.lon), 2600) }
   const redraw = useCallback(() => orbit.onChange(), [orbit])
   const active = target ?? here
   const place = active === 'planet' ? 'Whole planet' : active?.name

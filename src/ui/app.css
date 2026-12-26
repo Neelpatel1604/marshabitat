@@ -44,6 +44,7 @@ h1 { font-size: 22px; font-weight: 800; line-height: 1.1; margin: 0 0 12px; text
 .markers .zone { --tone: #c9b3f0; }
 .markers .ice { --tone: #fff; }
 .markers .glacier { --tone: #7fd8c4; }
+.markers :is(.land, .target) { --tone: #ead9c2; }
 .markers .glacier:not(.many) i { inset: 13px; }
 .markers .glacier:not(.many) svg { width: 13px; height: 13px; }
 .markers :is(.base, .spot) { --tone: var(--rust); }
@@ -337,7 +338,7 @@ footer { grid-area: 2 / 1; }
 .mark.ice { background: #fff; }
 .mark.glacier { background: #7fd8c4; }
 .mark.sharp, .mark.sun { background: #ffffff1c; color: var(--ink); }
-.mark.name { background: #ffffff1c; color: var(--ink); }
+.mark:is(.name, .land, .target) { background: #ffffff1c; color: var(--ink); }
 .mark.heat { border-radius: 11px; background: linear-gradient(120deg, #cb6428, #c9d0d3 50%, #2a7cf0); }
 .mark.spot, .mark.base { background: var(--rust); color: #fff; }
 .doors { display: grid; gap: 8px; }

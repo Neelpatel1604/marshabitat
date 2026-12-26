@@ -3,7 +3,7 @@ import { loadPlaces, type Item, type Places } from './places'
 
 /** Kinds of marker that can be shown on the map. */
 export type Layer = 'missions' | 'sites' | 'names' | 'zones' | 'ice' | 'glaciers'
-export type Page = { at: 'home' | 'missions' | 'sites' | 'zones' | 'names' | 'ice' | 'sharp' } | { at: 'item'; item: Item } | { at: 'group'; items: Item[] }
+export type Page = { at: 'home' | 'missions' | 'sites' | 'zones' | 'names' | 'ice' | 'sharp' | 'lands' } | { at: 'item'; item: Item } | { at: 'group'; items: Item[] }
 
 interface State {
   open: boolean

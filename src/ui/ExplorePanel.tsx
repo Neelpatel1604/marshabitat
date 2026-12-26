@@ -9,7 +9,7 @@ import { IceKey, signed, type IceView } from './IcePanel'
 import { Icon, type IconName } from './Icons'
 import { lookOf } from './Markers'
 import { focus, MissionsPanel, years } from './MissionsPanel'
-import { COVERS, VIEWS } from './pictures'
+import { COVERS, LANDS, VIEWS } from './pictures'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 const RAD = Math.PI / 180
@@ -21,7 +21,7 @@ const far = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =
 /** Metres between heights at the finest map level of an area. */
 export const detailOf = (level: number) => (level >= 16 ? '2.5 m' : level >= 15 ? '5 m' : level >= 14 ? '10 m' : level >= 13 ? '20 m' : '40 m')
 
-const TITLES = { missions: 'Rovers and landers', sites: 'Places for a base', zones: 'NASA’s 2015 ideas', names: 'Named places', ice: 'Signs of ice', sharp: 'Sharpest ground' }
+const TITLES = { missions: 'Rovers and landers', sites: 'Places for a base', zones: 'NASA’s 2015 ideas', names: 'Named places', ice: 'Signs of ice', sharp: 'Sharpest ground', lands: 'Jezero’s old lake' }
 const LAYERS: { l: Layer; look: string; icon: IconName; name: string; line: string }[] = [
   { l: 'missions', look: 'mission', icon: 'rover', name: 'Rovers and landers', line: 'Where 17 of them came down' },
   { l: 'sites', look: 'site', icon: 'site', name: 'Places for a base', line: '7 on a 2021 Starship shortlist' },
@@ -54,7 +54,7 @@ const Row = ({ picture, icon, look = '', name, line, end, onClick }: { picture?:
   </button></li>
 )
 const ItemRow = ({ i, end, onOpen }: { i: Item; end?: string; onOpen: (i: Item) => void }) => (
-  <Row picture={i.kind === 'mission' ? COVERS[i.id] : VIEWS[i.id]} icon={lookOf(i)} look={i.id === 'base' ? 'base' : i.kind} name={i.name} line={i.mission ? missionLine(i.mission) : i.line} end={end} onClick={() => onOpen(i)} />
+  <Row picture={i.kind === 'mission' ? COVERS[i.id] : VIEWS[i.id] ?? LANDS[i.id]} icon={lookOf(i)} look={i.id === 'base' ? 'base' : i.kind} name={i.name} line={i.mission ? missionLine(i.mission) : i.line} end={end} onClick={() => onOpen(i)} />
 )
 const missionLine = (m: Mission) => `${years(m)}${m.km ? `, ${num(m.km, m.km < 1 ? 1 : 0)} km` : ''}`
 const mission = (m: Mission): Item => ({ id: m.id, kind: 'mission', name: m.name, lon: m.lon, lat: m.lat, line: '', mission: m })
@@ -178,6 +178,8 @@ function PageOf({ page, ...p }: Props & { page: Page }) {
         <Chips label="Which ones" list={KINDS} on={kind} pick={setKind} />
         {!all.length && loading}
         <ul className="rows mission-list">{shown.map((m) => <Row key={m.id} picture={COVERS[m.id]} icon={m.kind} look="mission" name={m.name} line={missionLine(m)} end={m.other ? m.status.split(/[;,]/)[0] : `${num(m.pictures)} pictures`} onClick={() => p.onOpen(mission(m))} />)}</ul>
+        {kind === 'all' && places && <><h3>Where two were aimed</h3><p className="soft">Planned landing areas. No craft stood at these points.</p>
+          <ul className="rows">{places.targets.map((i) => <ItemRow key={i.id} i={i} onOpen={p.onOpen} />)}</ul></>}
       </>}
       {page.at === 'sites' && <>
         <p className="soft">Seven places from a 2021 study written with SpaceX. SpaceX hasn’t said which one it will use.</p>
@@ -189,7 +191,12 @@ function PageOf({ page, ...p }: Props & { page: Page }) {
         <Switch on={layers.zones} name="Show them on the map" line="48 round markers" icon="zone" look="zone" onChange={() => toggle('zones')} />
         {places ? <ul className="rows">{places.zones.map((i) => <Row key={i.id} icon="zone" look="zone" name={i.name} line={short(i.lon, i.lat)} onClick={() => p.onOpen(i)} />)}</ul> : loading}
       </>}
+      {page.at === 'lands' && <>
+        <p className="soft">Perseverance explores a crater that once held a lake. These are the parts of it that NASA’s Mars Trek points out.</p>
+        {places ? <ul className="rows">{places.lands.map((i) => <ItemRow key={i.id} i={i} onOpen={p.onOpen} />)}</ul> : loading}
+      </>}
       {page.at === 'names' && <>
+        {places && group === 'all' && <ul className="rows"><Row picture={LANDS['land-western-delta-deposit']} icon="name" look="name" name={TITLES.lands} line="7 parts of the crater Perseverance explores" onClick={() => go({ at: 'lands' })} /></ul>}
         <Chips label="Kind of place" list={GROUPS} on={group} pick={(g) => { setGroup(g); setMost(60) }} />
         {places ? <><p className="soft count" role="status">{num(names.length)} places, largest first</p>
           <ul className="rows">{names.slice(0, most).map((i) => <ItemRow key={i.id} i={i} onOpen={p.onOpen} />)}</ul>
@@ -220,10 +227,12 @@ function ItemCard({ i, base, iceOn, onIce, onFly, onClose }: Props & { i: Item }
   const zone = i.kind === 'name' && (i.size ?? 0) > 60
   useEffect(() => { let on = true; loadIce().then((m) => { if (on) setMap(m) }, () => { if (on) setMap('failed') }); return () => { on = false } }, [])
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(''), 1800); return () => clearTimeout(t) }, [copied])
+  const picture = LANDS[i.id === 'name-Jezero' ? 'land-jezero-crater' : i.id]
   const d = far(i, base), values = map && map !== 'failed' ? map.at(i.lon, i.lat) : null
   return (
     <div className="page item">
       <Head title={i.name} line={i.line} onBack={back} onClose={onClose} />
+      {picture && <figure className="cover"><img src={picture} alt={`${i.name}`} width={720} height={405} /><figcaption>From NASA’s Mars Trek</figcaption></figure>}
       {i.note && <p>{i.note}</p>}
       {i.origin && <p className="soft">Name: {i.origin}</p>}
       <div className="where"><span><b>{position(i.lon, i.lat)}</b><small>{d < 1 ? 'At the base' : `${num(d)} km from the base`}</small></span>

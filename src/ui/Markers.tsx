@@ -8,13 +8,15 @@ import { ICONS, type IconName } from './Icons'
 /** What the map says on every frame it draws. */
 export interface Frame { /** Pixel of a place on the ground, or null when it is out of sight. */ at: (lon: number, lat: number) => [x: number, y: number] | null; lon: number; lat: number; range: number; width: number; height: number }
 
-export const LOOK: Record<Kind, IconName> = { mission: 'rover', site: 'site', zone: 'zone', name: 'name', ice: 'ice', glacier: 'glacier', spot: 'zone' }
+export const LOOK: Record<Kind, IconName> = { mission: 'rover', site: 'site', zone: 'zone', name: 'name', ice: 'ice', glacier: 'glacier', land: 'name', target: 'zone', spot: 'zone' }
 export const lookOf = (i: Item): IconName => (i.id === 'base' ? 'base' : i.kind === 'mission' ? i.mission!.kind : LOOK[i.kind])
 
-const MANY: Record<Kind, string> = { mission: 'rovers and landers', site: 'places for a base', zone: 'NASA ideas', name: 'places', ice: 'icy craters', glacier: 'glacier-like shapes', spot: 'places' }
+const MANY: Record<Kind, string> = { mission: 'rovers and landers', site: 'places for a base', zone: 'NASA ideas', name: 'places', ice: 'icy craters', glacier: 'glacier-like shapes', land: 'parts of Jezero', target: 'planned landing areas', spot: 'places' }
 const RAD = Math.PI / 180
 /** Markers nearer to each other than this many pixels become one. */
 const CLOSE = 36
+/** Parts of one crater only show from this near, in metres. */
+const LANDS_FROM = 2.5e5
 /** Parts of the page that lie over the map, where no name should go. */
 const COVERS = '.tools > div, .open-explore, .hint, .corner > *, .explore'
 const unit = (lon: number, lat: number) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
@@ -36,7 +38,7 @@ export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: Re
       ...(chosen && chosen.kind !== 'mission' ? [chosen] : []),
       ...(lon !== undefined && lat !== undefined ? [{ id: 'base', kind: 'spot', name: 'Your base', lon, lat, line: 'The plan you are working on' } as Item] : []),
       ...(layers.missions ? all.map(missionItem) : []), ...(layers.sites ? sites : []),
-      ...(layers.ice && places ? places.ice : []), ...(layers.zones && places ? places.zones : []), ...(layers.glaciers && places ? places.glaciers : []),
+      ...(layers.ice && places ? places.ice : []), ...(layers.zones && places ? places.zones : []), ...(layers.glaciers && places ? places.glaciers : []), ...(layers.names && places ? places.lands.slice(1) : []),
     ].filter((i, n) => !n || i.id !== chosen?.id)
     // The best known names get their place first, then the largest.
     // Light and dark areas are only patches of dust, so their names stay off the map.
@@ -67,6 +69,7 @@ export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: Re
       shown.clear()
       const spots: Spot[] = [], eye = unit(f.lon, f.lat), limit = 3396190 / (3396190 + f.range) - 0.1
       for (const i of list) {
+        if (i.kind === 'land' && f.range > LANDS_FROM && i.id !== chosen?.id) continue
         const u = unit(i.lon, i.lat)
         if (u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2] < limit) continue
         const p = f.at(i.lon, i.lat)
