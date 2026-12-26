@@ -15,6 +15,7 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [7. Save, compare, polish](step-7-save-compare-polish.md) | Keep and compare plans, on any device | Done |
 | [8. Real photos](step-8-real-photos.md) | Sharper ground round the base and real sky colours | Done |
 | [9. Rover paths](step-9-rover-paths.md) | Every rover's path, stops and pictures | Done |
+| [10. Clear ground](step-10-clear-ground.md) | Sharp, real ground from every height | In progress |
 | [11. Explore](step-11-explore.md) | Find and open everything on the map, with search and layers | Done |
 
 The sources behind the numbers are in [research.md](../research.md).
