@@ -4,7 +4,7 @@ import {
   ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
   type TileId, type Uv, type Vec3,
 } from './geo'
-import { CELLS, decodeHeights, resample, SIDE } from './heights'
+import { alike, CELLS, decodeHeights, resample, SIDE } from './heights'
 import { skyFragment, skyVertex, tileFragment, tileVertex } from './shaders'
 import type { ImageSource, Sources } from './sources'
 
@@ -34,8 +34,6 @@ interface Tile {
 const MAX_REQUESTS = 10
 /** A tile is divided once it covers more than this many screen pixels. */
 const SPLIT = 560
-/** Level 8 is divided sooner, because its children are the first with close photos. */
-const PHOTO_SPLIT = 260
 const N = CELLS + 1
 
 function sharedIndex() {
@@ -117,7 +115,7 @@ export class Planet {
     return {
       id, parent, centre, level0: parent?.level0 ?? 0, children: null, state: 'idle', heights: null, heightLevel: 0, layers: {}, mesh: null,
       radius: id.z === 0 ? RADIUS * 1.5 : tileMetres(id.z) * 0.75 + 3000 / 2 ** Math.max(0, id.z - 7),
-      maxLevel: overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : deepest,
+      maxLevel: Math.max(deepest, overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : 0),
       used: 0, priority: 0, retryAt: 0,
     }
   }
@@ -138,8 +136,8 @@ export class Planet {
     this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.m)
     const focal = pixelHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
-    // Photos start at level 9, which replaces level 8 at about this distance.
-    this.shared.uFade.value = (tileMetres(8) * focal) / PHOTO_SPLIT
+    // Below the first level with photos there is only the planet map. That is drawn beyond about this distance.
+    this.shared.uFade.value = (tileMetres(this.src.gray.minLevel - 1) * focal) / SPLIT
     const r = Math.hypot(...cam)
     // Ground beyond this distance is hidden by the curve of the planet, allowing for tall mountains.
     const horizon = Math.sqrt(Math.max(0, r * r - (RADIUS - 8200) ** 2)) + 420000
@@ -174,7 +172,7 @@ export class Planet {
     t.used = this.frame
     const d = Math.max(1, this.distance(t, cam) - t.radius * 0.72)
     if (t.state !== 'ready') { this.want(t, d); return }
-    if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > (t.id.z === 8 ? PHOTO_SPLIT : SPLIT)) {
+    if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > SPLIT) {
       if (!t.children) {
         const { z, x, y } = t.id
         t.children = [0, 1, 2, 3].map((i) => this.make({ z: z + 1, x: x * 2 + (i & 1), y: y * 2 + (i >> 1) }, t))
@@ -218,12 +216,15 @@ export class Planet {
   }
 
   private async loadHeights(t: Tile) {
-    for (let z = Math.min(t.id.z, this.src.heights.maxLevel); z >= 0; z--) {
+    const more = this.src.relief
+    for (let z = Math.min(t.id.z, Math.max(this.src.heights.maxLevel, more?.maxLevel ?? 0)); z >= 0; z--) {
       // A parent already knows that nothing finer exists above its own source level.
       if (t.parent && z < t.id.z && z > t.parent.heightLevel) continue
-      const p = await this.src.heights.get(z === t.id.z ? t.id : ancestor(t.id, z))
-      if (!p) continue
-      const h = decodeHeights(p.bytes, p.extra[0], p.extra[1])
+      const id = z === t.id.z ? t.id : ancestor(t.id, z), p = await this.src.heights.get(id)
+      const h = p ? decodeHeights(p.bytes, p.extra[0], p.extra[1]) : more && z >= more.minLevel && z <= more.maxLevel ? await more.get(id) : null
+      if (!h) continue
+      // The online heights hold some tiles of other places. The ground of the tile above shows which.
+      if (!p && z === t.id.z && t.parent && !alike(h, resample(t.parent.heights!, uvInAncestor(t.id, z - 1)))) continue
       return { data: z === t.id.z ? h : resample(h, uvInAncestor(t.id, z)), level: z }
     }
     throw new Error('No height data')
