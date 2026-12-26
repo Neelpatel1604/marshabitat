@@ -121,7 +121,7 @@ def drive_line(d, path):
 
 def craft(o):
     """One of the other craft, as a mission with a single stop."""
-    stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
+    stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft", "Success")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
     return {**o, "kind": "lander"}, [stop], [{**p, "stop": o["id"], "camera": "Seen from orbit" if p.get("view") == "orbit" else p.get("camera")} for p in o["pictures"]], []
 
 
