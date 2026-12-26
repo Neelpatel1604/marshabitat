@@ -44,6 +44,10 @@ const shadows = /* glsl */ `
   uniform int uBars;
   uniform vec3 uBarA[24], uBarB[24];
   uniform float uBarR[24];
+  // The shadow picture of objects near the camera, seen from the sun.
+  uniform highp sampler2DShadow uShade;
+  uniform mat4 uShadeM;
+  uniform float uShadeOn;
   // Lamps on buildings at night: place and reach. A reach below zero is a pink grow light.
   uniform int uLamps;
   uniform vec4 uLamp[16];
@@ -70,6 +74,13 @@ const shadows = /* glsl */ `
       s = max(dot(uBarA[i] + d * u - p, uSun), 0.0);
       float gap = length(p + uSun * s - uBarA[i] - d * u);
       light = min(light, smoothstep(uBarR[i] - 0.2 - s * 0.006, uBarR[i] + 0.2 + s * 0.006, gap));
+    }
+    vec3 q = (uShadeM * vec4(p, 1.0)).xyz;
+    if (uShadeOn > 0.0 && q.z < 1.0 && all(greaterThan(q.xy, vec2(0.004))) && all(lessThan(q.xy, vec2(0.996)))) {
+      vec2 t = 1.0 / vec2(textureSize(uShade, 0));
+      q.z -= 0.0004;
+      light = min(light, (texture(uShade, q) * 2.0 + texture(uShade, q + vec3(t.x, t.y * 0.4, 0.0)) + texture(uShade, q + vec3(-t.x * 0.4, t.y, 0.0))
+        + texture(uShade, q - vec3(t.x, t.y * 0.4, 0.0)) + texture(uShade, q - vec3(-t.x * 0.4, t.y, 0.0))) / 6.0);
     }
     return light;
   }
@@ -111,38 +122,67 @@ export const tileFragment = /* glsl */ `
   }
   varying vec2 vUv; varying vec3 vN; varying vec3 vP;
   vec2 at(vec3 t) { return vUv * t.x + t.yz; }
+  /** Red and green of a photo. When it is enlarged past its own dots, curved steps between them replace straight ones. */
+  vec3 smoothly(sampler2D map, vec2 uv, float zoom) {
+    vec3 plain = texture2D(map, uv).rgb;
+    if (zoom > 0.75) return plain;
+    vec2 size = vec2(textureSize(map, 0)), p = uv * size - 0.5, f = fract(p), i = floor(p) + 0.5;
+    // Catmull-Rom weights, read as 3 by 3 blends.
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2, a = (i - 1.0) / size, b = (i + w2 / w12) / size, c = (i + 2.0) / size;
+    vec3 sum = (textureLod(map, vec2(a.x, b.y), 0.0).rgb * w0.x + textureLod(map, b, 0.0).rgb * w12.x + textureLod(map, vec2(c.x, b.y), 0.0).rgb * w3.x) * w12.y
+      + textureLod(map, vec2(b.x, a.y), 0.0).rgb * w12.x * w0.y + textureLod(map, vec2(b.x, c.y), 0.0).rgb * w12.x * w3.y;
+    // The corners are left out, as they weigh next to nothing.
+    sum /= w12.x * w12.y + (w0.x + w3.x) * w12.y + w12.x * (w0.y + w3.y);
+    return mix(max(sum, 0.0), plain, smoothstep(0.5, 0.75, zoom));
+  }
+  /** Photo dots per screen pixel, across the direction in which there are fewest. */
+  float dots(vec2 uv, vec2 size) { vec2 x = dFdx(uv) * size, y = dFdy(uv) * size; return sqrt(min(dot(x, x), dot(y, y))); }
   void main() {
     float dist = length(vP);
     // Photos fade in with distance, so there is no line where they begin.
     float photo = 1.0 - smoothstep(uFade * 0.75, uFade, dist);
     vec3 albedo = texture2D(uColor, at(uColorUv)).rgb;
-    vec2 gf = texture2D(uGray, at(uGrayUv)).rg;
+    vec2 gq = at(uGrayUv), q = at(uDetailUv), gs = vec2(textureSize(uGray, 0)), ds = vec2(textureSize(uDetail, 0));
+    float gz = dots(gq, gs), dz = dots(q, ds);
+    vec2 gf = smoothly(uGray, gq, gz).rg;
     float g = gf.r;
-    float tone = g / uGrayMean;
-    // Black means no photo. Keep the planet map there.
-    float have = smoothstep(0.02, 0.10, g) * mix(1.0, gf.g, uGrayFade) * uGrayMix;
-    vec2 q = at(uDetailUv);
-    vec2 px = 3.0 / vec2(textureSize(uDetail, 0));
-    float d = texture2D(uDetail, q).r;
+    // The same photo a little blurred and very blurred, to bring out edges (a mild unsharp mask).
+    float glod = max(log2(max(gz, 1e-3)), 0.0), soft = textureLod(uGray, gq, glod + 1.3).r, wide = textureLod(uGray, gq, max(glod + 2.0, 4.0)).r;
+    // Black means no photo, unless the ground around it has one: then it is a deep shadow. Keep the planet map where there is none.
+    float real = smoothstep(0.02, 0.10, g), have = max(real, smoothstep(0.30, 0.36, wide)) * mix(1.0, gf.g, uGrayFade) * uGrayMix;
+    float tone = (g + (clamp(g - soft, -0.12, 0.12) * 0.55 + clamp(g - wide, -0.2, 0.2) * 0.35) * smoothstep(0.35, 0.42, wide)) / uGrayMean;
+    vec2 px = 3.0 / ds;
+    vec3 rgb = smoothly(uDetail, q, dz).rgb;
+    float d = dot(rgb, vec3(0.3, 0.6, 0.1));
     // Black means no photo here. Stay a few pixels clear of that edge.
     float edge = min(min(texture2D(uDetail, q + px).r, texture2D(uDetail, q - px).r),
                      min(texture2D(uDetail, q + vec2(px.x, -px.y)).r, texture2D(uDetail, q + vec2(-px.x, px.y)).r));
     float fine = smoothstep(0.10, 0.15, min(d, edge)) * uDetailMix;
-    tone = mix(tone, d / uDetailMean, fine);
+    float dlod = max(log2(max(dz, 1e-3)), 0.0);
+    tone = mix(tone, (d + clamp(d - textureLod(uDetail, q, dlod + 1.3).r, -0.12, 0.12) * 0.45 * step(0.12, edge)) / uDetailMean, fine);
     photo *= max(have, fine);
     // Up close the photos supply light and dark, and the planet map only supplies some hue.
     // The source map is pale, so its contrast and colour are strengthened a little.
     vec3 grey = vec3(0.3, 0.6, 0.1);
     float close = 1.0 - smoothstep(uFade * 0.5, uFade * 6.0, dist);
     float lum = max(dot(albedo, grey), 0.02);
-    vec3 hue = max(mix(vec3(1.0), albedo / lum, 1.32), 0.0);
+    // The planet map's colour is much coarser than its light and dark, so under sharp photos only its broad colour is used.
+    vec3 broad = textureLod(uColor, at(uColorUv), 4.0).rgb;
+    float wideLum = max(dot(broad, grey), 0.05), broadly = max(photo, close);
+    vec3 hue = max(mix(vec3(1.0), mix(albedo / lum, broad / wideLum, broadly), mix(1.32, 1.1, broadly)), 0.0);
     hue = mix(hue, vec3(1.63, 0.80, 0.45), close * 0.72);
+    // Where the sharp photo has colour, it says how the ground differs from its surroundings. Grey photos change nothing.
+    hue *= mix(vec3(1.0), clamp(rgb / max(d, 0.05), 0.5, 1.6), fine);
     float far = 0.80 * lum * pow(lum / 0.34, mix(0.75, 0.95, close));
+    // Holes in the photos are filled from the planet map, which was lit from another side. Its glare and overall
+    // brightness are evened out there so that they fit the photos around them, except on the white polar caps.
+    far = mix(far, 0.19 * (1.0 + 2.5 * clamp(lum - wideLum, -0.08, 0.08)), close * (1.0 - smoothstep(0.42, 0.55, wideLum) * smoothstep(0.85, 0.93, abs(normalize(vP - uCentre).y))));
     float near = 0.19 * pow(clamp(tone, 0.2, 2.4), 1.35);
     albedo = hue * mix(far, near, photo);
     vec3 n = normalize(vN);
     float day = daylight(vP);
-    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
@@ -257,7 +297,7 @@ export const roadFragment = /* glsl */ `
     if (edge < 0.02) discard;
     vec3 albedo = vec3(0.318, 0.148, 0.097) * tone;
     vec3 n = normalize(vN);
-    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     gl_FragColor = vec4(mix(lit, air(normalize(vP)) * day, f * 0.86), edge);

@@ -6,7 +6,7 @@ What we know about putting the app on a public website. Checked on 25 December 2
 
 | | Phone version | Full version |
 |---|---|---|
-| Size | About 156 MB, all in one folder | App plus 351 MB of map tiles |
+| Size | About 262 MB, all in one folder | App plus 1.04 GB of map tiles |
 | Contacts other servers | No | Yes: NASA Trek for planet colour, Esri for close photos |
 | Close photos | Only around Erebus Montes | Whole planet |
 

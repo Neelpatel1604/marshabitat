@@ -24,7 +24,7 @@ from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
 from common import *
-from grid import Grid, packed_heights, sample_mola
+from grid import Grid, packed_heights, sample_planet
 
 CACHE = ROOT / "data" / "sites"
 DATA = ROOT / "src" / "missions" / "data"
@@ -308,7 +308,7 @@ def lay(g, name, feather, sink=None):
 def heights(site, pts, k, box):
     r7 = tile_range(7, *box)
     reg = Grid(13, *[q * 64 for q in r7])
-    reg.v = sample_mola(reg.lons, reg.lats, order=3)
+    reg.v = sample_planet(reg.lons, reg.lats)
     # Only the part near the path is asked for, on whole level 11 tiles.
     r11 = tile_range(11, *box)
     part = Grid(13, *[q * 4 for q in r11])

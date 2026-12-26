@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
@@ -9,10 +8,11 @@ import type { Sky } from '../mars/light'
 import { roadFragment, roadVertex } from '../mars/shaders'
 import { CATALOG, type Placed } from './catalog'
 import { LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
+import { readModel, type Piece } from './models/library'
 import type { Shown } from './PlanView'
 import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, shift, walk, type Profile } from './route'
 
-const FILES = import.meta.glob<string>('./lines/*.glb', { query: '?url&no-inline', import: 'default', eager: true })
+const FILES = import.meta.glob<string>('./lines/*.{bin,glb}', { query: '?url&no-inline', import: 'default', eager: true })
 /** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
 const SPAN = { cable: 8, water: 6, gas: 6 }, HIGH = { cable: 1.7, water: 0.95, gas: 0.95 }
 /** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
@@ -24,7 +24,7 @@ const ACROSS = [[-5.5, -0.2], [-5.0, 0.16], [-4.6, 0.3], [-4.2, 0.17], [-3.8, 0.
 
 interface Part { name: string; at: Vec3; turn: THREE.Quaternion; stretch: number; size: number }
 interface Built { key: string; ground: number[]; parts: Part[]; strip: Vec3[]; steep: boolean[]; cast: string; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
-type Pieces = Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>
+type Pieces = Map<string, Piece[]>
 interface Batch { meshes: THREE.InstancedMesh[]; room: number }
 
 interface Streak { from: Spot; to: Spot; width: number; dark: number }
@@ -76,20 +76,11 @@ export class LinkView {
   private load(k: LinkKind) {
     if (this.models.has(k)) return
     this.models.set(k, null)
-    ;(async () => {
-      const r = await fetch(FILES[`./lines/${k}.glb`])
-      if (!r.ok) throw new Error(`Parts for ${k}: ${r.status}`)
-      const scene = (await new GLTFLoader().parseAsync(await r.arrayBuffer(), '')).scene, out: Pieces = new Map()
-      scene.updateMatrixWorld(true)
-      for (const node of scene.children) {
-        const list: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = []
-        node.traverse((o) => { if (o instanceof THREE.Mesh) list.push({ geometry: o.geometry, material: o.material as THREE.Material }) })
-        out.set(node.name, list)
-      }
-      this.models.set(k, out)
+    readModel(FILES[`./lines/${k}.bin`] ?? FILES[`./lines/${k}.glb`], `parts for ${k}`, true).then((m) => {
+      this.models.set(k, m)
       this.anchor = null
       this.onChange()
-    })().catch((e: Error) => this.onError(e))
+    }).catch((e: Error) => this.onError(e))
   }
 
   /** Everything needed to draw one line, worked out from the ground as it is loaded now. */
@@ -322,7 +313,7 @@ export class LinkView {
       if (!list) lists.set(k, (list = []))
       list.push(p)
     }
-    const m = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3()
+    const m = new THREE.Matrix4(), full = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3()
     for (const [k, b] of this.batches) if (!lists.has(k)) for (const x of b.meshes) x.count = 0
     for (const [k, list] of lists) {
       const [kind, name] = k.split('/') as [LinkKind, string], pieces = this.models.get(kind)?.get(name)
@@ -331,12 +322,12 @@ export class LinkView {
       if (!b || b.room < list.length) {
         for (const x of b?.meshes ?? []) { this.parts.remove(x); x.dispose() }
         const room = Math.ceil(list.length * 1.5) + 8
-        b = { room, meshes: pieces.map((q) => { const x = new THREE.InstancedMesh(q.geometry, q.material, room); x.frustumCulled = false; this.parts.add(x); return x }) }
+        b = { room, meshes: pieces.map((q) => { const x = new THREE.InstancedMesh(q.geometry, q.material, room); x.frustumCulled = false; x.castShadow = q.casts; x.receiveShadow = true; this.parts.add(x); return x }) }
         this.batches.set(k, b)
       }
       list.forEach((p, i) => {
         m.compose(at.set(p.at[0] - eye[0], p.at[1] - eye[1], p.at[2] - eye[2]), p.turn, size.set(p.size, p.size, p.size * p.stretch))
-        for (const x of b.meshes) x.setMatrixAt(i, m)
+        b.meshes.forEach((x, j) => x.setMatrixAt(i, full.multiplyMatrices(m, pieces[j].matrix)))
       })
       for (const x of b.meshes) { x.count = list.length; x.instanceMatrix.needsUpdate = true }
     }
@@ -407,7 +398,7 @@ export class LinkView {
   dispose() {
     for (const id of [...this.built.keys()]) this.forget(id)
     for (const b of this.batches.values()) for (const m of b.meshes) m.dispose()
-    for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) { q.geometry.dispose(); q.material.dispose() }
+    for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
     for (const o of [this.thin, this.bold]) { o.geometry.dispose(); o.material.dispose() }
     this.roadMat?.dispose(); this.shadeMat.dispose()
   }

@@ -1,0 +1,48 @@
+# Pending: start here next time
+
+Paused on 26 December 2026. Branch `feat/detail-and-explore`. The app runs and all 187 unit tests pass.
+
+## 1. 3D models
+
+How to build one is in [models/README.md](../../models/README.md). Limit: 220,000 triangles per object.
+
+| Object | State | Next |
+|---|---|---|
+| Starship, robots, habitat | New, seen in the app on a laptop | Starship looks brown and dark, not like steel. The soil block under the habitat looks too large |
+| Solar field | New, seen in the app | Rebuild with the new tint, new button picture |
+| Power cables | New | Check in the app |
+| Reactor | Built | Review it, then update its shadow bars in `catalog.ts` |
+| Landing pad, greenhouse, storage, ice well, rover, digger | Code written | Build and check |
+| Fuel plant, tanks, garage | Code written, too heavy (339k, 241k, 291k) | Trim, build and check |
+| Roads, water and gas pipes | Code written | Build and check |
+
+After that: delete the old `.glb` files, check night, frame rate and the lighter phone set.
+
+## 2. Clear ground
+
+Details in [step 10](step-10-clear-ground.md).
+
+- Finish `pipeline/build_close.py`: sharp photos and real colour for the base and the landing places. They are downloaded.
+- Rebuild the mission heights, so no step shows at their edges. Check the rover heights again.
+- The 200 km view loads slower than before (4 to 7 seconds).
+- The app still says "a height every 1.9 km" for the planet. It is 163 m now where loaded.
+
+## 3. Explore
+
+Details in [step 11](step-11-explore.md).
+
+- `explore.mjs` passes on phone size. The small phone size needs another run.
+- Run the 10 other browser scripts again, since the controls changed.
+- One place picture (EM-15) is black.
+
+## 4. Before merging
+
+- Run every script in `scripts/`, on laptop and phone. `safety.mjs` was unsteady on phone.
+- Build the phone version (256 MB at most) and update the phone link.
+- Back up `public/tiles` and `../mars-data`. They are only on one laptop.
+
+## Done
+
+- One plan following SpaceX, no more three views.
+- Rover data checked against Mars Trek: [verify-trek.md](../verify-trek.md).
+- Where data is stored and how to grow: [data.md](../data.md).

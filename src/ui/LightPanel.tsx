@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { clock, dayAt, SEASONS, skyAt, type Light, type Season } from '../mars/light'
+import { Icon } from './Icons'
 
 interface Props { light: Light; at: { lon: number; lat: number }; haze: number; onLight: (l: Light) => void; onClose: () => void }
 /** Seconds for one Mars day while playing. */
@@ -22,7 +23,7 @@ export function LightPanel({ light, at, haze, onLight, onClose }: Props) {
   const { rise, set, share } = dayAt(light, at.lat, haze), high = Math.round((Math.asin(skyAt(light, at.lon, at.lat, haze).high) * 180) / Math.PI)
   return (
     <section className="card light" aria-label="Light">
-      <div className="top"><h2>{clock(light.hour)}</h2><span className="soft">{high > 0 ? `Sun ${high}° up` : high > -8 ? 'Twilight' : 'Night'}</span><button className="x" onClick={onClose} aria-label="Back to the usual light">×</button></div>
+      <div className="top"><h2>{clock(light.hour)}</h2><span className="soft">{high > 0 ? `Sun ${high}° up` : high > -8 ? 'Twilight' : 'Night'}</span><button className="x" onClick={onClose} aria-label="Back to the usual light"><Icon name="close" /></button></div>
       <div className="hour">
         <button onClick={() => setPlaying(!playing)}>{playing ? 'Stop' : 'Play a day'}</button>
         <input id="hour" type="range" min={0} max={23.75} step={0.25} value={light.hour} aria-label="Time of day" aria-valuetext={clock(light.hour)} onChange={(e) => { setPlaying(false); onLight({ ...light, hour: Number(e.target.value) }) }} />

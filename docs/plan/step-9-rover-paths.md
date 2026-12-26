@@ -1,6 +1,6 @@
 # Step 9: rover paths and pictures
 
-Status: built, waiting to be merged.
+Status: done.
 
 Shows what NASA's Mars Trek shows when you add a landing site, and more: the path a rover drove, every stop on it with its exact position, and the pictures taken from there.
 

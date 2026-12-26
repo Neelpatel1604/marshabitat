@@ -5,6 +5,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage(), errors = []
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -44,7 +45,7 @@ check('what comes later is a faint name with its year', (await page.$$eval('.pin
 /** The map around a spot, as raw pixels, without names or panels. */
 const look = async (p) => {
   const [x, y] = await page.evaluate((q) => window.mars.at(q.lon, q.lat), p)
-  const style = await page.addStyleTag({ content: '.pins, .corner, .tools, header { visibility: hidden !important } .pins * { visibility: hidden !important }' })
+  const style = await page.addStyleTag({ content: '.pins, .markers, .corner, .tools, header { visibility: hidden !important } .pins * { visibility: hidden !important }' })
   const shot = await page.screenshot({ encoding: 'base64', clip: { x: x - 14, y: y - 18, width: 28, height: 28 } })
   await style.evaluate((e) => e.remove())
   return page.evaluate(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(0, 0, c.width, c.height).data] }, shot)

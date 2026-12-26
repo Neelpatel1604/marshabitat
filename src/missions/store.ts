@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { loadMissions, loadTrip, type Mission, type Trip } from './missions'
 
 interface State {
-  /** Whether missions are shown on the map at all. */
+  /** Whether one mission's path is on the map. */
   open: boolean
   all: Mission[]
   mission: Mission | null
@@ -12,7 +12,8 @@ interface State {
   /** Step through every drive stop, not only the named places. */
   every: boolean
   failed: boolean
-  show: () => void
+  /** Loads the list of missions. */
+  load: () => void
   hide: () => void
   choose: (m: Mission | null) => Promise<Trip | null>
   goStop: (i: number | null) => void
@@ -21,13 +22,14 @@ interface State {
 
 export const useMissions = create<State>((set, get) => ({
   open: false, all: [], mission: null, trip: null, stop: null, every: false, failed: false,
-  show() {
-    set({ open: true, failed: false })
-    if (!get().all.length) loadMissions().then((all) => set({ all }), () => set({ failed: true }))
+  load() {
+    if (get().all.length) return
+    set({ failed: false })
+    loadMissions().then((all) => set({ all }), () => set({ failed: true }))
   },
   hide: () => set({ open: false, mission: null, trip: null, stop: null }),
   async choose(mission) {
-    set({ mission, trip: null, stop: null, every: false, failed: false })
+    set({ open: !!mission, mission, trip: null, stop: null, every: false, failed: false })
     if (!mission) return null
     try {
       const trip = await loadTrip(mission.id)

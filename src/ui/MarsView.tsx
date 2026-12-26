@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
 import type { IceMap } from '../mars/ice'
@@ -9,8 +9,6 @@ import { useMissions } from '../missions/store'
 import { skyAt, type Light } from '../mars/light'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
-import type { Mission } from '../missions/missions'
-import { LABELS } from '../places'
 import { CATALOG, title } from '../plan/catalog'
 import type { GroundOf, Warning } from '../plan/checks'
 import { type Link } from '../plan/links'
@@ -18,6 +16,7 @@ import { LinkView } from '../plan/LinkView'
 import { PlanView } from '../plan/PlanView'
 import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
+import type { Frame } from './Markers'
 
 /** Which part of the plan has landed, for the year being looked at. */
 export interface Now { later: Map<string, number>; links: Link[]; building: Set<string> }
@@ -28,10 +27,10 @@ export const PLACE_RANGE = 60000
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; onMission: (m: Mission) => void }
-type Boxes = { labels: React.RefObject<HTMLDivElement | null>; pins: React.RefObject<HTMLDivElement | null>; marks: React.RefObject<HTMLDivElement | null> }
+interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; /** Told where things are on every frame, for the markers. */ onFrame: RefObject<((f: Frame) => void) | null>; children: ReactNode }
+type Boxes = { pins: React.RefObject<HTMLDivElement | null>; marks: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, labels, pins, marks }: Props & Boxes) {
+function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks }: Omit<Props, 'children'> & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
   const { items, selected, tool } = usePlan()
   const hidden = useMemo(() => new Set(later.keys()), [later])
@@ -39,7 +38,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
   const lines = useMemo(() => new LinkView(), [])
   const route = useMemo(() => new PathView(), [])
-  const { open, all, trip, stop } = useMissions()
+  const { open, trip, stop } = useMissions()
   const last = useRef(0)
   const v = useMemo(() => new THREE.Vector3(), [])
 
@@ -66,7 +65,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   }, [ice?.map, ice?.depth, planet, invalidate])
 
   const sky = useMemo(() => light && skyAt(light.at, light.lon, light.lat, light.haze), [light])
-  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, ground, steep, open, all, trip, stop, invalidate])
+  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, ground, steep, open, trip, stop, invalidate])
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
@@ -119,20 +118,16 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     cam.updateMatrixWorld()
     planet.update(cam, eye, sun, size.height * gl.getPixelRatio(), sky)
 
-    const box = labels.current
-    if (box) {
-      LABELS.forEach((l, i) => {
-        const el = box.children[i] as HTMLElement
-        const p = toXYZ(l.lon, l.lat, planet.groundAt(l.lon, l.lat)?.height ?? 0)
-        const n = localFrame(l.lon, l.lat).up
+    onFrame.current?.({
+      lon, lat, range, width: size.width, height: size.height,
+      at: (lo, la) => {
+        const p = toXYZ(lo, la, planet.groundAt(lo, la)?.height ?? 0), n = localFrame(lo, la).up
         v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
-        const facing = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
+        if (v.x * n[0] + v.y * n[1] + v.z * n[2] > 0) return null
         v.project(cam)
-        const show = facing && v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.96 && range < l.max && range > (l.min ?? 0)
-        el.style.opacity = show ? '1' : '0'
-        if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
-      })
-    }
+        return v.z < 1 && Math.abs(v.x) < 0.98 && Math.abs(v.y) < 0.98 ? [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height] : null
+      },
+    })
     const pinBox = pins.current
     const taken: [number, number, number][] = []
     // The chosen object's name comes first, then larger objects. Names that would cover those are left out.
@@ -156,7 +151,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
       if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
     }
     const markBox = marks.current
-    if (markBox) {
+    if (markBox && trip) {
       const put = (el: HTMLElement, show: boolean, text: string, wide = 0) => {
         const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height, half = text.length * 4 + 12
         const ok = show && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1
@@ -167,11 +162,14 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
         el.classList.toggle('bare', !room)
         if (ok) el.style.transform = `translate(${px}px, ${py}px)`
       }
+      // Names keep clear of the buttons at the side.
+      const o = markBox.getBoundingClientRect()
+      for (const b of document.querySelectorAll('.tools > div')) { const r = b.getBoundingClientRect(); for (let y = r.top; r.width && y < r.bottom + 26; y += 26) taken.push([(r.left + r.right) / 2 - o.left, y - o.top, r.width / 2]) }
       const els = [...markBox.children] as HTMLElement[]
       const first = (el: HTMLElement) => Number(el.classList.contains('on'))
       for (const el of els.sort((a, b) => first(b) - first(a))) {
         const i = Number(el.dataset.i)
-        const m = trip ? trip.stops[i] : all[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
+        const m = trip.stops[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
         v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
         const facing = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
         v.project(cam); put(el, facing, el.textContent ?? '')
@@ -185,9 +183,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     }
     if (orbit.moving) invalidate()
     ;(window as unknown as { mars: object }).mars = {
-      idle: planet.ready && planet.idle && !orbit.moving && lines.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
+      idle: planet.ready && planet.idle && !orbit.moving && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
       fly: (to: View) => orbit.flyTo(to, 0),
-      view: orbit.view, sky, path: route.state,
+      view: orbit.view, sky, path: route.state, shown: () => planet.shownAt(orbit.view.lon, orbit.view.lat),
       /** Place on the ground under a pixel, for tests. */
       under: (x: number, y: number) => {
         const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(cam).normalize()
@@ -203,9 +201,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /><primitive object={route.group} /></>
 }
 
-export function MarsView(props: Props) {
-  const labels = useRef<HTMLDivElement>(null), pins = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null)
-  const { open, all, mission, trip, stop } = useMissions()
+export function MarsView({ children, ...props }: Props) {
+  const pins = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null)
+  const { open, mission, trip, stop } = useMissions()
   const { items, selected, tool, select } = usePlan(), { later, building } = props.now
   return (
     <div className="map">
@@ -219,15 +217,12 @@ export function MarsView(props: Props) {
           gl.domElement.setAttribute('aria-label', 'Map of Mars. Arrow keys move, plus and minus zoom.')
         }}
       >
-        <Scene {...props} labels={labels} pins={pins} marks={marks} />
+        <Scene {...props} pins={pins} marks={marks} />
       </Canvas>
-      <div className="labels" ref={labels} aria-hidden="true">
-        {LABELS.map((l) => <span key={l.name} className={l.site ? 'site' : ''}><b>{l.name}</b></span>)}
-      </div>
+      {children}
       <div className={tool ? 'marks off' : 'marks'} ref={marks}>
-        {open && (trip && mission
-          ? trip.stops.map((s, i) => (s.name || i === stop) && <button key={s.id} data-i={i} className={i === stop ? 'on' : ''} onClick={() => props.onStop(i)}><span>{s.name ?? `Day ${s.sol}`}</span></button>)
-          : !mission && all.map((m, i) => <button key={m.id} data-i={i} className="craft" onClick={() => props.onMission(m)}><span>{m.name}</span></button>))}
+        {open && trip && mission
+          && trip.stops.map((s, i) => (s.name || i === stop) && <button key={s.id} data-i={i} className={i === stop ? 'on' : ''} onClick={() => props.onStop(i)}><span>{s.name ?? `Day ${s.sol}`}</span></button>)}
       </div>
       <div className={tool ? 'pins off' : 'pins'} ref={pins}>
         {items.map((p) => (

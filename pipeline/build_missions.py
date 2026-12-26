@@ -12,6 +12,7 @@ import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+import numpy as np
 from PIL import Image
 
 from common import *
@@ -82,6 +83,8 @@ def remark(t):
     """The part of a picture's matching note that helps a reader."""
     out = []
     for s in re.split(r"(?<=[.;])\s+(?=[A-Z])", tidy(t) or ""):
+        if "-8888" in s:                                 # the archive's code for "not known"
+            continue
         az = re.search(r"compass azimuth (\d+)", s)
         if az:
             out.append("Camera pointed " + "north north-east east south-east south south-west west north-west".split()[round(int(az[1]) / 45) % 8] + ".")
@@ -90,9 +93,35 @@ def remark(t):
     return short(" ".join(out), 160)
 
 
+def drive_line(d, path):
+    """Where Curiosity's wheels went. Its path list only joins the stops, and cuts corners by up to 33 m."""
+    f = d.parent.parent / "curiosity" / "path" / "curiosity_traverse_nasa_latest.json"
+    if d.name != "curiosity" or not f.exists():
+        return path
+    pts = []
+    for x in load(f)["features"]:
+        g = x["geometry"]
+        for line in [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]:
+            pts += [p[:2] for p in line if not pts or p[:2] != pts[-1]]
+    a = np.array(pts) * [np.cos(np.radians(pts[0][1])) * 59274.7, 59274.7]
+    keep, todo = {0, len(a) - 1}, [(0, len(a) - 1)]
+    while todo:                                          # leave out points that lie within 2 m of the line without them
+        i, j = todo.pop()
+        if j - i < 2:
+            continue
+        v, w = a[j] - a[i], a[i + 1:j] - a[i]
+        t = np.clip(w @ v / max(v @ v, 1e-9), 0, 1)
+        off = np.hypot(*(w - t[:, None] * v).T)
+        k = int(off.argmax())
+        if off[k] > 2:
+            keep.add(i + 1 + k)
+            todo += [(i, i + 1 + k), (i + 1 + k, j)]
+    return [pts[i] for i in sorted(keep)]
+
+
 def craft(o):
     """One of the other craft, as a mission with a single stop."""
-    stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
+    stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft", "Success")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
     return {**o, "kind": "lander"}, [stop], [{**p, "stop": o["id"], "camera": "Seen from orbit" if p.get("view") == "orbit" else p.get("camera")} for p in o["pictures"]], []
 
 
@@ -102,7 +131,7 @@ def build(m, ex, other=None):
         info, stops, pics, path = craft(other)
     else:
         info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
-        path = (load(d / "path.json") or {}).get("points", [])
+        path = drive_line(d, (load(d / "path.json") or {}).get("points", []))
     drive = load(d / "drive.json", {})                   # one picture per drive stop, fetched afterwards
     for p in pics:
         if not p.get("file") and p["url"] in drive:

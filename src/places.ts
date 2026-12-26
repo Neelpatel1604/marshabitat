@@ -40,18 +40,16 @@ export function placeAt(v: { lon: number; lat: number; range: number }): Place |
   return best
 }
 
-export const LABELS = [
-  { name: 'EM-16', lon: -167.97, lat: 39.89, max: 9e5, site: true },
-  { name: 'EM-15', lon: -164.38, lat: 39.75, max: 9e5, site: true },
-  { name: 'AP-1', lon: -157.9, lat: 39.8, max: 9e5, site: true },
-  { name: 'AP-8', lon: -158.7, lat: 40.75, max: 9e5, site: true },
-  { name: 'AP-9', lon: -156.65, lat: 40.02, max: 9e5, site: true },
-  { name: 'PM-1', lon: 163.95, lat: 35.23, max: 9e5, site: true },
-  { name: 'PM-7', lon: 162.16, lat: 36.43, max: 9e5, site: true },
-  { name: 'Erebus Montes', lon: -167.95, lat: 39.86, max: 3e7, min: 9e5, site: true },
-  { name: 'Olympus Mons', lon: -133.8, lat: 18.65, max: 3e7, min: 3e5 },
-  { name: 'Valles Marineris', lon: -65, lat: -13, max: 3e7, min: 6e5 },
-  { name: 'Hellas Planitia', lon: 70, lat: -42.7, max: 3e7, min: 6e5 },
-  { name: 'Gale Crater', lon: 137.8, lat: -5.4, max: 6e6, min: 6e4 },
-  { name: 'Jezero Crater', lon: 77.5, lat: 18.4, max: 6e6, min: 4e4 },
-]
+/** The whole 2021 shortlist, with ranks and heights from the same study. */
+export const SITES = ([
+  ['EM-16', 'Erebus Montes', -167.97, 39.89, 'First', 3.9, 'The best signs of shallow ice of the three Erebus Montes sites in the study. The first base here is planned beside it, because the ground close by is mapped in the finest detail.'],
+  ['AP-1', 'Arcadia Planitia', -157.9, 39.8, 'First', 3.9, 'Judged the safest on its kind of ground.'],
+  ['AP-9', 'Arcadia Planitia', -156.65, 40.02, 'First', 3.9, 'It has the thickest ice signal in its group.'],
+  ['PM-1', 'Phlegra Montes', 163.95, 35.23, 'First', 3.2, 'The furthest south of the four first choices.'],
+  ['EM-15', 'Erebus Montes', -164.38, 39.75, 'Second', 3.9, ''],
+  ['AP-8', 'Arcadia Planitia', -158.7, 40.75, 'Second', 3.9, ''],
+  ['PM-7', 'Phlegra Montes', 162.16, 36.43, 'Second', 2.3, ''],
+] as const).map(([code, area, lon, lat, rank, below, note]) => ({
+  id: `site-${code}`, name: `${code}, ${area}`, lon, lat, line: `${rank} choice, ${below} km below Mars datum`,
+  note: `${note}${note && ' '}On a shortlist of Starship landing places from 2021, written with SpaceX. It isn’t a final choice.`,
+}))

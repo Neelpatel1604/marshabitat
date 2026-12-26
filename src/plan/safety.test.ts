@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Kind } from './catalog'
 import { example } from './example'
-import { cargo, moveCrew, shiftPlan, soil, stages, WINDOWS } from './growth'
+import { cargo, FIRST_CARGO, firstCargo, moveCrew, soil, stages, WINDOWS } from './growth'
 import { dose, safety, underSoil, type Check } from './safety'
 import { START, type Settings } from './settings'
 import { WINDOW } from './supply'
@@ -92,14 +92,9 @@ describe('moving a plan', () => {
     const s = moveCrew(b.items, b.ships, 5, 4)
     expect(s.find((o) => o.id === 'ex-d')).toMatchObject({ window: 3, crew: 0 }); expect(s.filter((o) => o.window === 5).reduce((a, o) => a + o.crew, 0)).toBe(7)
   })
-  it('shifts ships and road windows together, and refuses what does not fit', () => {
-    const b = example(), s = shiftPlan(b.links, b.ships, 2)!
-    expect(s.ships.map((o) => o.window)).toEqual([3, 4, 4, 5, 7, 8, 8]); expect(s.links.every((l) => l.window === 3)).toBe(true)
-    expect(shiftPlan(b.links, b.ships, 3)).toBe(null); expect(shiftPlan(b.links, b.ships, -2)).toBe(null)
-    expect(WINDOWS).toHaveLength(9); expect(WINDOW).toBe(780)
-  })
-  it('gives the dates in the plan for all three timelines', () => {
-    const dates = [-1, 0, 2].map((by) => { const b = example(), s = shiftPlan(b.links, b.ships, by)!; return WINDOWS[run({ ...b, ...s }).earliest!].year })
-    expect(dates).toEqual([2037, 2039, 2043])
+  it('starts in 2031, and can take a crew from 2039', () => {
+    const b = example()
+    expect(WINDOWS[firstCargo(b.items, b.ships)!].year).toBe(2031); expect(firstCargo(b.items, b.ships)).toBe(FIRST_CARGO)
+    expect(WINDOWS[run(b).earliest!].year).toBe(2039); expect(WINDOWS).toHaveLength(9); expect(WINDOW).toBe(780)
   })
 })

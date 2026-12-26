@@ -1,6 +1,6 @@
 # Step 8: real photos
 
-Status: built, waiting to be merged.
+Status: done.
 
 Uses the most helpful parts of the data collected from NASA's Mars Trek and the rover picture library.
 

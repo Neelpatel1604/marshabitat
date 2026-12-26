@@ -1,27 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { position, step, type Mission, type Stop } from '../missions/missions'
 import { useMissions } from '../missions/store'
+import { useExplore } from '../explore/store'
+import { Icon } from './Icons'
 import { Photo, PhotoViewer } from './Photo'
+import { COVERS } from './pictures'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 const day = (d: string) => new Date(d).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-const years = (m: Mission) => `${m.landed.slice(0, 4)}${m.ended ? (m.ended.slice(0, 4) === m.landed.slice(0, 4) ? '' : ` to ${m.ended.slice(0, 4)}`) : ' to today'}`
+export const years = (m: Mission) => `${m.landed.slice(0, 4)}${m.ended ? (m.ended.slice(0, 4) === m.landed.slice(0, 4) ? '' : ` to ${m.ended.slice(0, 4)}`) : ' to today'}`
 
-interface Props { online: boolean; onMission: (m: Mission) => void; onStop: (i: number) => void; onClose: () => void }
+interface Props { online: boolean; onStop: (i: number) => void; onClose: () => void }
 
-/** Every rover and lander, then one mission, then one stop with its pictures. */
-export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
-  const { all, mission, trip, stop, failed, choose, goStop } = useMissions()
+/** Moves the keyboard to a heading that has just appeared, without scrolling. */
+export const focus = (e: HTMLElement | null) => e?.focus({ preventScroll: true })
+
+/** One mission, or one of its stops with the pictures taken there. */
+export function MissionsPanel({ online, onStop, onClose }: Props) {
+  const { mission, trip, stop, failed, choose } = useMissions(), cover = useExplore((s) => mission && s.places?.covers[mission.id])
   if (stop !== null && trip) return <StopCard key={stop} online={online} onStop={onStop} onClose={onClose} />
   if (mission) {
     const named = trip?.stops.map((s, i) => [s, i] as const).filter(([s]) => s.name) ?? []
     return (
       <section className="card missions path" aria-label={mission.name}>
-        <div className="top"><button className="back" onClick={() => choose(null)} aria-label="All missions">‹</button><h2>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close missions">×</button></div>
+        <div className="top"><button className="back" onClick={() => choose(null)} aria-label="Back"><Icon name="back" /></button><h2 tabIndex={-1} ref={focus}>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close Explore"><Icon name="close" /></button></div>
+        {cover && <figure className="cover"><img src={COVERS[mission.id]} alt={cover[1]} width={480} height={360} /><figcaption>{cover[1]}. {cover[2]}</figcaption></figure>}
         <p>{mission.summary}</p>
         <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `${mission.kind === 'helicopter' ? 'Flew' : 'Drove'} ${num(mission.km, 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.').replace(/^./, (c) => c.toUpperCase())}</p>
         {mission.lesson && <p className="lesson"><b>For your base:</b> {mission.lesson}</p>}
-        {failed ? <p className="bad">The stops couldn’t load. Close this and try again.</p> : !trip ? <p className="soft" role="status">Loading the stops…</p> : (
+        {failed ? <p className="bad">The stops couldn’t load. Go back and try again.</p> : !trip ? <p className="soft" role="status">Loading the stops…</p> : (
           <>
             <div className="row"><button className="main" onClick={() => onStop(named[0]?.[1] ?? 0)}>{trip.stops.length > 1 ? 'Follow the journey' : 'Look at this place'}</button></div>
             {trip.stops.length > 1 && <><h3>{num(named.length)} places{mission.stops > named.length ? `, and ${num(mission.stops - named.length)} more stops as dots on the map` : ''}</h3>
@@ -33,24 +40,10 @@ export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
       </section>
     )
   }
-  return (
-    <section className="card missions" aria-label="Rovers and landers">
-      <div className="top"><h2>Rovers and landers</h2><button className="x" onClick={() => { goStop(null); onClose() }} aria-label="Close missions">×</button></div>
-      <p className="soft">Where they stood, and the pictures they took there.</p>
-      {failed && <p className="bad">The missions couldn’t load. Close this and try again.</p>}
-      <ul className="mission-list">
-        {all.map((m, i) => (
-          <li key={m.id}>{m.other && !all[i - 1]?.other && <h3>Others that reached the surface</h3>}<button onClick={() => onMission(m)}>
-            <span><b>{m.name}</b><small>{years(m)}{m.km ? `, ${num(m.km, m.km < 1 ? 1 : 0)} km` : ''}</small></span>
-            <small>{m.other ? m.status.split(/[;,]/)[0] : `${num(m.pictures)} pictures`}</small>
-          </button></li>
-        ))}
-      </ul>
-    </section>
-  )
+  return null
 }
 
-function StopCard({ online, onStop, onClose }: Omit<Props, 'onMission'>) {
+function StopCard({ online, onStop, onClose }: Props) {
   const { mission, trip, stop, every, setEvery, goStop } = useMissions()
   const [at, setAt] = useState(0), [full, setFull] = useState(false), [copied, setCopied] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
@@ -65,9 +58,9 @@ function StopCard({ online, onStop, onClose }: Omit<Props, 'onMission'>) {
   ].filter(Boolean)
   return (
     <section className="card missions stop" aria-label={s.name ?? 'Stop'}>
-      <div className="top"><button className="back" onClick={() => goStop(null)} aria-label={`Back to ${mission!.name}`}>‹</button>
+      <div className="top"><button className="back" onClick={() => goStop(null)} aria-label={`Back to ${mission!.name}`}><Icon name="back" /></button>
         <h2>{s.name ?? `Stop on Mars day ${num(s.sol ?? 0)}`}<small>{mission!.name}, {place && only ? `place ${place} of ${named.length}` : `stop ${num(i + 1)} of ${num(stops.length)}`}</small></h2>
-        <button className="x" onClick={onClose} aria-label="Close missions">×</button></div>
+        <button className="x" onClick={onClose} aria-label="Close Explore"><Icon name="close" /></button></div>
       {p ? (
         <>
           <button className="shot" ref={opener} onClick={() => setFull(true)} aria-label={`Open picture: ${p.title ?? p.camera}`}>

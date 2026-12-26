@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { saveFile } from '../plan/files'
 import { NAME_MAX, openPlan, planText, usePlan, type Plan } from '../plan/store'
 import { changed, counts, summary } from '../plan/summary'
+import { Icon } from './Icons'
 
 const full = (p: Plan) => p.items.length + p.links.length > 0
 
@@ -47,7 +48,7 @@ export function PlansPanel({ onOpened, onClose }: { onOpened: (p: Plan) => void;
 
   return (
     <section className="card supply plans" aria-label="Plans">
-      <div className="top"><h2>Plans</h2><button className="x" onClick={onClose} aria-label="Close plans">×</button></div>
+      <div className="top"><h2>Plans</h2><button className="x" onClick={onClose} aria-label="Close plans"><Icon name="close" /></button></div>
       <label className="name" htmlFor="plan-name">Name of this plan<input id="plan-name" value={name} maxLength={NAME_MAX} placeholder="No name yet" autoComplete="off" onChange={(e) => rename(e.target.value)} /></label>
       <div className="row"><button className="main" onClick={save} disabled={!full(mine)}>Save to a file</button><button onClick={() => choose('open')}>Open a file</button></div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => {

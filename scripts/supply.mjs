@@ -5,6 +5,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage(), errors = []
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -59,7 +60,7 @@ await press('Undo'); check('undo brings the changes back', (await saved()).setti
 await press('Close numbers'); await press('Close supply check')
 check('closing goes back to the plan', !!(await page.$('.supplies')))
 
-await open(); await press('Buried ice'); check('opening the ice view closes it', !(await page.$('.supply'))); await press('Buried ice')
+await open(); await press('Map layers'); await wait(200); check('opening the map layers closes it', !(await page.$('.supply'))); await press('Close Explore'); await wait(200)
 await page.evaluate(() => [...document.querySelectorAll('.sum')][0].click()); await wait(100)
 await page.evaluate(() => [...document.querySelectorAll('.list button')].find((b) => b.textContent.startsWith('Habitat 1')).click()); await wait(200)
 check('a building’s card says what it uses', /Uses 12\.1 kW/.test(await page.$eval('.card', (e) => e.innerText)))

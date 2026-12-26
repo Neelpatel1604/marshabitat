@@ -7,6 +7,7 @@ import { START } from '../plan/settings'
 import { tonnes } from '../plan/growth'
 import { ShipPicker, YearStepper } from './GrowthPanel'
 import type { Now } from './MarsView'
+import { Icon } from './Icons'
 import { usePlan, type Drawing } from '../plan/store'
 import type { Safety } from '../plan/safety'
 import { WINDOWS } from '../plan/growth'
@@ -48,10 +49,10 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample }: Props) {
+export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans }: Props) {
   const { items: every, links: lines, view, settings, tool, selected, kept, pick, select, turn, remove, loadExample } = usePlan()
   const [open, setOpen] = useState(false)
   const items = every.filter((p) => !now.later.has(p.id)), links = now.links
@@ -74,7 +75,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
     const info = LINKS[line.kind], ends = endNames(line, every), s = steep(line)
     return (
       <section className="card" aria-label="Selected line">
-        <div className="top"><h2>{linkTitle(line)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
+        <div className="top"><h2>{linkTitle(line)}</h2><button className="x" onClick={() => select(null)} aria-label="Close"><Icon name="close" /></button></div>
         <p><b>{metres(lengthOf(course(line, every)))}</b>{ends.length === 2 ? `, ${ends.join(' to ')}` : ends.length ? `, from ${ends[0]}` : ''}
           {s && <><br />Climbs up to {s.climb.toFixed(1)}°, leans up to {s.tilt.toFixed(1)}°</>}</p>
         <p className="soft">{info.note}</p>
@@ -86,7 +87,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
   if (one) {
     return (
       <section className="card" aria-label="Selected object">
-        <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close">×</button></div>
+        <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close"><Icon name="close" /></button></div>
         <p className="soft">{CATALOG[one.kind].note}</p>
         {rating(one, settings) && <p>{rating(one, settings)}</p>}
         {now.later.has(one.id) ? <p className="todo-text">Comes with the {now.later.get(one.id)} ships.</p> : now.building.has(one.id) && <p className="todo-text">Still being built when the next ships arrive.</p>}
@@ -105,8 +106,9 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
   }
   if (!every.length && !lines.length) return (
     <section className="card small start" aria-label="Start a plan">
-      <p>Pick something to build below, or start from a base that robots build before anyone arrives.</p>
-      <div className="row"><button className="main" onClick={() => { loadExample(); onExample() }}>Load an example base</button></div>
+      <h2>Plan a base</h2>
+      <p>Pick a building below, or start from an example that robots build before anyone arrives.</p>
+      <div className="row"><button className="main" onClick={() => { loadExample(); onExample() }}>Load an example base</button><button onClick={onPlans}>Open a saved plan</button></div>
     </section>
   )
   const crew = safe.crews[0], fails = crew?.checks.filter((c) => !c.ok).length ?? 0
@@ -126,6 +128,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
       <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short ? `${short} short` : 'enough'}</span></button>
       </div>
       <button className="sum supplies safe" onClick={onSafety}><b>Safe to send people?</b><span className={crew && !fails ? 'fine' : 'bad'}>{crew ? fails ? `${WINDOWS[crew.window].year}: ${count(fails, 'check')} ${fails === 1 ? 'fails' : 'fail'}` : `${WINDOWS[crew.window].year}: all checks pass` : safe.earliest !== null ? `base ready for ${WINDOWS[safe.earliest].year}` : 'not yet'}</span></button>
+      <button className="sum supplies save" onClick={onPlans}><b>Save, open or compare</b></button>
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <ul className="list">
         {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}

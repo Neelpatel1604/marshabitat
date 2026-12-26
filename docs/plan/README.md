@@ -13,8 +13,12 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [5. Growth over time](step-5-growth.md) | Deliveries at each launch window | Done |
 | [6. Robots first](step-6-robots-first.md) | What must work before people can go | Done |
 | [7. Save, compare, polish](step-7-save-compare-polish.md) | Keep and compare plans, on any device | Done |
-| [8. Real photos](step-8-real-photos.md) | Sharper ground round the base and real sky colours | Built, waiting to be merged |
-| [9. Rover paths](step-9-rover-paths.md) | Every rover's path, stops and pictures | Built, waiting to be merged |
+| [8. Real photos](step-8-real-photos.md) | Sharper ground round the base and real sky colours | Done |
+| [9. Rover paths](step-9-rover-paths.md) | Every rover's path, stops and pictures | Done |
+| [10. Clear ground](step-10-clear-ground.md) | Sharp, real ground from every height | In progress |
+| [11. Explore](step-11-explore.md) | Find and open everything on the map, with search and layers | Checks pending |
+
+Work that is paused is listed in [PENDING.md](PENDING.md).
 
 The sources behind the numbers are in [research.md](../research.md).
 

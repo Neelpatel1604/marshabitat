@@ -5,6 +5,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage(), errors = []
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error' && /shader|webgl|model|parts/i.test(m.text())) errors.push(m.text().slice(0, 400)) })
@@ -81,7 +82,7 @@ await page.reload(); await calm(); await wait(500)
 await press('Your plan: 0 objects, 1 connection1 with warnings').catch(() => {}); await wait(100)
 check('a road over steep ground gets a warning', /1 with warnings/.test(await card()), await card())
 
-await fly({ lon: -167.952, lat: 39.858, range: 60000, heading: 0, tilt: 0 }); await press('Buried ice')
+await fly({ lon: -167.952, lat: 39.858, range: 60000, heading: 0, tilt: 0 }); await press('Map layers'); await wait(200); await press('Buried ice'); await wait(200); await press('Close Explore')
 await page.waitForFunction(() => /Middle of the map/.test(document.querySelector('.ice')?.innerText ?? ''), { timeout: 15000 })
 const ice = () => page.$eval('.ice', (e) => e.innerText.replace(/\n/g, ' '))
 check('the ice view reads the first base', /Signs of ice \(\+0\.45\)/.test(await ice()))

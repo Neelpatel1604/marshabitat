@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { GLOBE, maxTilt, OrbitView } from '../mars/camera'
 import { loadIce, type IceMap } from '../mars/ice'
 import type { Light } from '../mars/light'
@@ -8,6 +8,8 @@ import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
 import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
+import { useExplore } from '../explore/store'
+import type { Item } from '../explore/places'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
@@ -17,11 +19,13 @@ import { safety } from '../plan/safety'
 import { supplyOf } from '../plan/summary'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
+import { ExplorePanel } from './ExplorePanel'
 import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
+import { Icon, type IconName } from './Icons'
 import { LightPanel } from './LightPanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
-import { MissionsPanel } from './MissionsPanel'
+import { Markers, type Frame } from './Markers'
 import { PlanPanel } from './PlanPanel'
 import { PlansPanel } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
@@ -34,11 +38,19 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
-  if (src.zones.some(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3]) ) return r.level >= 7 ? `Mission site: sharp photo from orbit, a height every ${r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : '40 m or more'}` : 'Mission site: sharp photo from orbit, but only a height every 1.9 km'
-  if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
-  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots 5 m wide`
-  return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
+  const zone = src.zones.find(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3])
+  const step = r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 11 ? '40 m or more' : r.level >= 10 ? '160 m' : r.level >= 7 ? '300 m or more' : '1.9 km or more'
+  if (zone && !zone.place) return `Mission site: sharp photo from orbit, a height every ${step}`
+  if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
+  if (zone) return `Sharp photo from orbit, a height every ${step}`
+  if (r.level >= 11) return 'Medium detail: a height every 22 m, photo dots 5 m wide'
+  if (r.level >= 7) return `Medium detail: photo dots 5 m wide up close, a height every ${step}`
+  return 'Low detail: a height every 1.9 km or more. Zoom in for more'
 }
+const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
+/** Phones show Explore as a sheet under the map. Matches the width in app.css. */
+const isPhone = () => innerWidth <= 700
+const wholePlanet = (lon: number) => ({ ...GLOBE, lon, range: isPhone() ? 1.15e7 : GLOBE.range })
 
 const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]
 /** Where most of a plan stands. */
@@ -46,14 +58,14 @@ const middle = (items: Placed[]) => (items.length ? { lon: mid(items.map((p) => 
 const isLine = (k: Kind | LinkKind): k is LinkKind => k in LINKS
 
 export function App() {
-  const orbit = useMemo(() => new OrbitView(), [])
+  // The side with the base sites faces you first. A narrow window looks from further out, to fit the planet.
+  const orbit = useMemo(() => { const o = new OrbitView(); o.view = wholePlanet(-172); return o }, [])
   const [src, setSrc] = useState<Sources | null>(null)
   const [error, setError] = useState('')
   const [read, setRead] = useState<Reading | null>(null)
   /** Where a tapped button is flying to, until the view gets there. */
   const [target, setTarget] = useState<Place | 'planet' | null>(null)
   const [about, setAbout] = useState(false)
-  const [touched, setTouched] = useState(false)
   /** Which group of objects is open for picking. */
   const [group, setGroup] = useState<string | null>(null)
   const [noModels, setNoModels] = useState(false)
@@ -93,32 +105,34 @@ export function App() {
   }, [items, now, spacing])
   const { supply, waiting, short } = useMemo(() => supplyOf({ items, links, ships, settings }, steps, view), [items, links, ships, settings, steps, view])
   const [side, setSide] = useState<'supply' | 'growth' | 'safety' | 'plans' | null>(null)
-  const missions = useMissions()
+  const missions = useMissions(), explore = useExplore(), { load: loadMissions } = missions, { load: loadNames } = explore
+  const frame = useRef<((f: Frame) => void) | null>(null), opener = useRef<HTMLButtonElement>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
-  useEffect(() => { orbit.onUser = () => { setTouched(true); setTarget(null); setGroup(null) } }, [orbit])
+  useEffect(() => { orbit.onUser = () => { setTarget(null); setGroup(null) } }, [orbit])
+  useEffect(() => { loadMissions(); loadNames() }, [loadMissions, loadNames])
   const onRead = useCallback((r: Reading) => setRead(r), [])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else missions.hide() }
+      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [undo, redo, pick, select, remove, selected, tool, about, group, side, missions])
+  }, [undo, redo, pick, select, remove, selected, tool, about, group, side, missions, explore])
   /** These panels take the corner when nothing else needs it. */
   const inSide = !!side && !group && !tool && !selected
-  const inMissions = missions.open && !group && !tool && !selected && !inSide
+  const exploring = explore.open && !group && !tool && !selected && !inSide
 
   /** The time of day is for where most of the plan stands, or the first base while there is none. */
   const site = useMemo(() => { const p = middle(items); return p ?? { lon: PLACES[0].view.lon, lat: PLACES[0].view.lat } }, [items])
-  const haze = settings.haze ?? START.haze
+  const haze = settings.haze ?? START.haze, plannedAt = items.length ? site : null
   const lit = useMemo(() => light && ice === null ? { at: light, ...site, haze } : null, [light, site, haze, ice])
-  const showLight = () => { if (light) setLight(null); else { setLight({ hour: 17.5, season: 'middle', storm: false }); setIce(null); setGroup(null); setSide(null); select(null) } }
+  const showLight = () => { if (light) setLight(null); else { explore.hide(); missions.hide(); setLight({ hour: 17.5, season: 'middle', storm: false }); setIce(null); setGroup(null); setSide(null); select(null) } }
   const showIce = () => {
     if (ice !== null) { setIce(null); return }
     setIce(0); setLight(null); setGroup(null); setSide(null); setNoIce(false)
@@ -129,6 +143,8 @@ export function App() {
     setTarget(null)
     orbit.flyTo({ ...orbit.view, lon: p.lon, lat: p.lat, range: Math.max(height * 3.6, radius * 4.5), tilt: 70 }, 2200)
   }
+  const openExplore = (tab: 'find' | 'layers' = 'find') => { setGroup(null); setSide(null); pick(null); select(null); missions.choose(null); explore.show(tab) }
+  const closeExplore = () => { missions.hide(); explore.hide(); setTimeout(() => opener.current?.focus({ preventScroll: true })) }
   /** Shows the whole of a road, cable or pipe. */
   const goToLink = (l: Link) => {
     const c = course(l, items), lon = c.map((s) => s.lon), lat = c.map((s) => s.lat)
@@ -147,55 +163,74 @@ export function App() {
   }
   /** Detailed ground is only at the first base so far, so placing starts there. */
   const build = (kind: Kind | LinkKind) => {
-    setGroup(null)
+    setGroup(null); explore.hide(); missions.hide()
     pick(isLine(kind) ? { draw: kind, from: null, pts: [] } : { place: kind })
     if ((!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
   }
-  const showMissions = () => {
-    if (missions.open) { missions.hide(); return }
-    missions.show()
-    setSide(null); setGroup(null); setIce(null); setLight(null); pick(null); select(null); setTarget(null); setTouched(true)
-    orbit.flyTo({ ...GLOBE, lon: orbit.view.lon, lat: 10 }, 2200)
-  }
   const inZone = (lon: number, lat: number) => src?.zones.some(({ box: b }) => lon > b[0] && lon < b[2] && lat > b[1] && lat < b[3])
-  /** On a phone the card covers the lower part of the map, so aim a little nearer to keep the place in sight. */
-  const aim = (lat: number, range: number, by = 0.55) => lat - (innerWidth < 600 ? (range * by) / 59274 : 0)
-  const goMission = async (m: Mission) => {
+  const goMission = async (m: Mission, to?: string) => {
     setTarget(null); select(null)
     const trip = await missions.choose(m)
     if (!trip) return
+    if (to) { const i = trip.stops.findIndex((x) => x.id === to); if (i >= 0) { goStop(i, true); return } }
     const all = trip.path.length > 1 ? trip.path : trip.stops.filter((s) => apart(s, m) < 60000).map((s) => [s.lon, s.lat] as [number, number])
     const lon = all.map((p) => p[0]), lat = all.map((p) => p[1]), [w, e, s, n] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
-    const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * (innerWidth < 600 ? 3 : 1.7))
-    orbit.flyTo({ lon: (w + e) / 2, lat: aim((s + n) / 2, range, 0.2), range, heading: 0, tilt: 35 }, 3200)
+    const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * (isPhone() ? 2.4 : 1.7))
+    orbit.flyTo({ lon: (w + e) / 2, lat: (s + n) / 2, range, heading: 0, tilt: 35 }, 3200)
   }
-  const goStop = useCallback((i: number) => {
+  const goStop = useCallback((i: number, fromFar = false) => {
     const s = useMissions.getState().trip?.stops[i]
     if (!s) return
     setTarget(null); select(null); setSide(null)
     useMissions.getState().goStop(i)
     const range = Math.max(Math.min(orbit.view.range, 420), orbit.minRange(s.lon, s.lat))
-    orbit.flyTo({ ...orbit.view, lon: s.lon, lat: aim(s.lat, range), range, heading: 0, tilt: 55 }, 1800)
+    orbit.flyTo({ ...orbit.view, lon: s.lon, lat: s.lat, range, heading: 0, tilt: 55 }, fromFar ? 3200 : 1800)
   }, [orbit, select])
   const go = (p: Place) => {
-    setTarget(p); setTouched(true)
+    setTarget(p)
     // The phone version has no close photos outside Erebus Montes, so stay higher there.
     const range = src?.streaming || p.id === 'erebus' ? p.view.range : Math.max(p.view.range, 620000)
     orbit.flyTo({ ...p.view, range }, 3600)
   }
   const here = read ? placeAt(read) : 'planet'
   useEffect(() => { if (target && target === here) setTarget(null) }, [target, here])
+  /** Moves to a place, as near as suits its size and the photos there. */
+  const flyToItem = (i: Item) => {
+    setTarget(null)
+    if (i.id === 'site-EM-16') { go(PLACES[0]); return }
+    if (i.id === 'base') { goToPlan({ items } as Plan); return }
+    const best = { mission: 5000, site: 60000, zone: 420000, name: Math.min(6e6, (i.size ?? 0) * 2600), ice: 40000, glacier: 40000, land: 16000, target: 60000, spot: 40000 }[i.kind]
+    const range = Math.max(best, orbit.minRange(i.lon, i.lat), 3000)
+    orbit.flyTo({ lon: i.lon, lat: i.lat, range, heading: 0, tilt: Math.min(range > 1e6 ? 0 : 40, maxTilt(range)) }, 3200)
+  }
+  /** Opens a place from the map, where Back leads to the start, or from a list, where it leads to the list. */
+  const openItem = (i: Item, fresh = false) => {
+    setGroup(null); setSide(null); select(null)
+    if (i.id === 'base') { explore.hide(); goToPlan({ items } as Plan); return }
+    if (i.mission) { if (fresh || !explore.open) { explore.show(); useExplore.setState({ pages: [{ at: 'home' }] }) } goMission(i.mission); return }
+    explore.go({ at: 'item', item: i }, fresh); flyToItem(i)
+  }
+  const goSharp = (n: number) => {
+    const z = src?.zones[n], m = z && missions.all.find((x) => x.id === z.id)
+    if (m) goMission(m); else { explore.hide(); go(PLACES[0]) }
+  }
+  const goPlanet = () => { setTarget('planet'); orbit.flyTo(wholePlanet(orbit.view.lon), 2600) }
+  const redraw = useCallback(() => orbit.onChange(), [orbit])
   const active = target ?? here
+  const place = active === 'planet' ? 'Whole planet' : active?.name
   const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
   const lost = read && !read.ready && read.failed > 2
 
   return (
-    <main>
+    <main className={exploring ? 'exploring' : ''}>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onMission={goMission} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null}>
+        <Markers link={frame} base={plannedAt} off={!!tool} redraw={redraw} onItem={(i) => openItem(i, true)} onGroup={(g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) }} />
+      </MarsView>}
       <header>
         <h1>Mars habitat planner</h1>
-        <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
+        <button className="open-explore" ref={opener} onClick={() => openExplore()} disabled={!read?.ready}><i><Icon name="explore" /></i><span>Explore Mars<small>Rovers, landing places and ice</small></span></button>
+        {!explore.hinted && read?.ready && <div className="hint" role="note"><p>Every marker opens something. Tap one, or start here.</p><button onClick={explore.gotHint}>Got it</button></div>}
       </header>
 
       {!read?.ready && (
@@ -205,59 +240,59 @@ export function App() {
       )}
 
       <nav className="tools" aria-label="View">
-        <button onClick={() => { setTarget(null); orbit.zoomBy(0.45) }} aria-label="Zoom in">+</button>
-        <button onClick={() => { setTarget(null); orbit.zoomBy(2.2) }} aria-label="Zoom out">−</button>
-        <button
-          aria-pressed={tilted}
-          onClick={() => { setTarget(null); const v = orbit.view; orbit.flyTo({ ...v, tilt: tilted ? 0 : 66 }, 700) }}
-          disabled={!read || maxTilt(read.range) < 25}
-        >{tilted ? '2D' : '3D'}</button>
-        <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
-          <svg viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
-        </button>
-        <button className="word" aria-pressed={ice !== null} onClick={showIce} disabled={!read?.ready} aria-label="Buried ice">Ice</button>
-        <button className="word" aria-pressed={!!light} onClick={showLight} disabled={!read?.ready} aria-label="Time of day">Sun</button>
-        <button onClick={undo} disabled={!past.length && !(tool && 'draw' in tool)} aria-label="Undo">↶</button>
-        <button onClick={redo} disabled={!future.length} aria-label="Redo">↷</button>
+        <div>
+          <button onClick={() => { setTarget(null); orbit.zoomBy(0.45) }} aria-label="Zoom in"><Icon name="plus" /></button>
+          <button onClick={() => { setTarget(null); orbit.zoomBy(2.2) }} aria-label="Zoom out"><Icon name="minus" /></button>
+        </div>
+        <div>
+          <button onClick={goPlanet} disabled={!read?.ready} aria-label="Whole planet"><Icon name="planet" /><small>Planet</small></button>
+          <button
+            aria-pressed={tilted} aria-label={tilted ? 'Look straight down' : 'Tilt the view'}
+            onClick={() => { setTarget(null); const v = orbit.view; orbit.flyTo({ ...v, tilt: tilted ? 0 : 66 }, 700) }}
+            disabled={!read || maxTilt(read.range) < 25}
+          ><b>{tilted ? '2D' : '3D'}</b></button>
+          <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
+            <svg className="icon" viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
+          </button>
+          <button onClick={() => openExplore('layers')} disabled={!read?.ready} aria-label="Map layers"><Icon name="layers" /><small>Layers</small></button>
+        </div>
+        {(past.length > 0 || future.length > 0 || tool) && <div>
+          <button onClick={undo} disabled={!past.length && !(tool && 'draw' in tool)} aria-label="Undo"><Icon name="undo" /></button>
+          <button onClick={redo} disabled={!future.length} aria-label="Redo"><Icon name="redo" /></button>
+        </div>}
       </nav>
-      {read?.ready && (
+      {read?.ready && !exploring && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : inMissions ? <MissionsPanel online={!!src?.streaming} onMission={goMission} onStop={goStop} onClose={missions.hide} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} />}
         </div>
       )}
       </div>
 
+      {src && exploring && <ExplorePanel src={src} base={site} iceOn={ice !== null} ice={{ map: iceMap, failed: noIce, depth: ice ?? 0, onDepth: setIce, at: read ?? site }} onIce={showIce} lightOn={!!light} onLight={showLight}
+        onOpen={openItem} onFly={flyToItem} onSharp={goSharp} onStop={goStop} onFoundStop={goMission} onClose={closeExplore} />}
+
       <footer>
+        <div className="build" role="group" aria-label="Build">
+          <h2>Build</h2>
+          {[...GROUPS.map((g) => g.name), 'Connect'].map((name) => {
+            const on = group === name || (!group && !!tool && (name === 'Connect' ? 'draw' in tool : 'place' in tool && !!GROUPS.find((g) => g.name === name)?.kinds.includes(tool.place)))
+            return <button key={name} className={on ? 'on' : ''} aria-expanded={group === name} onClick={() => setGroup(group === name ? null : name)} disabled={!read?.ready}><Icon name={GROUP_ICONS[name]} />{name}</button>
+          })}
+        </div>
         {read?.ready && src && (
           <div className="reading">
-            <strong>{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</strong>
+            {place && <strong className="at">{place}</strong>}
             <span>{num(Math.abs(read.lat), 3)}° {read.lat < 0 ? 'S' : 'N'}, {num((read.lon + 360) % 360, 3)}° E</span>
-            {read.level >= 11 && <span>Spot slope {num(read.slope, 1)}°</span>}
+            <span className="height">{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</span>
+            {read.level >= 11 && <span className="slope">Spot slope {num(read.slope, 1)}°</span>}
             <span className="quality">{quality(read, src)}</span>
             <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
           </div>
         )}
-        <div className="places build" role="group" aria-label="Build">
-          <span>Build</span>
-          {GROUPS.map((g) => {
-            const on = group === g.name || (!group && !!tool && 'place' in tool && g.kinds.includes(tool.place))
-            return <button key={g.name} className={on ? 'on' : ''} aria-expanded={group === g.name} onClick={() => setGroup(group === g.name ? null : g.name)} disabled={!read?.ready}>{g.name}</button>
-          })}
-          <button className={group === 'Connect' || (!group && !!tool && 'draw' in tool) ? 'on' : ''} aria-expanded={group === 'Connect'} onClick={() => setGroup(group === 'Connect' ? null : 'Connect')} disabled={!read?.ready}>Connect</button>
-        </div>
-        <div className="places" role="group" aria-label="Go to">
-          <span>Go to</span>
-          <button className={active === 'planet' ? 'on' : ''} aria-pressed={active === 'planet'} onClick={() => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }}>Whole planet</button>
-          <button className={missions.open ? 'on' : ''} aria-pressed={missions.open} onClick={showMissions} disabled={!read?.ready}>Rovers and landers</button>
-          {PLACES.map((p) => <button key={p.id} className={active === p ? 'on' : ''} aria-pressed={active === p} onClick={() => go(p)}>{p.name}{p.tag && <small>{p.tag}</small>}</button>)}
-        </div>
-        <div className="foot">
-          <button onClick={() => { setGroup(null); select(null); setSide('plans') }} disabled={!read?.ready}>Save, open or compare</button>
-          <button className="credit" onClick={() => setAbout(true)}>Map data and credits</button>
-        </div>
+        <button className="credit" onClick={() => setAbout(true)}>Map data</button>
       </footer>
 
       {about && (
@@ -280,7 +315,9 @@ export function App() {
               <dt>Safety check</dt><dd>Radiation measured by NASA’s Curiosity rover, with soil depths from Zhang and others, 2022. The 600 mSv limit is NASA’s. The other five rules are our own choice.</dd>
               <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
               <dt>Growth over time</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
-              <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice.</dd>
+              <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice. The 48 other areas are from NASA’s 2015 exploration zone workshop, listed by NASA/JPL Mars Trek.</dd>
+              <dt>Place names</dt><dd>Names adopted by the International Astronomical Union, listed by NASA/JPL Mars Trek and USGS.</dd>
+              <dt>Icy craters and glaciers</dt><dd>Icy impact sites from Dundas and others, 2014, and glacier-like forms from a 2012 list, both from NASA/JPL Mars Trek.</dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>
           </section>

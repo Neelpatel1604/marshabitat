@@ -55,23 +55,8 @@ export const people = (ships: Ship[], window: number) => ships.reduce((a, s) => 
 
 /** The window of the first ship that brings cargo, or null before there is any. */
 export function firstCargo(items: Placed[], ships: Ship[]) { return items.length ? Math.min(...items.map((p) => windowOf(p, ships))) : null }
-/** Where a new plan starts: 2031, the realistic timeline. */
-export const REALISTIC = 1
-export const TIMELINES = [
-  { name: 'Hopeful', window: 0, why: 'Everything works the first time, from the earliest date SpaceX gives.' },
-  { name: 'Realistic', window: REALISTIC, why: 'The first cargo lands about when Musk said in December 2026.' },
-  { name: 'Cautious', window: 3, why: 'Four more years of delays before the first cargo.' },
-]
-/** The whole plan, moved earlier or later. null when it would no longer fit in the launch windows we have. */
-export function shiftPlan(links: Link[], ships: Ship[], by: number): { links: Link[]; ships: Ship[] } | null {
-  const fits = (w: number) => w + by >= 0 && w + by < WINDOWS.length
-  const own = links.filter((l) => !(l.from && l.to) && l.window !== undefined)
-  if (![...ships.map((s) => s.window), ...own.map((l) => l.window!)].every(fits)) return null
-  return {
-    ships: ships.map((s) => ({ ...s, window: s.window + by })),
-    links: links.map((l) => (l.window === undefined ? l : { ...l, window: Math.min(WINDOWS.length - 1, Math.max(0, l.window + by)) })),
-  }
-}
+/** Where a new plan starts: the 2031 window. In December 2026 Musk said a first landing, without people, would come within five or six years. */
+export const FIRST_CARGO = 1
 /** Moves the first crew to another window. Later crews that would now go before it go with it, and cargo stays on its ship. */
 export function moveCrew(items: Placed[], ships: Ship[], to: number, first: number): Ship[] {
   const crewed = ships.filter((s) => s.crew)
