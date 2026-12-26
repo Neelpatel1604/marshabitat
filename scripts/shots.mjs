@@ -23,6 +23,7 @@ const browser = await puppeteer.launch({
   defaultViewport: size === 'phone' ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 },
 })
 const page = await browser.newPage()
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 const problems = new Set()
 page.on('pageerror', (e) => problems.add(`error: ${e.message}`))
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') problems.add(`${m.type()}: ${m.text().slice(0, 300)}`) })

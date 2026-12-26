@@ -4,6 +4,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', name, info) }
 const page = await browser.newPage(), errors = []
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 page.on('pageerror', (e) => errors.push(e.message))
 await page.setViewport({ width: 1280, height: 800 })
 await page.goto(process.argv[2]); await page.waitForFunction(() => window.mars?.idle, { polling: 100 })

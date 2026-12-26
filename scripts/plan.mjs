@@ -9,6 +9,7 @@ const browser = await puppeteer.launch({
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage()
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
@@ -111,7 +112,7 @@ check('the plan is still there after a reload', JSON.stringify(await plan()) ===
 await build('Habitat'); await wait(3900); await calm()
 await fly({ lon: -167.8, lat: 39.6, range: 9000, heading: 0, tilt: 0 }); await tap(-167.8, 39.6)
 check('says when there is no detailed ground', (await card()).includes('No detailed ground'), await card())
-const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight < 36).map((e) => e.textContent || e.ariaLabel))
+const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight && e.offsetHeight < 36).map((e) => e.textContent || e.ariaLabel))
 check('buttons are large enough to tap', !small.length, small.join())
 check('page fits the screen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight))
 check('no errors', !errors.length, errors.slice(0, 2).join(' || '))

@@ -16,6 +16,7 @@ const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass'
 const open = async (viewport, offline = false) => {
   const page = await (await launch()).newPage()
   await page.setViewport(viewport)
+  await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   if (offline) {
@@ -30,11 +31,14 @@ const text = (page) => page.$eval('.reading', (e) => e.innerText)
 const calm = (page) => page.waitForFunction(() => { window.q = window.mars.idle ? (window.q ?? 0) + 1 : 0; return window.q > 4 }, { timeout: 25000, polling: 100 })
 const tap = (page, label) => page.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(l) || b.ariaLabel === l).click(), label)
 
-const lit = (page) => page.$$eval('.places .on', (b) => b.map((e) => e.firstChild.textContent).join())
+/** The place named beside the position. */
+const lit = (page) => page.$eval('.reading .at', (e) => e.textContent).catch(() => '')
+/** Opens a place by typing its name in Explore, then closes the panel. */
+const visit = async (page, name) => { await tap(page, 'Explore Mars'); await page.waitForSelector('#find'); await page.type('#find', name); await page.keyboard.press('Enter') }
 const laptop = async () => {
   const { page, errors } = await open({ width: 1280, height: 800 })
   const start = await text(page)
-  check('Whole planet is lit at the start', (await lit(page)) === 'Whole planet')
+  check('says Whole planet at the start', (await lit(page)) === 'Whole planet')
   await page.mouse.move(600, 300); await page.mouse.down(); await page.mouse.move(750, 340, { steps: 8 }); await page.mouse.up()
   await calm(page)
   check('drag moves the map', (await text(page)) !== start)
@@ -42,29 +46,30 @@ const laptop = async () => {
   await page.mouse.wheel({ deltaY: -600 }); await new Promise((r) => setTimeout(r, 700)); await calm(page)
   const b = await page.evaluate(() => window.mars.altitude)
   check('scroll zooms in', b < a * 0.7, `${Math.round(a / 1000)} to ${Math.round(b / 1000)} km`)
-  await tap(page, 'Erebus Montes'); await new Promise((r) => setTimeout(r, 150))
-  check('tapped place lights up at once', (await lit(page)) === 'Erebus Montes', await lit(page))
+  await visit(page, 'EM-16'); await new Promise((r) => setTimeout(r, 150))
+  check('a chosen place is named at once', (await lit(page)) === 'Erebus Montes', await lit(page))
   await new Promise((r) => setTimeout(r, 3900)); await calm(page)
   const t = await text(page)
-  check('Erebus Montes flies to the site', t.includes('39.858° N, 192.048° E') && t.includes('3.9 km below'), t.replace(/\n/g, ' | '))
+  check('EM-16 flies to the site', t.includes('39.858° N, 192.048° E') && t.includes('3.9 km below'), t.replace(/\n/g, ' | '))
+  await tap(page, 'Close Explore')
   for (const d of [-240, -240, 240, 240, 240]) { await page.mouse.wheel({ deltaY: d }); await new Promise((r) => setTimeout(r, 150)) }
   await calm(page)
-  check('place stays lit while zooming', (await lit(page)) === 'Erebus Montes', await lit(page))
-  await tap(page, '2D'); await new Promise((r) => setTimeout(r, 1000)); await calm(page)
-  check('2D and 3D switch', await page.evaluate(() => [...document.querySelectorAll('.tools button')].some((e) => e.textContent === '3D')))
+  check('the place stays named while zooming', (await lit(page)) === 'Erebus Montes', await lit(page))
+  await tap(page, 'Look straight down'); await new Promise((r) => setTimeout(r, 1000)); await calm(page)
+  check('2D and 3D switch', await page.evaluate(() => [...document.querySelectorAll('.tools button')].some((e) => e.ariaLabel === 'Tilt the view')))
   for (let i = 0; i < 14; i++) await tap(page, 'Zoom in')
   await new Promise((r) => setTimeout(r, 1200)); await calm(page)
   const low = await page.evaluate(() => window.mars.altitude)
   check('zooming stops above the ground', low > 1.5 && low < 60, `${low.toFixed(1)} m`)
   check('full detail label at the site', (await text(page)).includes('Best detail: '))
-  await tap(page, 'Gale Crater'); await new Promise((r) => setTimeout(r, 3900)); await calm(page)
-  check('light moves to the next place', (await lit(page)) === 'Gale Crater', await lit(page))
+  await visit(page, 'Gale Crater'); await new Promise((r) => setTimeout(r, 3900)); await calm(page); await tap(page, 'Close Explore')
+  check('the name changes at the next place', (await lit(page)) === 'Gale Crater', await lit(page))
   for (let i = 0; i < 3; i++) { await page.mouse.move(200, 300); await page.mouse.down(); await page.mouse.move(1100, 300, { steps: 6 }); await page.mouse.up() }
   await calm(page)
-  check('light goes off after moving away', (await lit(page)) === '', await lit(page))
+  check('the name goes away after moving off', (await lit(page)) === '', await lit(page))
   await tap(page, 'Whole planet'); await new Promise((r) => setTimeout(r, 2900)); await calm(page)
-  check('Whole planet lights again', (await lit(page)) === 'Whole planet', await lit(page))
-  await tap(page, 'Map data and credits')
+  check('says Whole planet again', (await lit(page)) === 'Whole planet', await lit(page))
+  await tap(page, 'Map data')
   check('credits open and Escape closes them', !!(await page.$('[role=dialog]')) && (await page.keyboard.press('Escape'), await new Promise((r) => setTimeout(r, 100)), !(await page.$('[role=dialog]'))))
   check('no script errors on laptop', !errors.length, errors[0])
 }
@@ -79,7 +84,7 @@ const phone = async () => {
   await touch('touchEnd', []); await calm(page)
   const b = await page.evaluate(() => window.mars.altitude)
   check('pinch zooms in', b < a * 0.6, `${Math.round(a / 1000)} to ${Math.round(b / 1000)} km`)
-  const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight < 36).map((e) => e.textContent))
+  const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight && e.offsetHeight < 36).map((e) => e.textContent))
   check('buttons are large enough to tap', !small.length, small.join())
   check('no script errors on phone', !errors.length, errors[0])
 }

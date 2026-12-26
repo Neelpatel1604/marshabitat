@@ -8,6 +8,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = [], dir = mkdtempSync(join(tmpdir(), 'mars-'))
+await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
 await (await page.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir }).catch(async () => (await browser.target().createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir }))
@@ -20,7 +21,7 @@ const pick = async (label, path) => { const [c] = await Promise.all([page.waitFo
 const file = (name, body) => { const p = join(dir, name); writeFileSync(p, body); return p }
 
 await page.goto(url); await page.evaluate(() => localStorage.clear()); await page.reload(); await ready()
-await press('Save, open or compare')
+await press('Open a saved plan')
 check('an empty plan can be opened over but not saved', await page.evaluate(() => { const b = (t) => [...document.querySelectorAll('button')].find((e) => e.textContent === t); return b('Save to a file').disabled && !b('Open a file').disabled }))
 await press('Close plans'); await press('Load an example base'); await wait(3500); await ready()
 await press('Save, open or compare')
