@@ -219,3 +219,61 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
   .card, .card.supply { max-height: calc(100dvh - 268px); }
   .supplies { font-size: 14px; padding: 0 6px; }
 }
+
+.marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.marks button { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; background: none; visibility: hidden; pointer-events: auto; touch-action: none; }
+.marks.off button { pointer-events: none; opacity: .5; }
+.marks button::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px var(--ground); }
+.marks span { position: absolute; left: 34px; top: 9px; white-space: nowrap; background: var(--ground); padding: 3px 9px 2px; border-radius: 9px; font-size: 14px; font-weight: 650; }
+.marks .bare span { display: none; }
+.marks .on { z-index: 1; }
+.marks .on::before { inset: 9px; background: var(--ink); box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--amber); }
+.marks .on span { background: var(--ink); color: var(--ground); left: 42px; }
+
+.missions .top { gap: 6px; }
+.missions .top h2 { flex: 1; }
+.missions h2 small { display: block; font-size: 13px; font-weight: 500; color: var(--soft); margin-top: 3px; }
+.missions h3 { font-size: 15px; margin: 12px 0 4px; font-weight: 600; color: var(--soft); }
+.missions .back { background: none; width: 44px; margin: -8px 0 -8px -14px; font-size: 32px; line-height: 1; }
+.missions small { font-size: 13px; color: var(--soft); }
+.lesson { padding: 9px 11px; border-radius: 9px; background: #9fd0e81f; font-size: 15px; }
+.mission-list button, .places-list button { width: 100%; background: none; padding: 5px 8px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; line-height: 1.25; }
+.mission-list button:hover, .places-list button:hover { background: #ffffff30; }
+.mission-list b, .mission-list span small { display: block; }
+.card .mission-list, .places-list { margin: 0 -8px; padding: 0; list-style: none; }
+.mission-list li + li, .places-list li + li { border-top: 1px solid #ffffff1c; }
+.missions small { flex: none; }
+.shot { position: relative; display: block; width: calc(100% + 28px); margin: 8px -14px 6px; padding: 0; background: #000; aspect-ratio: 16 / 10; }
+.shot > span:last-child { position: absolute; right: 10px; bottom: 10px; background: var(--ground); padding: 4px 11px 3px; border-radius: 9px; font-size: 14px; font-weight: 650; }
+.photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo.none { display: grid; place-items: center; padding: 20px 20px 44px; font-size: 14px; color: var(--soft); }
+.thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+.thumbs button { flex: none; width: 64px; height: 48px; padding: 0; border-radius: 8px; overflow: hidden; background: #000; opacity: .7; }
+.thumbs .on { opacity: 1; box-shadow: inset 0 0 0 3px var(--ink); }
+.thumbs .on img { padding: 3px; border-radius: 9px; }
+.thumbs .none { font-size: 0; padding: 0; }
+.card .cap { font-weight: 650; line-height: 1.3; margin-top: 4px; }
+.cap small, .where small { display: block; font-weight: 400; margin-top: 2px; }
+.where { display: flex; justify-content: space-between; align-items: start; gap: 10px; padding: 9px 11px; border-radius: 9px; background: #ffffff14; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.where button { flex: none; min-width: 5.4em; padding: 0 10px; border-radius: 10px; background: #ffffff1c; font-weight: 600; font-size: 15px; }
+.steps { position: sticky; bottom: -12px; display: flex; gap: 8px; padding: 8px 0 12px; margin-bottom: -4px; background: var(--ground); }
+.steps button { flex: 1; border-radius: 10px; background: #3a2d26; font-weight: 700; }
+.steps .main { background: var(--rust); }
+.steps button:disabled { opacity: .4; cursor: default; }
+.every { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.every input { width: 20px; height: 20px; flex: none; accent-color: var(--sky); }
+.card.missions { max-height: min(74vh, 700px); }
+@media (max-width: 480px) { .card.missions { max-height: 46vh; } .stop .shot { aspect-ratio: 2 / 1; } }
+
+.viewer { position: fixed; inset: 0; z-index: 5; background: #000; display: grid; grid-template-rows: minmax(0, 1fr) auto; pointer-events: auto; }
+.whole { display: grid; place-items: center; overflow: hidden; }
+.whole img { max-width: 100%; max-height: 100%; object-fit: contain; min-height: 0; }
+.pan { overflow-x: auto; overflow-y: hidden; cursor: grab; scrollbar-color: #ffffff50 transparent; display: flex; align-items: center; }
+.pan:active { cursor: grabbing; }
+.pan img { flex: none; height: 100%; width: auto; margin: 0 auto; }
+.facing { position: absolute; top: 14px; left: 50%; translate: -50%; margin: 0; background: var(--ground); padding: 6px 14px 5px; border-radius: 10px; font-weight: 650; pointer-events: none; white-space: nowrap; }
+.viewer > .x { position: absolute; right: 10px; top: 8px; width: 48px; height: 48px; border-radius: 12px; background: var(--ground); font-size: 28px; }
+.under { background: var(--ground); padding: 12px 16px max(12px, env(safe-area-inset-bottom)); max-height: 38vh; overflow: auto; }
+.under h2 { font-size: 20px; }
+.under p { margin: 6px 0; max-width: 80ch; }
+.under a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 11px; color: var(--sky); font-weight: 600; }

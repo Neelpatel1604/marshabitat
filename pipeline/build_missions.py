@@ -1,0 +1,131 @@
+"""Turn the collected mission data into what the app loads.
+
+Reads ../mars-data/missions (see BRIEF.md there) and writes src/missions/data/*.json
+and one picture file per named stop, plus small pictures for the other stops,
+in public/tiles/missions.
+"""
+import hashlib
+import io
+import json
+import re
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+from PIL import Image
+
+from common import *
+
+SRC = ROOT.parent / "mars-data" / "missions"
+DATA = ROOT / "src" / "missions" / "data"
+PICS = OUT / "missions"
+ORDER = ["curiosity", "perseverance", "ingenuity", "opportunity", "spirit", "insight", "phoenix", "pathfinder", "viking1", "viking2"]
+MOST = 6                                                 # pictures kept for one named stop
+SMALL = 40                                               # drive stops that share one file
+Image.MAX_IMAGE_PIXELS = None
+
+
+def load(p, default=None):
+    return json.loads(p.read_text(encoding="utf8")) if p.exists() else default
+
+
+def shrink(job):
+    path, wide, small = job
+    im = Image.open(path).convert("RGB")
+    if small:
+        im.thumbnail((560, 560), Image.LANCZOS)
+    elif wide:
+        im.thumbnail((4096, 1100), Image.LANCZOS)
+    else:
+        im.thumbnail((1400, 1400), Image.LANCZOS)
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=68 if small else 76, optimize=True, progressive=True)
+    return b.getvalue(), im.width, im.height
+
+
+def tidy(t):
+    return re.sub(r"[ \t]+", " ", t).strip() or None if t else None
+
+
+def short(t, n=420):
+    """Whole sentences only, up to about n letters."""
+    t = tidy(t and t.replace("\n", " "))
+    if not t or len(t) <= n:
+        return t
+    cut = max(t.rfind(e, 0, n) for e in (". ", "? ", "! "))
+    return t[:cut + 1] if cut > 60 else t[:n].rsplit(" ", 1)[0] + "…"
+
+
+def build(m, ex):
+    d = SRC / m
+    info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
+    path = (load(d / "path.json") or {}).get("points", [])
+    of = {}
+    for p in pics:
+        of.setdefault(p["stop"], []).append(p)
+    out, jobs, files = [], [], {}
+    small = 0
+    for s in stops:
+        have = [p for p in of.get(s["id"], [])]
+        local = [p for p in have if p.get("file") and (d / p["file"]).exists()]
+        named = bool(s.get("name"))
+        if named:
+            seen, keep = set(), []
+            for p in local:
+                h = hashlib.md5((d / p["file"]).read_bytes()).hexdigest()
+                if h not in seen:
+                    seen.add(h)
+                    keep.append(p)
+            # One wide view goes first when there is one, then the rest in their own order.
+            keep.sort(key=lambda p: not p.get("panorama"))
+            keep = keep[:MOST]
+            file = f"{m}-{re.sub(r'[^a-z0-9]+', '-', s['id'].lower()).strip('-')}" if keep else None
+            rest = []
+        else:
+            keep = local[:1]
+            file = f"{m}-drive-{small // SMALL}" if keep else None
+            small += bool(keep)
+            rest = [p for p in have if p not in keep][:3]
+        rows = []
+        for k, p in enumerate(keep + rest):
+            at = None
+            if p in keep:
+                at = k if named else f"{s['id']}"
+                jobs.append((file, at, (d / p["file"], bool(p.get("panorama")), not named), len(out), k))
+            row = {"at": at, "title": tidy(p.get("title")), "caption": short(p.get("caption")), "camera": tidy(p.get("camera")) or "Camera not recorded",
+                   "sol": p.get("sol"), "date": (p.get("date") or None) and p["date"][:10], "credit": tidy(p.get("credit")) or "NASA/JPL-Caltech",
+                   "url": p["url"].replace("http://", "https://"), "page": p.get("page"), "w": p.get("width") or 0, "h": p.get("height") or 0}
+            if p.get("panorama"):
+                row["wide"] = True
+                if p.get("az_min") is not None and p.get("az_max") is not None:
+                    row["az"] = [round(p["az_min"], 1), round(p["az_max"], 1)]
+            if p.get("match_note"):
+                row["note"] = short(p["match_note"], 160)
+            rows.append(row)
+        out.append({"id": s["id"], "name": s.get("name"), "lon": round(s["lon"], 7), "lat": round(s["lat"], 7), "elev": s.get("elev_m") if s.get("elev_m") is None else round(s["elev_m"], 1),
+                    "sol": s.get("sol"), "solEnd": s.get("sol_end"), "date": (s.get("date") or None) and s["date"][:10], "km": s.get("km") if s.get("km") is None else round(s["km"], 3),
+                    "text": s.get("text"), "from": tidy(s.get("position_source")) or "", "pictures": rows, "file": file})
+    for (file, at, _, i, k), (b, w, h) in zip(jobs, ex.map(shrink, [j[2] for j in jobs], chunksize=8)):
+        files.setdefault(file, {})[str(at)] = (b, [])
+        out[i]["pictures"][k].update(w=w, h=h)
+    for name, blobs in files.items():
+        write_pack(PICS / f"{name}.bin", blobs)
+    (DATA / f"trip-{m}.json").write_text(json.dumps({"path": [[round(p[0], 6), round(p[1], 6)] for p in path], "stops": out}, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
+    mb = sum(len(b) for f in files.values() for b, _ in f.values()) / 1e6
+    print(m, "stops", len(out), "named", sum(bool(s["name"]) for s in out), "pictures", sum(len(s["pictures"]) for s in out), "in app", len(jobs), "files", len(files), "MB", round(mb, 1), flush=True)
+    return {"id": m, "name": info["name"], "kind": info["kind"], "landed": info["landed"][:10], "ended": (info.get("ended") or None) and info["ended"][:10], "status": info["status"],
+            "lon": info["lon"], "lat": info["lat"], "km": info.get("distance_km"), "summary": info["summary"], "lesson": info["what_it_means_for_a_base"],
+            "named": sum(bool(s["name"]) for s in out), "stops": len(out), "pictures": sum(len(s["pictures"]) for s in out)}
+
+
+if __name__ == "__main__":
+    only = sys.argv[1:]
+    DATA.mkdir(parents=True, exist_ok=True)
+    PICS.mkdir(parents=True, exist_ok=True)
+    known = {m["id"]: m for m in load(DATA / "missions.json", [])}
+    with ProcessPoolExecutor(6) as ex:
+        for m in ORDER:
+            if (not only or m in only) and (SRC / m / "mission.json").exists() and (SRC / m / "stops.json").exists():
+                for old in PICS.glob(f"{m}-*.bin"):
+                    old.unlink()
+                known[m] = build(m, ex)
+    (DATA / "missions.json").write_text(json.dumps([known[m] for m in ORDER if m in known], ensure_ascii=False, indent=1), encoding="utf8")

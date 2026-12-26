@@ -7,8 +7,15 @@ export interface ImageSource {
   load(t: TileId): Promise<ImageBitmap | null>
 }
 
+/** An area away from the first base that has its own close photos and heights. */
+export interface Zone { id: string; box: Box; /** Deepest tile level there. */ max: number }
+
+/** Anything that can hand out tiles by their place. */
+type Store = Pick<PackStore, 'get' | 'maxLevel'> & { minLevel: number }
+
 export interface Sources {
-  heights: PackStore
+  heights: Pick<PackStore, 'get' | 'maxLevel'>
+  zones: Zone[]
   ctxBox: Box
   siteBox: Box
   colour: ImageSource
@@ -66,7 +73,7 @@ function ctxPhotos(url: (t: TileId) => string): ImageSource {
  * Our own photos around the base, which line up with the detailed ground, over the online ones.
  * Red holds the photo and green how much to use it, so that it fades out at its edge.
  */
-function layered(store: PackStore, online: ImageSource): ImageSource {
+function layered(store: Pick<PackStore, 'get'>, online: ImageSource): ImageSource {
   return {
     minLevel: online.minLevel, maxLevel: online.maxLevel,
     async load(t) {
@@ -89,9 +96,18 @@ function layered(store: PackStore, online: ImageSource): ImageSource {
   }
 }
 
-function packed(store: PackStore): ImageSource {
+/** Looks in the base's own tiles first, then in those of the mission sites. */
+function both(...stores: (PackStore | null)[]): Store {
+  const s = stores.filter((x) => x !== null)
   return {
-    minLevel: Math.min(...store.manifest.bands.map((b) => b[0])),
+    minLevel: Math.min(...s.map((x) => x.minLevel)), maxLevel: Math.max(...s.map((x) => x.maxLevel)),
+    async get(t) { for (const x of s) { const p = await x.get(t); if (p) return p } return null },
+  }
+}
+
+function packed(store: Store): ImageSource {
+  return {
+    minLevel: store.minLevel,
     maxLevel: store.maxLevel,
     async load(t) {
       const p = await store.get(t)
@@ -102,6 +118,7 @@ function packed(store: PackStore): ImageSource {
 
 type HeightManifest = PackManifest & { ctxBox: Box; siteBox: Box }
 type ImageManifest = PackManifest & { mean: number }
+type SitesManifest = { zones: Zone[]; height: PackManifest; gray: PackManifest; detail: PackManifest }
 
 async function json<T>(url: string): Promise<T> {
   const r = await fetch(url)
@@ -115,10 +132,14 @@ const CTX = 'https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer
 /** Bundled builds carry their own smaller map and never contact another server. */
 export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = './tiles'): Promise<Sources> {
   const [h, d, g] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`)])
-  const heights = new PackStore(`${base}/height`, h, 48)
-  const detail = packed(new PackStore(`${base}/detail`, d, 12))
-  const near = new PackStore(`${base}/gray`, g, 16)
-  const common = { heights, detail, ctxBox: h.ctxBox, siteBox: h.siteBox, 
+  // The map still works without the mission sites, only with softer ground there.
+  const m = await json<SitesManifest>(`${base}/sites.json`).catch(() => null)
+  const site = (kind: 'height' | 'gray' | 'detail', limit: number) => (m ? new PackStore(`${base}/sites/${kind}`, m[kind], limit) : null)
+  const main = new PackStore(`${base}/height`, h, 48)
+  const heights = both(main, site('height', 16))
+  const detail = packed(both(new PackStore(`${base}/detail`, d, 12), site('detail', 14)))
+  const near = both(new PackStore(`${base}/gray`, g, 16), site('gray', 10))
+  const common = { heights, detail, zones: m?.zones ?? [], ctxBox: h.ctxBox, siteBox: h.siteBox, 
     // The regional photos are brighter than average here, so the site photo is matched to them.
     detailMean: d.mean * 0.8 }
   if (!bundled) {
@@ -134,6 +155,6 @@ export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1'
   return {
     ...common, streaming: false, colour, grayMean: g.mean,
     gray: packed(near),
-    levels: { site: heights.maxLevel, region: 13, planet: 7 },
+    levels: { site: main.maxLevel, region: 13, planet: 7 },
   }
 }

@@ -109,14 +109,15 @@ export class Planet {
   }
 
   private make(id: TileId, parent: Tile | null): Tile {
-    const { levels, siteBox, ctxBox } = this.src
+    const { levels, siteBox, ctxBox, zones } = this.src
+    const deepest = Math.max(levels.planet, ...zones.filter((z) => overlaps(id, z.box)).map((z) => z.max))
     const b = tileBox(id)
     // Start from the parent's average height, since the ground can be 8 km below or 21 km above datum.
     const centre = toXYZ((b.west + b.east) / 2, (b.south + b.north) / 2, parent?.level0 ?? 0)
     return {
       id, parent, centre, level0: parent?.level0 ?? 0, children: null, state: 'idle', heights: null, heightLevel: 0, layers: {}, mesh: null,
       radius: id.z === 0 ? RADIUS * 1.5 : tileMetres(id.z) * 0.75 + 3000 / 2 ** Math.max(0, id.z - 7),
-      maxLevel: overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : levels.planet,
+      maxLevel: overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : deepest,
       used: 0, priority: 0, retryAt: 0,
     }
   }
@@ -235,7 +236,7 @@ export class Planet {
       if (p) t.layers[kind] = { tex: p.tex, z: p.z, own: false }
     }
     if (t.id.z < s.minLevel) return
-    if (t.id.z > s.maxLevel || (kind === 'detail' && !overlaps(t.id, this.src.siteBox))) return inherit()
+    if (t.id.z > s.maxLevel || (kind === 'detail' && !overlaps(t.id, this.src.siteBox) && !this.src.zones.some((z) => overlaps(t.id, z.box)))) return inherit()
     const bmp = await s.load(t.id)
     if (!bmp) return inherit()
     const tex = new THREE.Texture(bmp)

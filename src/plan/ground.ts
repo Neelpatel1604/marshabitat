@@ -37,7 +37,7 @@ export function measure(height: HeightAt, lon: number, lat: number, radius: numb
 
 export class SiteGround {
   private tiles = new Map<string, Promise<Float32Array | null>>()
-  constructor(private store: PackStore) {}
+  constructor(private store: Pick<PackStore, 'get' | 'maxLevel'>) {}
 
   private tile(lon: number, lat: number) {
     const id = lonLatToTile(lon, lat, LEVEL), key = tileKey(id)

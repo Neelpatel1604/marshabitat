@@ -31,6 +31,7 @@ export class PackStore {
     this.names = new Set(manifest.packs)
   }
 
+  get minLevel() { return Math.min(...this.manifest.bands.map((b) => b[0])) }
   get maxLevel() { return Math.max(...this.manifest.bands.map((b) => b[1])) }
 
   async get(t: TileId): Promise<{ bytes: ArrayBuffer; extra: number[] } | null> {
