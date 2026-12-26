@@ -26,7 +26,7 @@ def sample_mola(lons, lats, order=1):
 class Raster:
     """A raster whose pixels are linear in longitude and latitude."""
 
-    def __init__(self, name):
+    def __init__(self, name, move=(0, 0)):
         with rasterio.open(RAW / name) as d:
             a = d.read(1)
             cs = d.crs.to_dict()
@@ -36,6 +36,8 @@ class Raster:
             self.w = cs.get("lon_0", 0) + d.bounds.left / k
             self.n = d.bounds.top / m
             self.dx, self.dy = d.res[0] / k, d.res[1] / m
+            self.w += move[0] / (m * np.cos(np.radians(self.n)))
+            self.n += move[1] / m
         if self.w > 180:
             self.w -= 360
         self.ok = a > -30000
@@ -114,7 +116,7 @@ while True:
     g = g.half()
     g.v[:, 0], g.v[:, -1] = g.v[:, -3], g.v[:, 2]
 
-ctx, site = Raster("ctx_dtm.tif"), Raster("site_dtm.img")
+ctx, site = Raster("ctx_dtm.tif", STEREO_SHIFT), Raster("site_dtm.img")
 print("ctx box", ctx.box, "\nsite box", site.box)
 
 

@@ -12,6 +12,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "public" / "tiles"
+# Metres (east, north) that each map has to move to line up with the detailed HiRISE strip.
+# Found by matching pictures in four slices of the strip. The stereo heights agree to about 50 m.
+STEREO_SHIFT = (265, -472)
+MOSAIC_SHIFT = (-70, 67)
 CELLS = 64          # cells across one height tile
 SIDE = CELLS + 3    # 65 edge-to-edge samples plus one border sample per side
 
