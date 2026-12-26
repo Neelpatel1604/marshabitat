@@ -78,6 +78,18 @@ def where(t):
     return f"Position from NASA's rover map, site {rmc[1]}, drive {rmc[2]}." + (f" The name was matched to it by Mars day {int(sol[1]):,}." if sol else "")
 
 
+def remark(t):
+    """The part of a picture's matching note that helps a reader."""
+    out = []
+    for s in re.split(r"(?<=[.;])\s+(?=[A-Z])", tidy(t) or ""):
+        az = re.search(r"compass azimuth (\d+)", s)
+        if az:
+            out.append("Camera pointed " + "north north-east east south-east south south-west west north-west".split()[round(int(az[1]) / 45) % 8] + ".")
+        elif not re.search(r"not tested|not looked up|label|archive record|site and drive|in the file name|file name|equals this stop|site \d+, drive|rover arrived|drove on later this sol|picture record", s, re.I):
+            out.append(s)
+    return short(" ".join(out), 160)
+
+
 def craft(o):
     """One of the other craft, as a mission with a single stop."""
     stop = {"id": o["id"], "name": "Landing point" if o["outcome"].startswith(("Landed", "Soft")) else "Where it came down", "lon": o["lon"], "lat": o["lat"], "date": o["landed"], "position_source": f"{o['position_source']}. {o['position_uncertainty']}"}
@@ -136,8 +148,8 @@ def build(m, ex, other=None):
                 row["wide"] = True
                 if p.get("az_min") is not None and p.get("az_max") is not None:
                     row["az"] = [round(p["az_min"], 1), round(p["az_max"], 1)]
-            if p.get("match_note"):
-                row["note"] = short(p["match_note"], 160)
+            if remark(p.get("match_note")):
+                row["note"] = remark(p["match_note"])
             rows.append(row)
         out.append({"id": s["id"], "name": s.get("name"), "lon": round(s["lon"], 7), "lat": round(s["lat"], 7), "elev": s.get("elev_m") if s.get("elev_m") is None else round(s["elev_m"], 1),
                     "sol": s.get("sol"), "solEnd": s.get("sol_end"), "date": (s.get("date") or None) and s["date"][:10], "km": s.get("km") if s.get("km") is None else round(s["km"], 3),

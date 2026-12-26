@@ -23,6 +23,7 @@ await press('Curiosity', '.mission-list'); await wait(3600); await calm(); await
 check('says what it is and what it means for a base', /For your base:/.test(await text()), await text())
 const named = (await page.$$('.places-list li')).length
 check('lists its named places', named >= 14, named)
+check('draws the path and its stops', await page.evaluate(() => window.mars.path?.shown && window.mars.path.points > 1000 && window.mars.path.stops > 1000), await page.evaluate(() => JSON.stringify(window.mars.path)))
 await press('Follow the journey'); await wait(2200); await calm()
 check('shows a real picture from the stop', await photo()); await save('stop')
 check('shows the exact position', /\d\.\d{5}° S, 137\.\d{5}° E/.test(await text()), await text())
@@ -37,6 +38,12 @@ check('opens the picture full size with a link to NASA', await page.$eval('.view
 await page.keyboard.press('Escape'); await wait(200)
 check('escape closes only the picture', !(await page.$('.viewer')) && !!(await page.$('.missions.stop')))
 await page.keyboard.press('Escape'); await wait(200); check('then goes back to the mission', !!(await page.$('.places-list')))
+await page.click('.back'); await wait(300); await press('Perseverance', '.mission-list'); await wait(3600); await calm(); await press('Van Zyl', '.places-list'); await wait(2200); await photo()
+await page.click('.shot'); await page.waitForSelector('.viewer .pan img'); await wait(700)
+const turn = async (f) => { await page.$eval('.pan', (e, f) => { e.scrollLeft = f * (e.scrollWidth - e.clientWidth) }, f); await wait(200); return page.$eval('.facing', (e) => e.innerText) }
+const from = await turn(0), half = await turn(0.5)
+check('looking around names the direction', /^Looking (north|east|south|west)/.test(from) && from !== half, `${from}, ${half}`); await save('around')
+await page.keyboard.press('Escape'); await wait(200); await page.keyboard.press('Escape'); await wait(200)
 await page.keyboard.press('Escape'); await wait(200); check('then to all missions', !!(await page.$('.mission-list')))
 await page.keyboard.press('Escape'); await wait(200); check('then closes', !(await page.$('.missions')) && !(await page.$('.marks button')))
 check('no page errors', !errors.length, errors.join())

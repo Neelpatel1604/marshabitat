@@ -1,10 +1,12 @@
 """Make a small self-contained map, for pages that may not contact other servers.
 
 Reads the full tiles in public/tiles and writes dist-phone/tiles.
+With the word "missions" it only does the rovers and landers again.
 """
 import io
 import json
 import struct
+import sys
 import time
 import urllib.request
 from collections import defaultdict
@@ -20,6 +22,7 @@ TREK = ("https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global
         "/1.0.0/default/default028mm/{z}/{y}/{x}.jpg")
 GLOBAL = [(0, 2, 0), (3, 4, 1), (5, 5, 2)]
 HEIGHTS = GLOBAL + [(7, 10, 7), (11, 13, 9), (14, 15, 11), (16, 16, 12)]
+SITES = {"height": [(7, 10, 6), (11, 13, 9), (14, 15, 11)], "gray": [(8, 12, 8)], "detail": [(13, 14, 10), (15, 15, 11)]}
 DETAIL = [(11, 13, 9), (14, 14, 11), (15, 15, 12)]
 
 
@@ -64,29 +67,38 @@ def smaller(p):
     for k, b, e in read_pack(p):
         if "-drive-" not in p.name:
             im = Image.open(io.BytesIO(b))
-            im.thumbnail((2800, 640) if im.width > 1.9 * im.height else (960, 960), Image.LANCZOS)
+            im.thumbnail((2400, 560) if im.width > 1.9 * im.height else (820, 820), Image.LANCZOS)
             out = io.BytesIO()
-            im.save(out, "JPEG", quality=70, optimize=True, progressive=True)
+            im.save(out, "JPEG", quality=64, optimize=True, progressive=True)
             b = min(b, out.getvalue(), key=len)
         blobs[k] = (b, e)
     write_pack(DST / "missions" / p.name, blobs)
 
 
 def missions():
-    for old in DST.glob("missions/*.bin"):
+    for old in [*DST.glob("missions/*.bin"), *DST.glob("sites/*/*.bin")]:
         old.unlink()
     with ProcessPoolExecutor(6) as ex:
         list(ex.map(smaller, sorted((OUT / "missions").glob("*.bin")), chunksize=8))
-    for f in (OUT / "sites").glob("*/*.bin"):
-        (DST / "sites" / f.parent.name).mkdir(parents=True, exist_ok=True)
-        (DST / "sites" / f.parent.name / f.name).write_bytes(f.read_bytes())
-    (DST / "sites.json").write_bytes((OUT / "sites.json").read_bytes())
+    man = json.loads((OUT / "sites.json").read_text())
+    for kind, bands in SITES.items():                    # fewer and larger files, without the finest level
+        packs = defaultdict(dict)
+        for p in (OUT / "sites" / kind).glob("*.bin"):
+            for k, b, e in read_pack(p):
+                name = pack_name(bands, *map(int, k.split("/")))
+                if name:
+                    packs[name][k] = (b, e)
+        for name, blobs in packs.items():
+            write_pack(DST / "sites" / kind / f"{name}.bin", blobs)
+        man[kind] = {"bands": bands, "packs": sorted(packs)}
+    man["zones"] = [{**z, "max": 15} for z in man["zones"]]
+    (DST / "sites.json").write_text(json.dumps(man))
     for d in ("missions", "sites"):
         fs = [*(DST / d).rglob("*.bin")]
         print(d, "files", len(fs), "MB", round(sum(f.stat().st_size for f in fs) / 1e6, 1), flush=True)
 
 
-if __name__ == "__main__":
+def ground():
     CACHE.mkdir(parents=True, exist_ok=True)
     ids = [(z, y, x) for z in range(6) for y in range(2**z) for x in range(2 ** (z + 1))]
     with ThreadPoolExecutor(8) as ex:
@@ -102,4 +114,9 @@ if __name__ == "__main__":
          {"ctxBox": h["ctxBox"], "siteBox": h["siteBox"]})
     d = json.loads((OUT / "detail.json").read_text())
     save("detail", DETAIL, (t for p in (OUT / "detail").glob("*.bin") for t in read_pack(p)), {"mean": d["mean"]})
+
+
+if __name__ == "__main__":
+    if "missions" not in sys.argv:
+        ground()
     missions()

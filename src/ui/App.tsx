@@ -159,15 +159,15 @@ export function App() {
   }
   const inZone = (lon: number, lat: number) => src?.zones.some(({ box: b }) => lon > b[0] && lon < b[2] && lat > b[1] && lat < b[3])
   /** On a phone the card covers the lower part of the map, so aim a little nearer to keep the place in sight. */
-  const aim = (lat: number, range: number) => lat - (innerWidth < 600 ? (range * 0.55) / 59274 : 0)
+  const aim = (lat: number, range: number, by = 0.55) => lat - (innerWidth < 600 ? (range * by) / 59274 : 0)
   const goMission = async (m: Mission) => {
     setTarget(null); select(null)
     const trip = await missions.choose(m)
     if (!trip) return
     const all = trip.path.length > 1 ? trip.path : trip.stops.filter((s) => apart(s, m) < 60000).map((s) => [s.lon, s.lat] as [number, number])
     const lon = all.map((p) => p[0]), lat = all.map((p) => p[1]), [w, e, s, n] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
-    const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * 1.7)
-    orbit.flyTo({ lon: (w + e) / 2, lat: aim((s + n) / 2, range), range, heading: 0, tilt: 35 }, 3200)
+    const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * (innerWidth < 600 ? 3 : 1.7))
+    orbit.flyTo({ lon: (w + e) / 2, lat: aim((s + n) / 2, range, 0.2), range, heading: 0, tilt: 35 }, 3200)
   }
   const goStop = useCallback((i: number) => {
     const s = useMissions.getState().trip?.stops[i]

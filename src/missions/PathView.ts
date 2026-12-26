@@ -89,6 +89,9 @@ export class PathView {
     if (this.dots) this.dots.visible = range <= 30000
   }
 
+  /** For the browser checks. */
+  get state() { return { shown: this.group.visible, points: this.trip?.path.length ?? 0, stops: this.spots.length } }
+
   /** The stop drawn nearest to a pixel, or null if none is close. */
   hit(x: number, y: number, cam: THREE.Camera, size: { width: number; height: number }) {
     if (!this.group.visible || !this.dots?.visible) return null

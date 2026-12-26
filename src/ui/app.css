@@ -263,7 +263,7 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .every { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
 .every input { width: 20px; height: 20px; flex: none; accent-color: var(--sky); }
 .card.missions { max-height: min(74vh, 700px); }
-@media (max-width: 480px) { .card.missions { max-height: 46vh; } .stop .shot { aspect-ratio: 2 / 1; } }
+@media (max-width: 480px) { .card.missions { max-height: 46vh; } .card.path { max-height: 31vh; } .stop .shot { aspect-ratio: 2 / 1; } }
 
 .viewer { position: fixed; inset: 0; z-index: 5; background: #000; display: grid; grid-template-rows: minmax(0, 1fr) auto; pointer-events: auto; }
 .whole { display: grid; place-items: center; overflow: hidden; }

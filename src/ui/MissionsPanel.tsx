@@ -16,10 +16,10 @@ export function MissionsPanel({ online, onMission, onStop, onClose }: Props) {
   if (mission) {
     const named = trip?.stops.map((s, i) => [s, i] as const).filter(([s]) => s.name) ?? []
     return (
-      <section className="card missions" aria-label={mission.name}>
+      <section className="card missions path" aria-label={mission.name}>
         <div className="top"><button className="back" onClick={() => choose(null)} aria-label="All missions">‹</button><h2>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close missions">×</button></div>
         <p>{mission.summary}</p>
-        <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `${mission.kind === 'helicopter' ? 'Flew' : 'Drove'} ${num(mission.km, 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.')}</p>
+        <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `${mission.kind === 'helicopter' ? 'Flew' : 'Drove'} ${num(mission.km, 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.').replace(/^./, (c) => c.toUpperCase())}</p>
         {mission.lesson && <p className="lesson"><b>For your base:</b> {mission.lesson}</p>}
         {failed ? <p className="bad">The stops couldn’t load. Close this and try again.</p> : !trip ? <p className="soft" role="status">Loading the stops…</p> : (
           <>

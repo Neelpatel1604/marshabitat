@@ -187,7 +187,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving && lines.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
       fly: (to: View) => orbit.flyTo(to, 0),
-      view: orbit.view, sky,
+      view: orbit.view, sky, path: route.state,
       /** Place on the ground under a pixel, for tests. */
       under: (x: number, y: number) => {
         const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(cam).normalize()
