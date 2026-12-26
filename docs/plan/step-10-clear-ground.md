@@ -7,7 +7,7 @@ Makes the ground sharp from every height, using only what spacecraft measured. N
 ## Phases
 
 - [x] **Find out why it was blurry.** Measured at eight heights and nine places. See below.
-- [x] **Use the sharp photos much earlier.** They now start about 200 km up and higher, instead of 150 km.
+- [x] **Use the sharp photos much earlier.** They are now in full use from 200 km up. Before, they only started below about 150 km.
 - [x] **Finer heights for the whole planet.** A height every 163 m instead of every 1.9 km.
 - [x] **Drop wrong tiles.** Some photo and height tiles on the map server show another part of Mars. The app now spots and skips them.
 - [ ] **More sharp photos round the base**, and no visible edge round the sharp strip.
@@ -32,14 +32,14 @@ Makes the ground sharp from every height, using only what spacecraft measured. N
 
 ## The sharpest view there can be
 
-The best camera at Mars, HiRISE, sees dots about 25 cm wide. A person's helmet is one dot. From 200 m up that looks sharp. Standing on the ground it can't: a dot at your feet covers about 270 dots of your screen. No orbit photo of Mars does better, so close to the ground at the base the view stays soft. The app does not hide this with made-up stones.
+The best camera at Mars, HiRISE, sees dots about 25 cm wide. A person's helmet is one dot. From 200 m up that looks sharp. Standing on the ground it can't: a dot at your feet is more than a hundred screen dots across. No orbit photo of Mars does better, so close to the ground at the base the view stays soft. The app does not hide this with made-up stones.
 
 ### Could rover pictures show the real ground up close?
 
 Yes, but only within about 10 m of where a rover stopped.
 
 - NASA's archive has Curiosity's black and white pictures already laid flat as seen from above, 5 mm per dot, 24 m across, with north up. We downloaded one (Mars day 327) and it is real and very sharp near the rover.
-- They have limits: stones smear outwards because the picture is laid on a flat plane, the rover itself is in the picture, grid lines are printed on it, and often only half the circle was photographed.
+- They have limits, judging by that one: stones smear outwards because the picture is laid on a flat plane, the rover itself is in the picture, grid lines are printed on it, and only half the circle was photographed.
 - For a proper 3D patch, the same archive's stereo pictures would have to be turned into heights and joined.
 - This is possible at rover sites only. No rover has been to Erebus Montes, so the base can never have it.
 
