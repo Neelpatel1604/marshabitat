@@ -1,44 +1,48 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { localFrame, RADIUS, toXYZ, type Vec3 } from '../mars/geo'
 import { daylight, horizon, type Sky } from '../mars/light'
 import type { Planet } from '../mars/planet'
 import { CATALOG, PAD_TOP, type Kind, type Placed } from './catalog'
 import { gap, metresApart, padUnder, type GroundOf } from './checks'
+import { LIGHT, modelFile } from './models/files'
+import { Batches, readModel, type Piece } from './models/library'
+import { dropSurfaces, lamps as glowing, look, onPicture, picturesReady } from './models/surfaces'
 
-const FILES = import.meta.glob<string>('./models/*.glb', { query: '?url&no-inline', import: 'default', eager: true })
-
-/** Reads a model straight from bytes, so nothing depends on blob or decoder scripts. */
-async function loadModel(k: Kind) {
-  const r = await fetch(FILES[`./models/${k}.glb`])
-  if (!r.ok) throw new Error(`Model ${k}: ${r.status}`)
-  const g = (await new GLTFLoader().parseAsync(await r.arrayBuffer(), '')).scene
-  g.updateMatrixWorld(true)
-  return g
-}
-
-/** Soft light from a dusty sky and red ground, for reflections. */
+/** What metal and glass reflect: a dusty sky that is brightest low down and round the sun (+X), over red hills. */
 function skyLight(gl: THREE.WebGLRenderer) {
-  const g = new THREE.SphereGeometry(10, 24, 16), p = g.getAttribute('position'), col: number[] = []
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) / 10
-    const c = y > 0 ? [0.95 - y * 0.5, 0.74 - y * 0.42, 0.55 - y * 0.32] : [0.30, 0.15, 0.08]
-    col.push(...c)
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  const s = new THREE.Scene()
-  s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })))
-  const gen = new THREE.PMREMGenerator(gl), t = gen.fromScene(s, 0.03)
-  gen.dispose(); g.dispose()
+  const g = new THREE.SphereGeometry(10, 64, 48), s = new THREE.Scene()
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vD;
+      float hill(float a) { return 0.035 + 0.028 * sin(a * 3.0 + 1.0) + 0.018 * sin(a * 7.0) + 0.009 * sin(a * 17.0 + 2.0); }
+      void main() {
+        vec3 d = normalize(vD);
+        float a = atan(d.z, d.x), sun = max(dot(d, normalize(vec3(0.83, 0.56, 0.0))), 0.0);
+        vec3 sky = mix(vec3(1.02, 0.70, 0.44), vec3(0.42, 0.29, 0.20), smoothstep(0.0, 0.75, d.y));
+        sky += vec3(0.95, 0.80, 0.62) * (pow(sun, 6.0) * 0.55 + pow(sun, 60.0) * 1.2);
+        float lit = 0.5 + 0.5 * sin(a * 9.0 + d.y * 40.0) * sin(a * 5.0 - d.y * 23.0);
+        vec3 land = mix(vec3(0.42, 0.185, 0.095), vec3(0.80, 0.37, 0.195), lit) * mix(0.75, 1.15, smoothstep(-0.5, 0.0, d.y));
+        gl_FragColor = vec4(mix(land, sky, smoothstep(-0.012, 0.012, d.y - hill(a))), 1.0);
+      }`,
+  })
+  s.add(new THREE.Mesh(g, m))
+  const gen = new THREE.PMREMGenerator(gl), t = gen.fromScene(s, 0.004)
+  gen.dispose(); g.dispose(); m.dispose()
   return t
 }
 
-/** Brightness of the sun and the sky in the usual afternoon look. */
-const SUN = 5.6, SKY = 0.55
+/** Brightness of the sun and the sky in the usual afternoon look. They match the light on the ground. */
+const SUN = 6.1, SKY = 0.62
 /** Things that have no lamps. */
-const DARK: Kind[] = ['solar', 'starship']
+const DARK: Kind[] = ['solar']
+/** Size of the shadow picture, and how far off each version is still used, compared with the size of the object. */
+const SHADOW = LIGHT ? 1536 : 2560, NEAR = LIGHT ? 0 : 7, MIDDLE = LIGHT ? 9 : 30
+/** At most this many things are drawn in full detail. */
+const FULL = 7
 
-export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3 }
+export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3; /** From the camera. */ rel: Vec3 }
 
 /** Draws the placed objects. Positions are worked out relative to the camera, like the ground. */
 export class PlanView {
@@ -47,42 +51,51 @@ export class PlanView {
   shown: Shown[] = []
   onChange = () => {}
   onError = (_e: Error) => {}
-  private models = new Map<Kind, THREE.Group | null>()
+  /** Pieces for each version of a model, by "kind/version". null means it is on its way. */
+  private models = new Map<string, Map<string, Piece[]> | null>()
   private later = new Set<string>()
-  /** Lamps and lit windows, with how bright they usually are. */
-  private glowing: { m: THREE.MeshStandardMaterial; usual: number }[] = []
-  private made = new Map<string, THREE.Object3D>()
+  private batches = new Batches()
   private env: THREE.WebGLRenderTarget
   private basis = new THREE.Matrix4()
   private spin = new THREE.Quaternion()
+  private failed = new Set<string>()
 
   constructor(gl: THREE.WebGLRenderer, private scene: THREE.Scene) {
     this.env = skyLight(gl)
     scene.environment = this.env.texture
     scene.environmentIntensity = SKY
-    this.group.add(this.sun, this.sun.target)
+    gl.shadowMap.enabled = true
+    gl.shadowMap.type = THREE.PCFShadowMap
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(SHADOW, SHADOW)
+    this.sun.shadow.radius = 1.6
+    this.group.add(this.sun, this.sun.target, this.batches.group)
+    onPicture(() => this.onChange())
   }
 
-  /** Loads each model the first time it is needed. null means it is on its way. */
-  load(k: Kind) {
-    if (this.models.has(k)) return
-    this.models.set(k, null)
-    loadModel(k).then((m) => { this.models.set(k, m); this.findLamps(m); this.onChange() }, (e: Error) => this.onError(e))
+  /** True when every model and picture asked for has arrived. */
+  get settled() { return picturesReady() && [...this.models.values()].every((m) => m) }
+
+  /** Loads each version of a model the first time it is needed. */
+  load(k: Kind, level = 2) {
+    const key = `${k}/${level}`
+    if (this.models.has(key) || this.failed.has(key)) return
+    this.models.set(key, null)
+    readModel(modelFile(k, level), key).then((m) => { this.models.set(key, m); this.onChange() }, (e: Error) => { this.models.delete(key); this.failed.add(key); this.onError(e) })
   }
 
-  private findLamps(g: THREE.Group) {
-    g.traverse((o) => {
-      const m = o instanceof THREE.Mesh && o.material
-      if (m instanceof THREE.MeshStandardMaterial && m.emissive.getHex() && !this.glowing.some((q) => q.m === m)) this.glowing.push({ m, usual: m.emissiveIntensity })
-    })
+  /** The best version that has arrived, starting from the one wanted. */
+  private version(k: Kind, want: number) {
+    for (const l of [want, want + 1, want - 1, want + 2, want - 2]) { const m = this.models.get(`${k}/${l}`); if (m) return { l, m } }
+    return null
   }
 
   update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>) {
-    this.sun.position.set(...sun).multiplyScalar(1000)
     this.sun.intensity = SUN * (sky ? sky.beam * horizon(sky.high) : 1)
     this.scene.environmentIntensity = SKY * (sky ? daylight(sky.high) * sky.glow + sky.night * 0.34 : 1)
     const night = sky?.night ?? 0
-    for (const { m, usual } of this.glowing) m.emissiveIntensity = usual * (1 + night)
+    for (const m of glowing()) m.emissiveIntensity = 1 + night
+    look.uNight.value = night
     const seat = (p: Placed) => ground(p)?.top ?? planet.groundAt(p.lon, p.lat)?.height ?? 0
     if (focus) this.load(focus)
     // Things that have not landed yet keep their place, but are not drawn.
@@ -99,52 +112,50 @@ export class PlanView {
       const on = padUnder(p, present), info = CATALOG[p.kind]
       // Things on wheels, feet or separate posts follow the ground as it is drawn.
       const h = on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1
-      return { p, h, base: toXYZ(p.lon, p.lat, h), top: toXYZ(p.lon, p.lat, h + CATALOG[p.kind].height), up: localFrame(p.lon, p.lat).up }
+      const base = toXYZ(p.lon, p.lat, h)
+      return { p, h, base, rel: [base[0] - eye[0], base[1] - eye[1], base[2] - eye[2]] as Vec3, top: toXYZ(p.lon, p.lat, h + CATALOG[p.kind].height), up: localFrame(p.lon, p.lat).up }
     })
-    const live = new Set(items.map((p) => p.id))
-    for (const [id, o] of this.made) if (!live.has(id)) { this.group.remove(o); this.made.delete(id) }
-
     const near = this.shown.map((s) => ({ s, d: dist(s.base, eye) })).sort((a, b) => a.d - b.d)
     const { marks } = planet
-    let bars = 0, rings = 0
+    let bars = 0, rings = 0, full = 0
+    const lists = new Map<string, { pieces: Piece[]; at: THREE.Matrix4[]; shadow: boolean }>()
     for (const { s, d } of near) {
       const { p } = s, info = CATALOG[p.kind], f = localFrame(p.lon, p.lat), a = (p.heading * Math.PI) / 180
       const x = f.east.map((v, i) => v * Math.cos(a) - f.north[i] * Math.sin(a)) as Vec3
       const z = f.east.map((v, i) => -v * Math.sin(a) - f.north[i] * Math.cos(a)) as Vec3
-      const rel = s.base.map((v, i) => v - eye[i]) as Vec3
-      let o = this.made.get(p.id)
-      const model = this.models.get(p.kind)
-      if (!o && model) {
-        o = new THREE.Group()
-        for (let i = 0; i < (info.parts?.length ?? 1); i++) o.add(model.clone())
-        this.made.set(p.id, o)
-        this.group.add(o)
-      }
-      if (o) {
-        // Too small to see from far away.
-        o.visible = !later.has(p.id) && d < Math.min(4e5, info.radius * 5000)
-        if (o.visible) {
-          o.position.set(...rel)
-          let up = f.up
-          if (info.mobile && !info.parts) {
-            // Stand level with the slope under the wheels.
-            const q = info.radius * 0.6, e = q / (RAD * RADIUS), c = Math.cos(p.lat * RAD)
-            const de = (floor(p.lon + e / c, p.lat) - floor(p.lon - e / c, p.lat)) / (2 * q), dn = (floor(p.lon, p.lat + e) - floor(p.lon, p.lat - e)) / (2 * q)
-            const n = f.up.map((v, i) => v - f.east[i] * de - f.north[i] * dn), len = Math.hypot(...n)
-            up = n.map((v) => v / len) as Vec3
-          }
-          const Y = new THREE.Vector3(...up), Z = new THREE.Vector3().crossVectors(new THREE.Vector3(...x), Y).normalize(), X = new THREE.Vector3().crossVectors(Y, Z)
-          o.quaternion.setFromRotationMatrix(this.basis.makeBasis(X, Y, Z))
-          const here = info.parts && s.h
-          info.parts?.forEach(([px, pz, turn], i) => {
+      const { rel } = s
+      const size = Math.max(info.radius, info.height / 2), away = Math.max(0, d - info.radius) / size
+      // Too small to see from far away.
+      const seen = !later.has(p.id) && d < Math.min(4e5, info.radius * 5000)
+      const want = away < NEAR && full < FULL ? 0 : away < MIDDLE ? 1 : 2
+      if (seen && want === 0) full++
+      if (seen) this.load(p.kind, want)
+      const found = seen ? this.version(p.kind, want) : null
+      if (found) {
+        let up = f.up
+        if (info.mobile && !info.parts) {
+          // Stand level with the slope under the wheels.
+          const q = info.radius * 0.6, e = q / (RAD * RADIUS), c = Math.cos(p.lat * RAD)
+          const de = (floor(p.lon + e / c, p.lat) - floor(p.lon - e / c, p.lat)) / (2 * q), dn = (floor(p.lon, p.lat + e) - floor(p.lon, p.lat - e)) / (2 * q)
+          const n = f.up.map((v, i) => v - f.east[i] * de - f.north[i] * dn), len = Math.hypot(...n)
+          up = n.map((v) => v / len) as Vec3
+        }
+        const Y = new THREE.Vector3(...up), Z = new THREE.Vector3().crossVectors(new THREE.Vector3(...x), Y).normalize(), X = new THREE.Vector3().crossVectors(Y, Z)
+        const stand = this.basis.makeBasis(X, Y, Z).setPosition(...rel).clone(), poses = [...found.m.values()], names = [...found.m.keys()]
+        ;(info.parts ?? [[0, 0, 0]]).forEach(([px, pz, turn], i) => {
+          const m = stand.clone()
+          if (info.parts) {
             const east = px * Math.cos(a) - pz * Math.sin(a), south = px * Math.sin(a) + pz * Math.cos(a)
             const g = floor(p.lon + east / (RAD * RADIUS * Math.cos(p.lat * RAD)), p.lat - south / (RAD * RADIUS))
-            o.children[i].position.set(px, g - here!, pz)
-            o.children[i].rotation.y = -turn * RAD
-          })
-        }
+            m.multiply(new THREE.Matrix4().makeRotationY(-turn * RAD).setPosition(px, g - s.h, pz))
+          }
+          const pose = i % poses.length, key = `${p.kind}/${found.l}/${names[pose]}`
+          let list = lists.get(key)
+          if (!list) lists.set(key, (list = { pieces: poses[pose], at: [], shadow: true }))
+          list.at.push(m)
+        })
       }
-      if (d < Math.min(2e4, info.radius * 1200) && model && !later.has(p.id)) for (const b of info.shadow) {
+      if (d < Math.min(2e4, info.radius * 1200) && found) for (const b of info.shadow) {
         if (bars >= 24) break
         const put = (v: Vec3, to: THREE.Vector3) => to.set(...([0, 1, 2].map((i) => rel[i] + x[i] * v[0] + f.up[i] * v[1] + z[i] * v[2]) as Vec3))
         put(b.a, marks.uBarA.value[bars]); put(b.b, marks.uBarB.value[bars])
@@ -162,11 +173,37 @@ export class PlanView {
     lamps.forEach(({ s }, i) => marks.uLamp.value[i].set(...(s.base.map((v, k) => v - eye[k] + s.up[k] * 2) as Vec3), (CATALOG[s.p.kind].radius * 1.5 + 9) * (s.p.kind === 'greenhouse' ? -1 : 1)))
     marks.uLamps.value = lamps.length
     marks.uNight.value = night
+    this.batches.fill(lists)
+    this.aim(near.find(({ s }) => !later.has(s.p.id)), sun, sky)
     if (near.length) {
-      this.spin.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...near[0].s.up))
+      // Reflections turn with the sun, so that the bright side of the sky is where it should be.
+      const Y = new THREE.Vector3(...near[0].s.up), Z = new THREE.Vector3(...sun).cross(Y)
+      if (Z.lengthSq() < 1e-4) this.spin.setFromUnitVectors(new THREE.Vector3(0, 1, 0), Y)
+      else { Z.normalize(); this.spin.setFromRotationMatrix(this.basis.makeBasis(new THREE.Vector3().crossVectors(Y, Z), Y, Z)) }
       this.scene.environmentRotation.setFromQuaternion(this.spin)
     }
     return near.length ? near[0].d : Infinity
+  }
+
+  /** Points the shadow picture at the nearest object. It is sharper up close, and covers more from further away. */
+  private aim(close: { s: Shown; d: number } | undefined, sun: Vec3, sky: Sky | null) {
+    const { shadow, target } = this.sun, on = !!close && close.d < 6000 && (!sky || sky.high > 0.03)
+    this.sun.castShadow = on
+    const dir = new THREE.Vector3(...sun)
+    if (!on) { this.sun.position.copy(dir).multiplyScalar(1000); target.position.set(0, 0, 0); return }
+    const { s, d } = close, info = CATALOG[s.p.kind], size = Math.max(info.radius, info.height * 0.7)
+    // Steps in size, so that edges do not crawl while the camera moves.
+    const wide = 1.3 ** Math.ceil(Math.log(Math.min(420, Math.max(size * 1.7, d * 1.05))) / Math.log(1.3)), deep = wide * 2 + 60
+    const c = new THREE.Vector3(...s.rel).addScaledVector(new THREE.Vector3(...s.up), info.height * 0.3)
+    target.position.copy(c)
+    this.sun.position.copy(c).addScaledVector(dir, deep)
+    const cam = shadow.camera
+    if (cam.right !== wide) {
+      cam.left = cam.bottom = -wide; cam.right = cam.top = wide; cam.near = 1; cam.far = deep * 2
+      cam.updateProjectionMatrix()
+      shadow.normalBias = (wide * 2 / SHADOW) * 1.4
+      shadow.bias = -0.02 / deep
+    }
   }
 
   /** The object under a ray, if any. */
@@ -196,9 +233,10 @@ export class PlanView {
   dispose() {
     this.env.dispose()
     this.scene.environment = null
-    for (const m of this.models.values()) m?.traverse((o) => {
-      if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
-    })
+    this.batches.dispose()
+    this.sun.shadow.dispose()
+    for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
+    dropSurfaces()
   }
 }
 const RAD = Math.PI / 180

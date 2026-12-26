@@ -183,7 +183,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     }
     if (orbit.moving) invalidate()
     ;(window as unknown as { mars: object }).mars = {
-      idle: planet.ready && planet.idle && !orbit.moving && lines.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls,
+      idle: planet.ready && planet.idle && !orbit.moving && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
       fly: (to: View) => orbit.flyTo(to, 0),
       view: orbit.view, sky, path: route.state, shown: () => planet.shownAt(orbit.view.lon, orbit.view.lat),
       /** Place on the ground under a pixel, for tests. */
