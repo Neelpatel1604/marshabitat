@@ -66,9 +66,9 @@ def where(t):
         return f"{abs(n):g} m {'north' if n >= 0 else 'south'} and {abs(e):g} m {'east' if e >= 0 else 'west'} of the lander, {how}."
     if t.startswith("Mars Trek dot"):
         return "Position from NASA Mars Trek."
-    table = re.search(r"(traverse table|picture labels).*?site (\d+) drive (\d+)", t)
+    table = re.search(r"(traverse|waypoint file|picture labels).*?site (\d+) drive (\d+)", t)
     if table:
-        how = "Position from NASA's table of drives" if table[1] == "traverse table" else "Position worked out from the picture labels"
+        how = {"traverse": "Position from NASA's table of drives", "waypoint file": "Position from NASA's rover map"}.get(table[1], "Position worked out from the picture labels")
         return f"{how}, site {table[2]}, drive {table[3]}." + (" This is where the rover stood, not the place it looked at." if "not the feature" in t else "")
     rmc = re.search(r"RMC (\d+)_(\d+)", t)
     if not rmc:
@@ -90,7 +90,10 @@ def build(m, ex, other=None):
     else:
         info, stops, pics = load(d / "mission.json"), load(d / "stops.json", []), load(d / "pictures.json", [])
         path = (load(d / "path.json") or {}).get("points", [])
+    drive = load(d / "drive.json", {})                   # one picture per drive stop, fetched afterwards
     for p in pics:
+        if not p.get("file") and p["url"] in drive:
+            p["file"] = drive[p["url"]]
         if (p.get("file") or "").startswith("missions/"):  # some lists count from the top folder
             p["file"] = p["file"].split("/", 2)[2]
     of = {}

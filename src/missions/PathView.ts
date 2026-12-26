@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
-import { localFrame, toXYZ, type Vec3 } from '../mars/geo'
+import { localFrame, RADIUS, toXYZ, type Vec3 } from '../mars/geo'
 import type { Planet } from '../mars/planet'
 import { apart, type Trip } from './missions'
 
@@ -82,7 +82,7 @@ export class PathView {
     const p = this.origin
     this.group.position.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
     // Nothing is drawn when the site is round the far side of the planet, or too small to see.
-    const facing = -(this.group.position.x * this.up[0] + this.group.position.y * this.up[1] + this.group.position.z * this.up[2]) > 0
+    const r = Math.hypot(...eye), facing = (eye[0] * this.up[0] + eye[1] * this.up[1] + eye[2] * this.up[2]) / r > RADIUS / r - 0.02
     this.group.visible = facing && range < 1.5e6
     for (const m of this.mats) m.resolution.set(size.width, size.height)
     this.dotMat.size = (range > 30000 ? 0 : range > 6000 ? 6 : 11) * ratio
