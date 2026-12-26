@@ -15,5 +15,5 @@ data/raw/
 *.JP2
 
 # Terrain pipeline working files and generated map tiles
-data/
+/data/
 public/tiles/
