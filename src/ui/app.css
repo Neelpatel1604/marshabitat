@@ -312,7 +312,7 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .stage { grid-area: 1 / 1; }
 footer { grid-area: 2 / 1; }
 .exploring header { visibility: hidden; }
-.explore .scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
+.explore .scroll { scroll-padding-top: 72px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
 .explore :is(.page, .card) { max-height: none; overflow: visible; border-radius: 0; background: none; padding: 16px 16px 18px; }
 .explore .top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; margin: -16px -16px 4px; padding: 16px 16px 10px; background: var(--ground); }
 .explore .top h2 { flex: 1; font-size: 22px; outline: none; }
