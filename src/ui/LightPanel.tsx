@@ -30,7 +30,7 @@ export function LightPanel({ light, at, haze, onLight, onClose }: Props) {
       <div className="chips" role="group" aria-label="Season">{(Object.keys(SEASONS) as Season[]).map((s) => <button key={s} className={light.season === s ? 'on' : ''} aria-pressed={light.season === s} onClick={() => onLight({ ...light, season: s })}>{SEASONS[s]}</button>)}</div>
       <div className="chips" role="group" aria-label="Weather">{[false, true].map((s) => <button key={String(s)} className={light.storm === s ? 'on' : ''} aria-pressed={light.storm === s} onClick={() => onLight({ ...light, storm: s })}>{s ? 'Dust storm' : 'Normal day'}</button>)}</div>
       <p role="status">Sunrise {clock(rise)}, sunset {clock(set)}.{light.storm && ` About ${Math.round(share * 100)}% of a normal day’s sunlight gets through.`}</p>
-      <details><summary>How real is this?</summary><p className="soft">The sun’s path is worked out for the place where you’re building. Brightness and colours are our estimate, and night is drawn brighter than it would be so you can see the ground. Hills don’t cast shadows yet, only buildings, cables and pipes do.</p></details>
+      <details><summary>How real is this?</summary><p className="soft">The sun’s path is worked out for the place where you’re building. Sky colours are matched to pictures from NASA’s rovers, taken in other parts of Mars. Brightness is our estimate, and night is drawn brighter than it would be so you can see the ground. Hills don’t cast shadows yet, only buildings, cables and pipes do.</p></details>
     </section>
   )
 }

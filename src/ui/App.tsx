@@ -6,6 +6,8 @@ import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
+import { apart, type Mission } from '../missions/missions'
+import { useMissions } from '../missions/store'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
@@ -19,6 +21,7 @@ import { GrowthPanel } from './GrowthPanel'
 import { IcePanel } from './IcePanel'
 import { LightPanel } from './LightPanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
+import { MissionsPanel } from './MissionsPanel'
 import { PlanPanel } from './PlanPanel'
 import { PlansPanel } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
@@ -31,8 +34,9 @@ const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 
 function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
+  if (src.zones.some(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3]) ) return r.level >= 7 ? `Mission site: sharp photo from orbit, a height every ${r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : '40 m or more'}` : 'Mission site: sharp photo from orbit, but only a height every 1.9 km'
   if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
-  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots ${src.streaming ? '5 m' : '22 m'} wide`
+  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots 5 m wide`
   return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
 }
 
@@ -89,6 +93,7 @@ export function App() {
   }, [items, now, spacing])
   const { supply, waiting, short } = useMemo(() => supplyOf({ items, links, ships, settings }, steps, view), [items, links, ships, settings, steps, view])
   const [side, setSide] = useState<'supply' | 'growth' | 'safety' | 'plans' | null>(null)
+  const missions = useMissions()
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
@@ -99,14 +104,15 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else setSide(null) }
+      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else missions.hide() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [undo, redo, pick, select, remove, selected, tool, about, group])
+  }, [undo, redo, pick, select, remove, selected, tool, about, group, side, missions])
   /** These panels take the corner when nothing else needs it. */
   const inSide = !!side && !group && !tool && !selected
+  const inMissions = missions.open && !group && !tool && !selected && !inSide
 
   /** The time of day is for where most of the plan stands, or the first base while there is none. */
   const site = useMemo(() => { const p = middle(items); return p ?? { lon: PLACES[0].view.lon, lat: PLACES[0].view.lat } }, [items])
@@ -145,6 +151,32 @@ export function App() {
     pick(isLine(kind) ? { draw: kind, from: null, pts: [] } : { place: kind })
     if ((!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
   }
+  const showMissions = () => {
+    if (missions.open) { missions.hide(); return }
+    missions.show()
+    setSide(null); setGroup(null); setIce(null); setLight(null); pick(null); select(null); setTarget(null); setTouched(true)
+    orbit.flyTo({ ...GLOBE, lon: orbit.view.lon, lat: 10 }, 2200)
+  }
+  const inZone = (lon: number, lat: number) => src?.zones.some(({ box: b }) => lon > b[0] && lon < b[2] && lat > b[1] && lat < b[3])
+  /** On a phone the card covers the lower part of the map, so aim a little nearer to keep the place in sight. */
+  const aim = (lat: number, range: number, by = 0.55) => lat - (innerWidth < 600 ? (range * by) / 59274 : 0)
+  const goMission = async (m: Mission) => {
+    setTarget(null); select(null)
+    const trip = await missions.choose(m)
+    if (!trip) return
+    const all = trip.path.length > 1 ? trip.path : trip.stops.filter((s) => apart(s, m) < 60000).map((s) => [s.lon, s.lat] as [number, number])
+    const lon = all.map((p) => p[0]), lat = all.map((p) => p[1]), [w, e, s, n] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
+    const range = Math.max(inZone(m.lon, m.lat) ? 500 : src?.streaming ? 5000 : 300000, Math.max((e - w) * Math.cos((n * Math.PI) / 180), n - s) * 59274 * (innerWidth < 600 ? 3 : 1.7))
+    orbit.flyTo({ lon: (w + e) / 2, lat: aim((s + n) / 2, range, 0.2), range, heading: 0, tilt: 35 }, 3200)
+  }
+  const goStop = useCallback((i: number) => {
+    const s = useMissions.getState().trip?.stops[i]
+    if (!s) return
+    setTarget(null); select(null); setSide(null)
+    useMissions.getState().goStop(i)
+    const range = Math.max(Math.min(orbit.view.range, 420), orbit.minRange(s.lon, s.lat))
+    orbit.flyTo({ ...orbit.view, lon: s.lon, lat: aim(s.lat, range), range, heading: 0, tilt: 55 }, 1800)
+  }, [orbit, select])
   const go = (p: Place) => {
     setTarget(p); setTouched(true)
     // The phone version has no close photos outside Erebus Montes, so stay higher there.
@@ -160,7 +192,7 @@ export function App() {
   return (
     <main>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
+      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onMission={goMission} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null} />}
       <header>
         <h1>Mars habitat planner</h1>
         <p>{active && active !== 'planet' ? active.note : touched ? 'Drag to move, pinch or scroll to zoom.' : 'Spin the planet, or jump to a place below.'}</p>
@@ -193,7 +225,7 @@ export function App() {
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : inMissions ? <MissionsPanel online={!!src?.streaming} onMission={goMission} onStop={goStop} onClose={missions.hide} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} />}
         </div>
       )}
       </div>
@@ -219,6 +251,7 @@ export function App() {
         <div className="places" role="group" aria-label="Go to">
           <span>Go to</span>
           <button className={active === 'planet' ? 'on' : ''} aria-pressed={active === 'planet'} onClick={() => { setTarget('planet'); orbit.flyTo({ ...GLOBE, lon: orbit.view.lon }, 2600) }}>Whole planet</button>
+          <button className={missions.open ? 'on' : ''} aria-pressed={missions.open} onClick={showMissions} disabled={!read?.ready}>Rovers and landers</button>
           {PLACES.map((p) => <button key={p.id} className={active === p ? 'on' : ''} aria-pressed={active === p} onClick={() => go(p)}>{p.name}{p.tag && <small>{p.tag}</small>}</button>)}
         </div>
         <div className="foot">
@@ -236,7 +269,9 @@ export function App() {
               <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC</dd>
               <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
-              <dt>Around Erebus Montes</dt><dd>CTX terrain, NASA/JPL/MSSS/USGS</dd>
+              <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground.</dd>
+              <dt>Rovers and landers</dt><dd>Paths, stops and pictures from NASA/JPL-Caltech, the Planetary Data System and NASA’s Mars Trek. Every picture shows its own credit. Ground photos there are HiRISE, NASA/JPL-Caltech/University of Arizona, and CTX, NASA/JPL-Caltech/MSSS, with mosaics and heights by USGS Astrogeology.</dd>
+              <dt>Sky colours</dt><dd>Matched to pictures from NASA’s rovers: a clear day from Perseverance, NASA/JPL-Caltech/ASU/MSSS, and a sunset and a dust storm from Curiosity, NASA/JPL-Caltech/MSSS/Texas A&M Univ.</dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
               <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit.</dd>
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>

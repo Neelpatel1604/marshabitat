@@ -1,14 +1,16 @@
 """Make a small self-contained map, for pages that may not contact other servers.
 
 Reads the full tiles in public/tiles and writes dist-phone/tiles.
+With the word "missions" it only does the rovers and landers again.
 """
 import io
 import json
 import struct
+import sys
 import time
 import urllib.request
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 from PIL import Image
 
@@ -20,6 +22,8 @@ TREK = ("https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global
         "/1.0.0/default/default028mm/{z}/{y}/{x}.jpg")
 GLOBAL = [(0, 2, 0), (3, 4, 1), (5, 5, 2)]
 HEIGHTS = GLOBAL + [(7, 10, 7), (11, 13, 9), (14, 15, 11), (16, 16, 12)]
+# The phone link holds 256 MB in all, so the mission sites stop at coarser levels there.
+SITES = {"height": [(7, 12, 6)], "gray": [(8, 12, 7)], "detail": [(13, 14, 9)]}
 DETAIL = [(11, 13, 9), (14, 14, 11), (15, 15, 12)]
 
 
@@ -58,56 +62,82 @@ def trek(t):
     return f"{z}/{x}/{y}", out.getvalue(), []
 
 
-def region():
-    """Photos around the site from the CC0 USGS image, about 22 m per pixel."""
-    with rasterio.open(RAW / "ctx_ortho.tif") as d:
-        a, m = d.read(1), np.pi / 180 * 3396190
-        w, n, s = d.bounds.left / m, d.bounds.top / m, d.res[0] / m
-    ok = a > -30000
-    lo, hi = np.percentile(a[ok], [.5, 99.5])
-    mean = float(a[ok].mean())
-    v = (np.where(ok, a, mean) - lo) / (hi - lo)
-    v = np.clip(v, 0, 1) * .75 + .15
-    mean = float(v[ok].mean())
-    pad = 1400                                           # black beyond the photo means no data
-    v = np.pad(np.where(ok, v, 0), pad)
-    small = v[: v.shape[0] // 8 * 8, : v.shape[1] // 8 * 8].reshape(v.shape[0] // 8, 8, -1, 8).min((1, 3)) > 0
-    small = nd.binary_closing(small, iterations=3)       # ignore small holes, fade only at the outer edge
-    edge = np.clip(nd.distance_transform_edt(small) * 8 * s * m / 6000, 0, 1)
-    edge = nd.gaussian_filter(edge * edge * (3 - 2 * edge), 3)
-    out, h = [], a.shape[0]
-    for z in (8, 9, 10):
-        x0, y0, x1, y1 = tile_range(z, w, n - h * s, w + a.shape[1] * s, n)
-        px, r = width(z) / 512, max(1, round(width(z) / 512 / s))
-        b = v[: v.shape[0] // r * r, : v.shape[1] // r * r]
-        b = b.reshape(b.shape[0] // r, r, -1, r)
-        b = np.where((b == 0).any((1, 3)), 0, b.mean((1, 3)))
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                c = (-180 + x * width(z) + (np.arange(512) + .5) * px - w) / s + pad
-                q = (n - (90 - y * width(z) - (np.arange(512) + .5) * px)) / s + pad
-                ci, qi = (np.clip((t / r).astype(int), 0, k - 1) for t, k in ((c, b.shape[1]), (q, b.shape[0])))
-                f = io.BytesIO()
-                fade = nd.map_coordinates(edge, np.meshgrid(q / 8, c / 8, indexing="ij"), order=1)
-                g = b[np.ix_(qi, ci)]                    # red holds the photo, green how much to use it
-                rgb = np.stack([g, fade, g], 2) * 255
-                Image.fromarray(rgb.astype(np.uint8)).save(f, "JPEG", quality=88, subsampling=0)
-                out.append((f"{z}/{x}/{y}", f.getvalue(), []))
-    return out, mean
+def webp(im, q):
+    out = io.BytesIO()
+    im.save(out, "WEBP", quality=q, method=4)
+    return out.getvalue()
 
 
-if __name__ == "__main__":
-    import rasterio
-    from scipy import ndimage as nd
+def lighter(t):
+    """A mission site photo tile as WebP, about half the size."""
+    k, b, e = t
+    return k, min(b, webp(Image.open(io.BytesIO(b)), 45), key=len), e
+
+
+def smaller(p):
+    """One stop's pictures, at a size that suits a phone."""
+    blobs = {}
+    for k, b, e in read_pack(p):
+        w, q = (400, 28) if "-drive-" in p.name else (540, 34)
+        im = Image.open(io.BytesIO(b)).convert("RGB")
+        im.thumbnail((w * 2.4, w * 0.6) if im.width > 1.9 * im.height else (w, w), Image.LANCZOS)
+        blobs[k] = (min(b, webp(im, q), key=len), e)
+    return p.stem, blobs
+
+
+def missions():
+    for old in [*DST.glob("missions/*.bin"), *DST.glob("sites/*/*.bin")]:
+        old.unlink()
+    with ProcessPoolExecutor(6) as ex:
+        groups, n, size, held = {}, 0, 0, {}              # several stops share a file, so there are fewer to send
+        for stem, blobs in ex.map(smaller, sorted((OUT / "missions").glob("*.bin")), chunksize=8):
+            more = sum(len(b) for b, _ in blobs.values())
+            if held and size + more > 2.5e6:
+                write_pack(DST / "missions" / f"{n}.bin", held)
+                n, size, held = n + 1, 0, {}
+            held.update({f"{stem}#{k}": v for k, v in blobs.items()})
+            size += more
+            groups[stem] = str(n)
+        write_pack(DST / "missions" / f"{n}.bin", held)
+    (DST / "missions.json").write_text(json.dumps(groups, separators=(",", ":")))
+    man = json.loads((OUT / "sites.json").read_text())
+    for kind, bands in SITES.items():                    # fewer and larger files, without the finest level
+        packs = defaultdict(dict)
+        tiles = [t for p in (OUT / "sites" / kind).glob("*.bin") for t in read_pack(p) if pack_name(bands, *map(int, t[0].split("/")))]
+        if kind != "height":
+            with ThreadPoolExecutor(6) as ex:
+                tiles = list(ex.map(lighter, tiles))
+        for k, b, e in tiles:
+            packs[pack_name(bands, *map(int, k.split("/")))][k] = (b, e)
+        for name, blobs in packs.items():
+            write_pack(DST / "sites" / kind / f"{name}.bin", blobs)
+        man[kind] = {"bands": bands, "packs": sorted(packs)}
+    man["zones"] = [{**z, "max": 14} for z in man["zones"]]
+    (DST / "sites.json").write_text(json.dumps(man))
+    for d in ("missions", "sites"):
+        fs = [*(DST / d).rglob("*.bin")]
+        print(d, "files", len(fs), "MB", round(sum(f.stat().st_size for f in fs) / 1e6, 1), flush=True)
+
+
+def ground():
     CACHE.mkdir(parents=True, exist_ok=True)
     ids = [(z, y, x) for z in range(6) for y in range(2**z) for x in range(2 ** (z + 1))]
     with ThreadPoolExecutor(8) as ex:
         colour = list(ex.map(trek, ids))
     save("colour", GLOBAL, colour, {"mean": 0})
-    gray, mean = region()
-    save("gray", [(8, 10, 8)], gray, {"mean": round(mean, 3)})
+    for old in [*DST.glob("*/*.bin"), *DST.glob("sites/*/*.bin")]:
+        if old.parent.name not in ("colour", "missions"):
+            old.unlink()
+    g = json.loads((OUT / "gray.json").read_text())
+    save("gray", g["bands"], (t for p in (OUT / "gray").glob("*.bin") for t in read_pack(p)), {"mean": g["mean"]})
     h = json.loads((OUT / "height.json").read_text())
     save("height", HEIGHTS, (t for p in (OUT / "height").glob("*.bin") for t in read_pack(p)),
          {"ctxBox": h["ctxBox"], "siteBox": h["siteBox"]})
     d = json.loads((OUT / "detail.json").read_text())
     save("detail", DETAIL, (t for p in (OUT / "detail").glob("*.bin") for t in read_pack(p)), {"mean": d["mean"]})
+
+
+if __name__ == "__main__":
+    if "missions" not in sys.argv:
+        ground()
+    missions()

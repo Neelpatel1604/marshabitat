@@ -39,8 +39,9 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 - `node scripts/safety.mjs http://localhost:5173 phone` checks the safety panel, timelines and example base.
 - `node scripts/plans.mjs http://localhost:5173 phone` checks saving, opening and comparing plans.
 - `node scripts/light.mjs http://localhost:5173 phone` checks the time of day, night and dust.
+- `node scripts/missions.mjs http://localhost:5173 phone` checks the rover paths, stops and pictures.
 
-The 3D objects are made by `models/build_models.py` and `models/build_lines.py` in Blender 5.1. The command is at the top of each file. `pipeline/build_ice.py` packs the ice map.
+The 3D objects are made by `models/build_models.py` and `models/build_lines.py` in Blender 5.1. The command is at the top of each file. `pipeline/build_ice.py` packs the ice map. `pipeline/build_photos.py` packs the 5 m photo round the base, which it reads from `../mars-data/landing-site`. `pipeline/build_missions.py` and `pipeline/build_sites.py` pack the rover paths, pictures and ground from `../mars-data`.
 
 ## Plan
 

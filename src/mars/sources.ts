@@ -7,8 +7,15 @@ export interface ImageSource {
   load(t: TileId): Promise<ImageBitmap | null>
 }
 
+/** An area away from the first base that has its own close photos and heights. */
+export interface Zone { id: string; box: Box; /** Deepest tile level there. */ max: number }
+
+/** Anything that can hand out tiles by their place. */
+type Store = Pick<PackStore, 'get' | 'maxLevel'> & { minLevel: number }
+
 export interface Sources {
-  heights: PackStore
+  heights: Pick<PackStore, 'get' | 'maxLevel'>
+  zones: Zone[]
   ctxBox: Box
   siteBox: Box
   colour: ImageSource
@@ -62,9 +69,45 @@ function ctxPhotos(url: (t: TileId) => string): ImageSource {
   }
 }
 
-function packed(store: PackStore): ImageSource {
+/**
+ * Our own photos around the base, which line up with the detailed ground, over the online ones.
+ * Red holds the photo and green how much to use it, so that it fades out at its edge.
+ */
+function layered(store: Pick<PackStore, 'get'>, online: ImageSource): ImageSource {
   return {
-    minLevel: Math.min(...store.manifest.bands.map((b) => b[0])),
+    minLevel: online.minLevel, maxLevel: online.maxLevel,
+    async load(t) {
+      const p = await store.get(t)
+      if (!p) return online.load(t)
+      const own = decode(new Blob([p.bytes], { type: 'image/jpeg' }))
+      if (p.extra[0]) return own
+      const [top, under] = await Promise.all([own, online.load(t)])
+      if (!under) { top.close(); return null }
+      const read = (b: ImageBitmap) => {
+        const g = new OffscreenCanvas(512, 512).getContext('2d', { willReadFrequently: true })!
+        g.drawImage(b, 0, 0, 512, 512); b.close()
+        return { g, d: g.getImageData(0, 0, 512, 512) }
+      }
+      const a = read(top).d.data, { g, d } = read(under)
+      for (let i = 0; i < a.length; i += 4) d.data[i] += (a[i] - d.data[i]) * a[i + 1] / 255
+      g.putImageData(d, 0, 0)
+      return createImageBitmap(g.canvas, { colorSpaceConversion: 'none' })
+    },
+  }
+}
+
+/** Looks in the base's own tiles first, then in those of the mission sites. */
+function both(...stores: (PackStore | null)[]): Store {
+  const s = stores.filter((x) => x !== null)
+  return {
+    minLevel: Math.min(...s.map((x) => x.minLevel)), maxLevel: Math.max(...s.map((x) => x.maxLevel)),
+    async get(t) { for (const x of s) { const p = await x.get(t); if (p) return p } return null },
+  }
+}
+
+function packed(store: Store): ImageSource {
+  return {
+    minLevel: store.minLevel,
     maxLevel: store.maxLevel,
     async load(t) {
       const p = await store.get(t)
@@ -75,6 +118,7 @@ function packed(store: PackStore): ImageSource {
 
 type HeightManifest = PackManifest & { ctxBox: Box; siteBox: Box }
 type ImageManifest = PackManifest & { mean: number }
+type SitesManifest = { zones: Zone[]; height: PackManifest; gray: PackManifest; detail: PackManifest }
 
 async function json<T>(url: string): Promise<T> {
   const r = await fetch(url)
@@ -87,25 +131,30 @@ const CTX = 'https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer
 
 /** Bundled builds carry their own smaller map and never contact another server. */
 export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = './tiles'): Promise<Sources> {
-  const [h, d] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`)])
-  const heights = new PackStore(`${base}/height`, h, 48)
-  const detail = packed(new PackStore(`${base}/detail`, d, 12))
-  const common = { heights, detail, ctxBox: h.ctxBox, siteBox: h.siteBox, 
+  const [h, d, g] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`)])
+  // The map still works without the mission sites, only with softer ground there.
+  const m = await json<SitesManifest>(`${base}/sites.json`).catch(() => null)
+  const site = (kind: 'height' | 'gray' | 'detail', limit: number) => (m ? new PackStore(`${base}/sites/${kind}`, m[kind], limit) : null)
+  const main = new PackStore(`${base}/height`, h, 48)
+  const heights = both(main, site('height', 16))
+  const detail = packed(both(new PackStore(`${base}/detail`, d, 12), site('detail', 14)))
+  const near = both(new PackStore(`${base}/gray`, g, 16), site('gray', 10))
+  const common = { heights, detail, zones: m?.zones ?? [], ctxBox: h.ctxBox, siteBox: h.siteBox, 
     // The regional photos are brighter than average here, so the site photo is matched to them.
     detailMean: d.mean * 0.8 }
   if (!bundled) {
     return {
-      ...common, streaming: true, grayMean: 0.56,
+      ...common, streaming: true, grayMean: g.mean,
       colour: remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`),
-      gray: ctxPhotos((t) => `${CTX}/${t.z}/${t.y}/${t.x}`),
+      gray: layered(near, ctxPhotos((t) => `${CTX}/${t.z}/${t.y}/${t.x}`)),
       levels: { site: 17, region: 13, planet: 12 },
     }
   }
-  const [c, g] = await Promise.all([json<ImageManifest>(`${base}/colour.json`), json<ImageManifest>(`${base}/gray.json`)])
+  const c = await json<ImageManifest>(`${base}/colour.json`)
   const colour = packed(new PackStore(`${base}/colour`, c, 40))
   return {
     ...common, streaming: false, colour, grayMean: g.mean,
-    gray: packed(new PackStore(`${base}/gray`, g, 8)),
-    levels: { site: heights.maxLevel, region: 13, planet: 7 },
+    gray: packed(near),
+    levels: { site: main.maxLevel, region: 13, planet: 7 },
   }
 }

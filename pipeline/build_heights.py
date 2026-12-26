@@ -7,26 +7,12 @@ import rasterio
 from scipy import ndimage as nd
 
 from common import *
-
-mola = np.fromfile(RAW / "megt32.img", ">i2").reshape(5760, 11520).astype(np.float32)
-mola = np.roll(mola, 5760, axis=1)                       # 0..360E -> -180..180
-mola_pad = np.pad(mola, ((4, 4), (0, 0)), mode="edge")
-mola_pad = np.pad(mola_pad, ((0, 0), (4, 4)), mode="wrap")
-
-
-def sample_mola(lons, lats, order=1):
-    c = (lons + 180) * 32 - 0.5 + 4
-    r = np.clip((90 - lats) * 32 - 0.5, -0.5, 5759.5) + 4
-    c0, r0 = max(int(c.min()) - 6, 0), max(int(r.min()) - 6, 0)
-    win = mola_pad[r0:int(r.max()) + 8, c0:int(c.max()) + 8]
-    rr, cc = np.meshgrid(r - r0, c - c0, indexing="ij")
-    return nd.map_coordinates(win, [rr, cc], order=order, mode="nearest", output=np.float32)
-
+from grid import Grid, packed_heights, sample_mola
 
 class Raster:
     """A raster whose pixels are linear in longitude and latitude."""
 
-    def __init__(self, name):
+    def __init__(self, name, move=(0, 0)):
         with rasterio.open(RAW / name) as d:
             a = d.read(1)
             cs = d.crs.to_dict()
@@ -36,6 +22,8 @@ class Raster:
             self.w = cs.get("lon_0", 0) + d.bounds.left / k
             self.n = d.bounds.top / m
             self.dx, self.dy = d.res[0] / k, d.res[1] / m
+            self.w += move[0] / (m * np.cos(np.radians(self.n)))
+            self.n += move[1] / m
         if self.w > 180:
             self.w -= 360
         self.ok = a > -30000
@@ -57,45 +45,13 @@ class Raster:
         return nd.map_coordinates(filled, [rr, cc], order=1, mode="nearest"), wt * wt * (3 - 2 * wt)
 
 
-class Grid:
-    """Samples on tile corners for tiles x0..x1, y0..y1 at level z, plus a border."""
-
-    def __init__(self, z, x0, y0, x1, y1):
-        self.z, self.x0, self.y0, self.x1, self.y1 = z, x0, y0, x1, y1
-        s = width(z) / CELLS
-        self.lons = -180 + x0 * width(z) + s * np.arange(-1, (x1 - x0) * CELLS + 2)
-        self.lats = 90 - y0 * width(z) - s * np.arange(-1, (y1 - y0) * CELLS + 2)
-        self.v = None
-
-    def half(self):
-        g = Grid(self.z - 1, self.x0 // 2, self.y0 // 2, (self.x1 + 1) // 2, (self.y1 + 1) // 2)
-        assert self.x0 % 2 == 0 and self.y0 % 2 == 0
-        b = nd.convolve1d(self.v, [.25, .5, .25], axis=0, mode="nearest")
-        b = nd.convolve1d(b, [.25, .5, .25], axis=1, mode="nearest")
-        p = np.pad(b, 1, mode="edge")                    # adds the coarser border
-        g.v = p[::2, ::2][: len(g.lats), : len(g.lons)]
-        return g
-
-    def tiles(self, keep=lambda *b: True):
-        w = width(self.z)
-        for y in range(self.y0, self.y1):
-            for x in range(self.x0, self.x1):
-                if keep(-180 + x * w, 90 - (y + 1) * w, -180 + (x + 1) * w, 90 - y * w):
-                    r, c = (y - self.y0) * CELLS, (x - self.x0) * CELLS
-                    yield x, y, self.v[r:r + SIDE, c:c + SIDE]
-
-
 packs = defaultdict(dict)
 
 
 def add(grid, keep=lambda *b: True):
     n = 0
     for x, y, t in grid.tiles(keep):
-        assert t.shape == (SIDE, SIDE), t.shape
-        lo, hi = float(t.min()), float(t.max())
-        sc = max((hi - lo) / 65535, 1e-6)
-        q = np.round((t - lo) / sc).astype("<u2").tobytes()
-        packs[pack_name(HEIGHT_BANDS, grid.z, x, y)][f"{grid.z}/{x}/{y}"] = (q, [round(lo, 4), sc])
+        packs[pack_name(HEIGHT_BANDS, grid.z, x, y)][f"{grid.z}/{x}/{y}"] = packed_heights(t)
         n += 1
     print("level", grid.z, "tiles", n, flush=True)
 
@@ -114,7 +70,7 @@ while True:
     g = g.half()
     g.v[:, 0], g.v[:, -1] = g.v[:, -3], g.v[:, 2]
 
-ctx, site = Raster("ctx_dtm.tif"), Raster("site_dtm.img")
+ctx, site = Raster("ctx_dtm.tif", STEREO_SHIFT), Raster("site_dtm.img")
 print("ctx box", ctx.box, "\nsite box", site.box)
 
 
