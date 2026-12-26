@@ -74,8 +74,7 @@ await page.waitForFunction(() => document.querySelector('.depth-list'), { timeou
 check('a place says how much ice there may be', /0 to 1 m \| .*ice/.test(await text()), await text()); await fits('a place'); await save('place')
 
 // The land around Jezero.
-await press('Back'); await page.keyboard.press('Escape'); await wait(200)
-if (!(await page.$('#find'))) { await press('Close Explore'); await press('Explore Mars') }
+await press('Back')
 await page.$eval('#find', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) }); await wait(200)
 await press('Named places'); await press('Jezero’s old lake')
 check('lists the seven parts of Jezero', (await page.$$('.explore .rows li')).length === 7, await text()); await fits('Jezero')
