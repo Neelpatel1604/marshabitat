@@ -73,6 +73,15 @@ check('and goes there', Math.abs(seen.lat - 39.1) < 0.02 && Math.abs(((seen.lon 
 await page.waitForFunction(() => document.querySelector('.depth-list'), { timeout: 15000 })
 check('a place says how much ice there may be', /0 to 1 m \| .*ice/.test(await text()), await text()); await fits('a place'); await save('place')
 
+// The land around Jezero.
+await press('Back'); await page.keyboard.press('Escape'); await wait(200)
+if (!(await page.$('#find'))) { await press('Close Explore'); await press('Explore Mars') }
+await page.$eval('#find', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) }); await wait(200)
+await press('Named places'); await press('Jezero’s old lake')
+check('lists the seven parts of Jezero', (await page.$$('.explore .rows li')).length === 7, await text()); await fits('Jezero')
+await press('Jezero’s western delta'); await wait(3600); await calm()
+check('a part of Jezero says what it is, with a picture', /Old river delta.*From NASA’s Mars Trek.*See it on Mars Trek/.test(await text()) && await page.$eval('.cover img', (e) => e.complete && e.naturalWidth > 0), await text()); await fits('a part of Jezero'); await save('jezero')
+
 // Markers.
 await press('Close Explore'); await press('Whole planet'); await wait(3000); await calm()
 const at = await page.evaluate(() => { const f = [...document.querySelectorAll('.markers button:not(.name)')].map((b) => ({ b, r: b.getBoundingClientRect() })).find(({ b, r }) => b.contains(document.elementFromPoint(r.x + 22, r.y + 22))); return f && { x: f.r.x + 22, y: f.r.y + 22, name: f.b.dataset.name } })
