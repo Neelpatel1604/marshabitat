@@ -1,13 +1,16 @@
 """Makes the repeated parts of cables, pipes and roads, at real size in metres.
 
-Run: blender --background --factory-startup --python-exit-code 1 --python models/build_lines.py -- src/plan/lines <preview folder or -> [names]
+Run: blender --background --factory-startup --python-exit-code 1 --python models/build_lines.py -- src/plan/lines <picture folder or -> [names]
+Add "quick" as a name to make only the pictures, without writing files for the app.
 Every line runs along +Y. A file holds several parts:
   span    one length of line, from y = 0 to y = LENGTH, with the line itself at z = 0
   stand   holds the line HIGH metres above the ground at z = 0
   bend    covers a corner, around the line at z = 0
   dive    takes the line underground towards +Y, before a road
   end     the cabinet where a line meets a building, which is towards +Y
-span_lo and stand_lo are simple versions for further away.
+span_lo, stand_lo and post_lo are the same things with less detail, for further away.
+From photos of real pipelines and cable runs: jackets in lapped sections with steel straps, pipe shoes that slide on
+their beam, bolted flanges, feet on ground screws, and cable grips at both ends.
 """
 import math
 import random
@@ -15,61 +18,40 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.dont_write_bytecode = True
 from kit import *  # noqa: E402,F403
-from kit import TAU  # noqa: E402
+import kit  # noqa: E402
 
 LENGTH = {"cable": 8.0, "water": 6.0, "gas": 6.0}
 HIGH = {"cable": 1.7, "water": 0.95, "gas": 0.95}
 
 
-def jacket(): return look("Jacket", (.66, .67, .68), "metal")
-def seam(): return look("Seam", (.46, .47, .48), "metal")
-def rubber(): return look("Rubber", (.03, .03, .032))
-def sinter(): return look("Fired soil", (.36, .17, .115))
-def red(): return look("Red", (.58, .08, .035))
+def jacket(): return look("Jacket", (.60, .605, .61), "metal")
+def seam(): return look("Seam", (.40, .405, .41), "metal")
+def sinter(): return look("Fired soil", (.36, .17, .115), "sinter")
 def reflect(): return look("Reflector", (1.0, .62, .16), glow=.9)
-def screen(): return look("Screen", (.25, .75, 1.0), glow=1.1)
+def orange(): return look("Orange cable", (.55, .16, .02), "rubber")
 
 
-def sweep(pts, r, mat, seg=10, caps=True, rib=0):
-    """A smooth hose through points. rib makes every second ring a little thicker, like armour."""
-    pts = [Vector(p) for p in pts]
-    v, side = [], None
-    for i, p in enumerate(pts):
-        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        side = (d.orthogonal() if side is None else side - d * side.dot(d)).normalized()
-        up = d.cross(side)
-        q = r + (rib if i % 2 else 0)
-        v += [p + (side * math.cos(TAU * k / seg) + up * math.sin(TAU * k / seg)) * q for k in range(seg)]
-    f = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(len(pts) - 1) for k in range(seg)]
-    if caps:
-        f += [tuple(reversed(range(seg))), tuple(range((len(pts) - 1) * seg, len(pts) * seg))]
-    return mesh("Hose", v, f, [mat], angle=60)
-
-
-def curve(a, b, c, d, n=14):
-    """Points on a smooth curve from a to d, pulled towards b and c."""
-    a, b, c, d = map(Vector, (a, b, c, d))
-    return [a * (1 - t) ** 3 + b * 3 * t * (1 - t) ** 2 + c * 3 * t * t * (1 - t) + d * t ** 3 for t in (i / n for i in range(n + 1))]
-
-
-def bolts(c, axis, r, n, size=.018, long=.03, mat=None):
-    """A ring of bolt heads around an axis."""
-    c, axis = Vector(c), Vector(axis).normalized()
-    s = axis.orthogonal().normalized()
-    t = axis.cross(s)
-    for i in range(n):
-        p = c + (s * math.cos(TAU * i / n) + t * math.sin(TAU * i / n)) * r
-        tube("Bolt", p - axis * long, p + axis * long, size, mat or steel(), 6)
+def drift(x, y, r, seed, high=.10):
+    """Soil that was pushed back round a foot, with a few stones."""
+    hill, rnd = kit.bumps(seed), random.Random(seed)
+    n = 26 if Q.level == 0 else 10
+    rows = [(.0, high), (.45, high), (.70, high * .72), (.90, high * .22), (1.12, -.05)]
+    v = [(x + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.cos(TAU * i / n), y + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.sin(TAU * i / n), z + hill(i * 2.3, k * 5) * .012 * (k > 0)) for k, (q, z) in enumerate(rows) for i in range(n)]
+    mesh("Soil", v, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(1, 4) for i in range(n)], [soil()], angle=80)
+    for i in range(5 if Q.level == 0 else 0):
+        a = rnd.uniform(0, TAU)
+        rock((x + r * rnd.uniform(.75, 1.15) * math.cos(a), y + r * rnd.uniform(.75, 1.15) * math.sin(a), .0), rnd.uniform(.015, .045), seed * 10 + i)
 
 
 def foot(x, y, w=.5, d=.5, pile=True):
     """A block of fired soil on a ground screw."""
     box("Foot block", (x, y, .02), (w, d, .22), sinter(), .03)
+    drift(x, y, max(w, d) * .82, int(abs(x) * 100) + 3 + (x > 0), .055)
     box("Foot plate", (x, y, .145), (w * .62, d * .62, .03), steel(), .006)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -93,22 +75,17 @@ def screw_post(x, y, z0, z1, r=.04):
 
 
 def tag(c, out, mat, w=.2, h=.12):
-    """A label plate with a row of printed marks, for robots and people to read."""
+    """A label plate with a code that robots can read, and a sign for people."""
     c, out = Vector(c), Vector(out).normalized()
+    sign = {"Yellow": "volts", "Blue": "WATER", "Red": "gas"}.get(mat.name, "robot")
     with Group() as g:
-        box("Plate", (0, 0, 0), (w, .012, h), white(), .003)
-        box("Stripe", (0, .008, h * .32), (w * .92, .006, h * .2), mat)
-        rnd = random.Random(int(c.x * 90 + c.z * 50))
-        n = 6                       # a square code that a robot camera can read
-        for i in range(n):
-            for k in range(n):
-                if rnd.random() < .5 or (i in (0, n - 1) and k in (0, n - 1)):
-                    s = h * .56 / n
-                    box("Code", (-w * .26 + (i - n / 2 + .5) * s, .0075, -h * .13 + (k - n / 2 + .5) * s), (s * .92, .003, s * .92), dark())
-        for k in range(3):
-            box("Text", (w * .2, .0075, h * (.06 - k * .16)), (w * (.44 - .08 * k), .003, h * .06), dark())
-    a = math.atan2(-out.x, out.y)
-    place(g.objs, c, a)
+        box("Plate", (0, 0, 0), (w, .010, h), white(), .003)
+        box("Stripe", (0, .0045, h * .40), (w * .96, .004, h * .14), mat, .001)
+        decal((-w * .25, .0055, -h * .10), (0, 1, 0), f"code{1 + int(abs(c.x) * 50 + c.z * 9) % 4}", h * .66)
+        decal((w * .22, .0055, -h * .10), (0, 1, 0), sign, h * (.26 if sign == "WATER" else .62))
+        for sx in (-1, 1):
+            bolt((sx * w * .46, .005, -h * .42), (0, 1, 0), .004)
+    place(g.objs, c, math.atan2(-out.x, out.y))
 
 
 def reflector(c, out, r=.035):
@@ -137,11 +114,11 @@ def sag(t): return -.24 * 4 * t * (1 - t)
 def cable_span():
     h, n, L = HIGH["cable"], 26, LENGTH["cable"]
     for s in (-1, 1):
-        sweep([(s * CX, L * i / n, h + sag(i / n)) for i in range(n + 1)], .038, rubber(), 10, False)
+        sweep([(s * CX, L * i / n, h + sag(i / n)) for i in range(n + 1)], .038, rubber(), 14, False)
         for k in range(5):          # orange bands show that it is live
             t = (k + .5) / 5
             z = h + sag(t)
-            along((s * CX, L * t - .05, z), (s * CX, L * t + .05, z), [(0, .0385), (.005, .043), (.095, .043), (.1, .0385)], [yellow()], 10)
+            along((s * CX, L * t - .05, z), (s * CX, L * t + .05, z), [(0, .0375), (.003, .0405), (.097, .0405), (.1, .0375)], [yellow()], 14)
     sweep([(0, L * i / n, h + .11 + sag(i / n) * .8) for i in range(n + 1)], .012, steel(), 6, False)      # carrying wire
     sweep([(0, L * i / n, h - .02 + sag(i / n)) for i in range(n + 1)], .016, blue(), 6, False)             # data line
     for t in (.2, .4, .6, .8):      # spacers hold them apart
@@ -158,7 +135,7 @@ def insulator(x, y, z, up=.14):
     for i in range(4):
         q = .02 + i * (up - .03) / 4
         prof += [(q, .024), (q + .006, .05), (q + .014, .046), (q + .02, .024)]
-    along((x, y, z), (x, y, z + up), prof + [(up, .022)], [look("Ceramic", (.42, .10, .05), "gloss")], 14)
+    along((x, y, z), (x, y, z + up), prof + [(up, .022)], [look("Ceramic", (.30, .075, .04), "gloss")], 20)
 
 
 def cable_stand():
@@ -171,6 +148,8 @@ def cable_stand():
             q = Vector(a).lerp(Vector(b), .42)
             tube("Leg joint", q - Vector((0, 0, .035)), q + Vector((0, 0, .035)), .036, iron(), 10)
             lathe("Pad", [(.11, -.02), (.115, .02), (.09, .04), (.035, .055), (.03, .08)], [dark()], 16).location = (sx * .42, sy * .36, 0)
+            drift(sx * .42, sy * .36, .19, 20 + sx + 2 * sy, .035)
+            along((sx * .42, sy * .36, .06), b, [(0, .024), (.0, .034), (.05, .034), (.055, .024)], [iron()], 14)
             tube("Spike", (sx * .42, sy * .36, -.6), (sx * .42, sy * .36, 0), .018, iron(), 6)
         for q in (.18, .45, .7):
             a, b = Vector((sx * .42, -.36, .06)), Vector((sx * .10, -.05, top))
@@ -195,13 +174,18 @@ def cable_stand():
     box("Wire clip", (0, 0, h + .115), (.05, .09, .04), iron(), .006)
     tag((0, -.093, top - .02), (0, -1, 0), yellow(), .17, .10)
     tag((0, .093, top - .02), (0, 1, 0), yellow(), .17, .10)
-    sweep(curve((.05, .02, top - .03), (.1, .1, top - .3), (.2, .3, .3), (.26, .34, -.05), 10), .007, look("Earth wire", (.10, .32, .08)), 5)
+    sweep(curve((.05, .02, top - .03), (.1, .1, top - .3), (.2, .3, .3), (.26, .34, -.05), 14), .007, look("Earth wire", (.08, .26, .06), "rubber"), 5)
 
 
 def cable_bend():
     """A joint box on the line, with the cables going in through glands."""
     h = HIGH["cable"]
-    lathe("Joint box", [(.01, h - .16), (.27, h - .16), (.31, h - .13), (.31, h + .10), (.28, h + .14), (.10, h + .19), (.01, h + .19)], [cloth()], 32)
+    lathe("Joint box", [(.001, h - .16), (.25, h - .16), (.29, h - .145), (.31, h - .12), (.31, h + .09), (.295, h + .125), (.26, h + .15), (.10, h + .19), (.001, h + .19)], [sand()], 40)
+    for i in range(16 if Q.level == 0 else 0):      # fins that carry off heat
+        a = TAU * i / 16
+        box("Joint fin", (0, 0, 0), (.006, .13, .035), sand(), 0).matrix_world = Matrix.Rotation(a, 4, "Z") @ Matrix.Translation((0, .19, h + .175))
+    decal_round((0, 0, 0), .31, -math.pi / 2, h - .06, "volts", .10)
+    decal_round((0, 0, 0), .31, math.pi / 2, h - .06, "volts", .10)
     lathe("Lid seam", [(.312, h + .015), (.325, h + .02), (.325, h + .045), (.312, h + .05)], [grey()], 32)
     for i in range(8):
         a = TAU * i / 8
@@ -211,7 +195,7 @@ def cable_bend():
     for i in range(3):
         a = TAU * i / 3 + .5
         reflector((.31 * math.cos(a), .31 * math.sin(a), h - .07), (math.cos(a), math.sin(a), 0), .028)
-    lathe("Status ring", [(.12, h + .182), (.12, h + .194), (.10, h + .196), (.10, h + .186)], [screen()], 24)
+    lathe("Status ring", [(.12, h + .182), (.12, h + .194), (.10, h + .196), (.10, h + .186)], [led()], 24)
 
 
 def cable_dive():
@@ -225,6 +209,7 @@ def cable_dive():
     # The frame that takes the pull of the hanging cable.
     for s in (-1, 1):
         tube("Pull post", (s * .33, 0, -.9), (s * .33, 0, h + .08), .034, grey(), 12)
+        drift(s * .33, 0, .30, 9 + s, .06)
         tube("Pull brace", (s * .33, .03, h - .1), (s * .33, .72, .1), .02, steel(), 8)
         foot(s * .33, 0, .34, .34, False)
         box("Post cap", (s * .33, 0, h + .09), (.09, .09, .03), dark(), .008)
@@ -238,11 +223,12 @@ def cable_dive():
 def collar(y, w, d, mat):
     """A block that guides a line into the ground, with a painted edge."""
     box("Collar", (0, y, -.35), (w * 2, d * 2, 1.0), sinter(), .035)
+    drift(0, y, max(w, d) * 1.45, 5, .10)
     box("Collar plate", (0, y, .155), (w * 1.7, d * 1.6, .025), steel(), .006)
     for sx in (-1, 1):
         for sy in (-1, 1):
             tube("Collar bolt", (sx * w * .74, y + sy * d * .66, .15), (sx * w * .74, y + sy * d * .66, .20), .02, iron(), 6)
-        box("Edge paint", (sx * w * .93, y, .152), (.05, d * 1.8, .02), mat)
+        decal((sx * w * .925, y, .151), (0, 0, 1), "stripes2", .07, (1, 0, 0), wide=d * 1.8)
 
 
 def marker(x, y, mat):
@@ -252,7 +238,8 @@ def marker(x, y, mat):
     for z in (.55, .95, 1.3):
         along((x, y, z), (x, y, z + .1), [(0, .026), (.004, .03), (.096, .03), (.1, .026)], [mat], 12)
     along((x, y, 1.45), (x, y, 1.6), [(0, .026), (.01, .045), (.08, .045), (.1, .03), (.1, 0)], [dark()], 14)
-    along((x, y, 1.47), (x, y, 1.6), [(0, .046), (.045, .046)], [reflect()], 14)
+    along((x, y, 1.47), (x, y, 1.6), [(0, .0465), (.045, .0465)], [reflect()], 14)
+    drift(x, y, .17, 12, .05)
     tag((x, y - .034, 1.14), (0, -1, 0), mat, .17, .15)
     tag((x, y + .034, 1.14), (0, 1, 0), mat, .17, .15)
 
@@ -264,32 +251,34 @@ def cabinet(y, w, d, h, mat, name="Cabinet"):
     box(name, (0, y, .24 + h / 2), (w, d, h), mat, .025)
     box(name + " roof", (0, y, .27 + h), (w + .14, d + .16, .05), grey(), .012)
     box(name + " radiator", (0, y, .335 + h), (w * .9, d * .8, .012), alu())
-    for i in range(int(w * 14)):
-        box("Fin", (-w * .43 + i * w * .86 / max(1, int(w * 14) - 1), y, .37 + h), (.008, d * .78, .06), alu())
+    for i in range((int(w * 26) if Q.level == 0 else 6)):
+        box("Fin", (-w * .43 + i * w * .86 / max(1, (int(w * 26) if Q.level == 0 else 6) - 1), y, .37 + h), (.008, d * .78, .06), alu())
     f = y - d / 2
     for s in (-1, 1):
         box("Door", (s * w * .245, f - .008, .25 + h * .5), (w * .46, .024, h * .9), mat, .008)
         for q in (.2, .5, .8):
             tube("Hinge", (s * w * .478, f - .024, .24 + h * q - .05), (s * w * .478, f - .024, .24 + h * q + .05), .012, steel(), 8)
-        for i in range(6):
-            box("Door vent", (s * w * .245, f - .022, .24 + h * (.10 + i * .032)), (w * .3, .012, .012), dark())
+        louvre((s * w * .245, f - .022, .24 + h * .17), (w * .32, h * .16), 7, (0, -1, 0), mat)
+        for q in (.35, .93):
+            for e in (-.2, .2):
+                bolt((s * w * (.245 + e), f - .020, .24 + h * q), (0, -1, 0), .007)
         tube("Handle", (s * w * .05, f - .045, .24 + h * .42), (s * w * .05, f - .045, .24 + h * .58), .011, steel(), 8)
         for q in (.42, .58):
             tube("Handle end", (s * w * .05, f - .01, .24 + h * q), (s * w * .05, f - .045, .24 + h * q), .011, steel(), 6)
         for sy in (-1, 1):
             box("Corner post", (s * (w / 2 - .01), y + sy * (d / 2 - .01), .24 + h / 2), (.05, .05, h), grey(), .008)
             lathe("Eye", [(.03, 0), (.03, .04), (.015, .04), (.015, 0)], [steel()], 10).location = (s * w * .4, y + sy * d * .34, .295 + h)
-        for i in range(7):
-            o = box("Side vent", (s * (w / 2 + .006), y, .24 + h * (.55 + i * .045)), (.016, d * .6, .02), dark())
-            o.data.update()
+        louvre((s * (w / 2 + .004), y, .24 + h * .70), (d * .6, h * .26), 9, (s, 0, 0), mat)
     box("Screen frame", (w * .24, f - .024, .24 + h * .76), (.22, .02, .15), dark(), .006)
-    box("Screen", (w * .24, f - .036, .24 + h * .76), (.18, .006, .11), screen())
-    box("Dust lamp", (0, f - .05, .27 + h), (w * .3, .03, .03), lamp())
+    decal((w * .24, f - .034, .24 + h * .76), (0, -1, 0), "screen1", .125, mat=screen())
+    decal((w * .24, f - .020, .24 + h * .55), (0, -1, 0), "plate1", .08)
+    drift(0, y, max(w, d) * .85, 7, .10)
+    box("Door lamp", (0, f - .062, .262 + h), (w * .3, .03, .02), lamp(), .004)
 
 
 def cable_end():
     h = HIGH["cable"]
-    cabinet(1.0, 1.25, .6, 1.95, cloth(), "Switch cabinet")
+    cabinet(1.0, 1.25, .6, 1.95, sand(), "Switch cabinet")
     f = .7
     box("Gland plate", (0, f - .02, h), (.62, .05, .24), steel(), .008)
     bolts((0, f - .03, h), (0, 1, 0), .14, 8, .01, .03)
@@ -303,7 +292,7 @@ def cable_end():
     box("End beam", (0, 0, h - .08), (.66, .06, .06), alu(), .01)
     for s in (-1, 1):
         insulator(s * CX, 0, h - .055, .035)
-    tag((-.3, f - .03, .24 + 1.95 * .5), (0, -1, 0), yellow(), .26, .2)
+    tag((-.3, f - .022, .24 + 1.95 * .5), (0, -1, 0), yellow(), .26, .2)
     for i in range(3):              # to the building, underground
         x = -.3 + i * .3
         sweep(curve((x, 1.3, .62), (x, 1.62, .62), (x, 1.72, .3), (x, 1.74, -1.3), 14), .05, grey(), 10, True, .006)
@@ -312,6 +301,25 @@ def cable_end():
 
 
 # ------------------------------------------------------------------ Pipes
+def label_round(x, y, h, r, a, spot, high, right):
+    """A printed name on the side of a pipe that runs along y. a is the angle up from level."""
+    X, Y, W, H = kit.SPOTS[spot]
+    wide, n = high * W / H, 5
+    if kit.small(wide * .5):
+        return
+    v, f, uv = [], [], []
+    for i in range(n + 1):
+        t = a + (i / n - .5) * high / r * (1 if right else -1)
+        for e in (-1, 1):
+            v.append((x + (r + .003) * math.cos(t), y + e * wide / 2 * (1 if right else -1), h + (r + .003) * math.sin(t)))
+    u0, u1, v0, v1 = X / kit.SIZE, (X + W) / kit.SIZE, 1 - (Y + H) / kit.SIZE, 1 - Y / kit.SIZE
+    for i in range(n):
+        f.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+        a0, a1 = v0 + (v1 - v0) * i / n, v0 + (v1 - v0) * (i + 1) / n
+        uv.append([(u0, a0), (u1, a0), (u1, a1), (u0, a1)])
+    add(Part("Label", v, f, [label()], uv=uv), True)
+
+
 def lagged(x, L, h, r, band, heat=True):
     """An insulated pipe: metal jacket in sections, straps, flanges at the ends and a heating wire below."""
     sections = 4
@@ -330,17 +338,22 @@ def lagged(x, L, h, r, band, heat=True):
         for q in (.03, step - .03):
             along((x, y0 + q - .012, h), (x, y0 + q + .012, h), [(0, r), (.002, r + .006), (.022, r + .006), (.024, r)], [seam()], 28)
             box("Buckle", (x + r * .72, y0 + q, h + r * .74), (.04, .03, .03), steel(), .004)
-        box("Jacket seam", (x - r * .99, (y0 + y1) / 2, h - r * .1), (.012, step * .98, .022), seam())
-        for i in range(5):
-            tube("Rivet", (x - r * 1.0, y0 + step * (i + .5) / 5, h - r * .1), (x - r * 1.0 - .012, y0 + step * (i + .5) / 5, h - r * .1), .007, steel(), 6)
+        box("Jacket seam", (x - r * .99, (y0 + y1) / 2, h - r * .1), (.010, step * .98, .026), seam(), .002)
+        for i in range(8 if Q.level == 0 else 0):
+            bolt((x - r * .99 - .006, y0 + step * (i + .5) / 8, h - r * .1), (-1, 0, 0), .006)
+        if Q.level == 0:                # one section laps over the next, with a rolled bead
+            along((x, y0 + .075, h), (x, y1, h), [(0, r), (.006, r + .0045), (.012, r)], [jacket()], 32)
         if k in (0, 2):
             y = y0 + step * .5
             along((x, y - .11, h), (x, y + .11, h), [(0, r), (.002, r + .004), (.218, r + .004), (.22, r)], [band], 28)
-            for s in (-1, 1):       # arrow for the direction of flow
-                prism("Arrow", [(-.045, -.05), (.045, 0), (-.045, .05)], -.002, .002, white()).matrix_world = Matrix.Translation((x + s * (r + .006), y, h)) @ Matrix.Rotation(s * math.pi / 2, 4, "Z")
+            for s in (-1, 1):       # arrow for the direction of flow, and what is inside
+                decal((x + s * (r + .005), y, h), (s, 0, 0), "arrow" if s > 0 else "code3", .12)
+            if band.name == "Blue" and heat:
+                for e in (0, math.pi):
+                    label_round(x, y + .32, h, r, e + (.5 if e == 0 else -.5), "WATER", .09, e == 0)
     if heat:
         for s in (-1, 1):
-            tube("Heating wire", (x + s * .035, .1, h - r - .022), (x + s * .035, L - .1, h - r - .022), .011, red() if s > 0 else rubber(), 6)
+            tube("Heating wire", (x + s * .035, .1, h - r - .022), (x + s * .035, L - .1, h - r - .022), .011, orange() if s > 0 else rubber(), 8)
         for k in range(8):
             y = .4 + k * (L - .8) / 7
             box("Wire clip", (x, y, h - r - .015), (.11, .03, .03), seam(), .004)
@@ -351,7 +364,8 @@ def sensor(x, y, z):
     """A small box that listens for leaks and measures heat."""
     box("Sensor", (x, y, z + .05), (.12, .2, .09), white(), .012)
     box("Sensor lid", (x, y, z + .1), (.1, .17, .015), grey(), .004)
-    box("Sensor light", (x, y + .06, z + .11), (.02, .02, .008), screen())
+    box("Sensor light", (x, y + .06, z + .11), (.02, .02, .008), led(), .002)
+    decal((x, y - .01, z + .1085), (0, 0, 1), "code2", .06, (0, 1, 0))
     tube("Sensor aerial", (x, y - .07, z + .1), (x, y - .07, z + .27), .005, dark(), 5)
     for s in (-1, 1):
         box("Sensor strap", (x, y + s * .07, z + .02), (.16, .02, .05), seam())
@@ -359,13 +373,13 @@ def sensor(x, y, z):
 
 def saddle(x, h, r):
     """Holds a pipe but lets it slide as it warms and cools."""
-    n = 10
+    n = 14 if Q.level == 0 else 4
     arc = [(x + (r + .01) * math.cos(math.pi * (1 + i / n)), h + (r + .01) * math.sin(math.pi * (1 + i / n))) for i in range(n + 1)]
     out = [(x + (r + .035) * math.cos(math.pi * (1 + i / n)), h + (r + .035) * math.sin(math.pi * (1 + i / n))) for i in range(n + 1)]
     for i in range(n):
         prism("Cradle", [arc[i], arc[i + 1], out[i + 1], out[i]], -.12, .12, grey())
     box("Slide shoe", (x, 0, h - r - .055), (r * 1.3, .26, .05), steel(), .008)
-    box("Slide pad", (x, 0, h - r - .088), (r * 1.5, .32, .02), white(), .003)
+    box("Slide pad", (x, 0, h - r - .088), (r * 1.5, .32, .02), look("Slide pad", (.62, .60, .55), "gloss"), .003)
     for y in (-.085, .085):
         n2 = 12
         sweep([(x + (r + .012) * math.cos(math.pi * i / n2), y, h + (r + .012) * math.sin(math.pi * i / n2)) for i in range(n2 + 1)], .011, steel(), 6, False)
@@ -428,7 +442,13 @@ def fuel_stand(): pipe_stand([-FX, FX], HIGH["gas"], FR, .56, red())
 def bend_cover(r, h, band):
     """A round insulated cover over a flexible joint."""
     half = r * .74
-    lathe("Bend cover", [(.01, h - half), (r * .8, h - half), (r, h - half * .72), (r, h + half * .72), (r * .8, h + half), (.01, h + half * 1.08)], [jacket()], 40)
+    lathe("Bend cover", [(.001, h - half), (r * .78, h - half), (r * .92, h - half * .92), (r, h - half * .74), (r, h + half * .74), (r * .92, h + half * .92), (r * .78, h + half), (.001, h + half * 1.08)], [jacket()], 48)
+    for i in range(8 if Q.level == 0 else 0):       # upright laps with rivets
+        a = TAU * (i + .5) / 8
+        c, d = math.cos(a), math.sin(a)
+        tube("Cover lap", (c * r, d * r, h - half * .72), (c * r, d * r, h + half * .72), .008, seam(), 6)
+        for k in range(5):
+            bolt((c * (r + .006), d * (r + .006), h + half * (-.6 + k * .3)), (c, d, 0), .006)
     for z in (-half * .5, half * .5):
         lathe("Bend strap", [(r, h + z - .014), (r + .007, h + z - .012), (r + .007, h + z + .012), (r, h + z + .014)], [seam()], 40)
     lathe("Bend band", [(r, h - .035), (r + .005, h - .034), (r + .005, h + .034), (r, h + .035)], [band], 40)
@@ -488,14 +508,8 @@ def valve(x, y, h, r, mat, turn=0):
     for i in range(3):
         a = TAU * i / 3
         tube("Wheel spoke", (x, y - .2, h + r + .25), (x + .11 * math.cos(a), y - .2, h + r + .25 + .11 * math.sin(a)), .009, yellow(), 6)
-    box("Valve light", (x + .055, y - .102, h + r + .31), (.025, .008, .012), screen())
-
-
-def gauge(x, y, z):
-    tube("Gauge stem", (x, y, z), (x, y, z + .1), .012, steel(), 8)
-    along((x, y - .025, z + .16), (x, y + .025, z + .16), [(0, 0), (0, .062), (.05, .062)], [steel()], 20)
-    along((x, y - .025, z + .16), (x, y - .035, z + .16), [(0, .055), (.002, 0)], [white()], 20)
-    box("Needle", (x + .015, y - .03, z + .175), (.045, .004, .006), red())
+    box("Valve light", (x + .055, y - .102, h + r + .31), (.025, .008, .012), led(), .002)
+    decal((x - .02, y - .101, h + r + .18), (0, -1, 0), "code4", .045)
 
 
 def pipe_end(xs, h, r, bands, wide, cab):
@@ -509,7 +523,7 @@ def pipe_end(xs, h, r, bands, wide, cab):
             d = (pts[i + 1] - pts[i - 1]).normalized()
             along(pts[i] - d * .015, pts[i] + d * .015, [(0, r), (.003, r + .008), (.027, r + .008), (.03, r)], [seam()], 26)
         along((x, 1.32, .1), (x, 1.32, .26), [(0, r + .05), (.09, r + .05), (.12, r + .02), (.16, r)], [rubber()], 26)
-        gauge(x, .84, h + r * .92)
+        gauge((x, .84, h + r * .92 + .15), (0, -1, 0), .062)
     collar(1.32, wide, r + .16, bands[-1])
     pipe_stand(xs, h, r, wide * .9, bands[-1])
     # Control box beside the valves, with its wiring.
@@ -521,12 +535,12 @@ def pipe_end(xs, h, r, bands, wide, cab):
     box("Control door", (bx, .462, .98), (.5, .02, .68), cab, .008)
     box("Control roof", (bx, .6, 1.375), (.66, .42, .035), grey(), .01)
     box("Screen frame", (bx, .448, 1.13), (.26, .014, .17), dark(), .005)
-    box("Screen", (bx, .44, 1.13), (.22, .006, .13), screen())
+    decal((bx, .440, 1.13), (0, -1, 0), "screen2", .135, mat=screen())
     tube("Door handle", (bx + .2, .43, .85), (bx + .2, .43, .98), .009, steel(), 8)
     for z in (.72, 1.24):
         tube("Hinge", (bx - .25, .448, z - .04), (bx - .25, .448, z + .04), .011, steel(), 8)
-    for i in range(5):
-        box("Vent", (bx - .04, .45, .70 + i * .028), (.28, .01, .012), dark())
+    louvre((bx - .04, .450, .745), (.28, .12), 5, (0, -1, 0), cab)
+    drift(bx, .62, .50, 15, .10)
     tag((bx - .1, .448, .92), (0, -1, 0), bands[-1], .18, .12)
     lathe("Beacon", [(.04, 0), (.04, .04), (.03, .08), (.01, .09)], [reflect()], 14).location = (bx + .2, .6, 1.39)
     for x in xs:
@@ -534,35 +548,8 @@ def pipe_end(xs, h, r, bands, wide, cab):
         sweep(curve((x + .08, .5, z), (x + .3, .56, z + .1), (bx - .3, .66, 1.3), (bx - .2, .66, 1.2), 12), .012, rubber(), 6)
 
 
-def water_end(): pipe_end([0], HIGH["water"], WR, [blue()], .38, white())
-def fuel_end(): pipe_end([-FX, FX], HIGH["gas"], FR, [blue(), red()], .62, cloth())
-
-
-# ---------------------------------------------------------- Simple versions
-def cable_span_lo():
-    h, L = HIGH["cable"], LENGTH["cable"]
-    for s in (-1, 1):
-        sweep([(s * CX, L * i / 6, h + sag(i / 6)) for i in range(7)], .042, rubber(), 5, False)
-def cable_stand_lo():
-    h = HIGH["cable"]
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            tube("Leg", (sx * .42, sy * .36, -.4), (sx * .1, sy * .05, h - .2), .026, alu(), 4)
-    box("Arm", (0, 0, h - .15), (.56, .08, .1), alu())
-def pipe_lo(xs, r, h, L, bands):
-    for x, b in zip(xs, bands):
-        tube("Pipe", (x, 0, h), (x, L, h), r, jacket(), 9, caps=False)
-        for y in (.25 * L, .7 * L):
-            tube("Band", (x, y, h), (x, y + .22, h), r + .006, b, 9, caps=False)
-def water_span_lo(): pipe_lo([0], WR, HIGH["water"], LENGTH["water"], [blue()])
-def fuel_span_lo(): pipe_lo([-FX, FX], FR, HIGH["gas"], LENGTH["gas"], [blue(), red()])
-def stand_lo(wide, h, r):
-    for s in (-1, 1):
-        box("Block", (s * wide, 0, .02), (.44, .52, .24), sinter())
-        tube("Post", (s * wide, 0, 0), (s * wide, 0, h - r - .1), .04, grey(), 5)
-    box("Beam", (0, 0, h - r - .11), (wide * 2 + .24, .13, .08), alu())
-def water_stand_lo(): stand_lo(.34, HIGH["water"], WR)
-def fuel_stand_lo(): stand_lo(.56, HIGH["gas"], FR)
+def water_end(): pipe_end([0], HIGH["water"], WR, [blue()], .38, sand())
+def fuel_end(): pipe_end([-FX, FX], HIGH["gas"], FR, [blue(), red()], .62, sand())
 
 
 # ------------------------------------------------------------------- Road
@@ -579,168 +566,112 @@ def road_post():
     lathe("Lamp", [(.045, 1.33), (.05, 1.35), (.05, 1.40), (.04, 1.42)], [reflect()], 16)
     lathe("Lamp cap", [(.06, 1.415), (.065, 1.425), (.06, 1.44), (.01, 1.45)], [dark()], 16)
     with Group() as g:
-        box("Panel", (0, 0, 0), (.24, .2, .014), look("Solar cell", (.018, .035, .095), "gloss"), .003)
-        for q in (-.06, 0, .06):
-            box("Cell line", (q, 0, .008), (.004, .19, .002), alu())
+        box("Panel", (0, 0, 0), (.24, .2, .014), dark(), .003)
+        mesh("Cells", [(-.112, -.092, .0085), (.112, -.092, .0085), (.112, .092, .0085), (-.112, .092, .0085)], [(0, 1, 2, 3)], [look("Solar cell", (.5, .5, .5), "cell")], uv=[[(0, 0), (1.0, 0), (1.0, .82), (0, .82)]])
         box("Panel frame", (0, 0, -.008), (.26, .22, .012), alu(), .003)
     place(g.objs, (0, 0, 1.52), 0, .45)
     tube("Panel arm", (0, 0, 1.44), (0, .0, 1.51), .012, grey(), 8)
 
 
-def road_post_lo():
-    prism("Post", [(-.045, -.3), (.045, -.3), (.035, 1.3), (-.035, 1.3)], -.045, .045, white())
-    box("Band", (0, 0, 1.06), (.1, .1, .17), rust())
-    box("Lamp", (0, 0, 1.37), (.09, .09, .08), reflect())
-
-
-def rock(c, r, seed):
-    """One stone: a rough ball, flattened, with a few flat broken faces."""
-    rnd = random.Random(seed)
-    import bmesh
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
-    cuts = [(Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized(), rnd.uniform(.55, .85)) for _ in range(9)]
-    lumps = [(Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized(), rnd.uniform(-.12, .16)) for _ in range(10)]
-    sx, sy, sz = rnd.uniform(.8, 1.3), rnd.uniform(.7, 1.0), rnd.uniform(.5, .8)
-    for v in bm.verts:
-        p = v.co.normalized()
-        q = 1 + sum(a * max(0, p.dot(d)) ** 5 for d, a in lumps)
-        for d, a in cuts:
-            k = p.dot(d)
-            if k > 0:
-                q = min(q, a / k)
-        q += rnd.uniform(-.012, .012)
-        v.co = Vector((p.x * q * sx, p.y * q * sy, p.z * q * sz)) * r
-    me = bpy.data.meshes.new("Rock")
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.append(look("Rock", (.30, .155, .11)) if seed % 3 else look("Rock dark", (.20, .125, .10)))
-    for f in me.polygons:
-        f.use_smooth = True
-    me.set_sharp_from_angle(angle=math.radians(24))
-    o = bpy.data.objects.new("Rock", me)
-    bpy.context.scene.collection.objects.link(o)
-    o.matrix_world = Matrix.Translation((c[0], c[1], c[2] + r * sz * .3)) @ Matrix.Rotation(rnd.uniform(0, TAU), 4, "Z")
-    return o
-
-
 def road_rocks():
     """Stones pushed aside by the grader."""
     rnd = random.Random(5)
-    for i in range(9):
-        r = rnd.choice((.05, .07, .09, .13, .19))
-        rock((rnd.uniform(-.38, .38), rnd.uniform(-1.6, 1.6), 0), r, i + 3)
+    for i in range(26 if Q.level == 0 else 9):
+        r = rnd.choice((.03, .04, .05, .07, .09, .13, .19) if i > 3 else (.13, .17, .22))
+        rock((rnd.uniform(-.40, .40), rnd.uniform(-1.7, 1.7), -r * .12), r, i + 3)
 
 
 FILES = {
-    "cable": {"span": cable_span, "span_lo": cable_span_lo, "stand": cable_stand, "stand_lo": cable_stand_lo, "bend": cable_bend, "dive": cable_dive, "end": cable_end},
-    "water": {"span": water_span, "span_lo": water_span_lo, "stand": water_stand, "stand_lo": water_stand_lo, "bend": water_bend, "dive": water_dive, "end": water_end},
-    "gas": {"span": fuel_span, "span_lo": fuel_span_lo, "stand": fuel_stand, "stand_lo": fuel_stand_lo, "bend": fuel_bend, "dive": fuel_dive, "end": fuel_end},
-    "road": {"post": road_post, "post_lo": road_post_lo, "rocks": road_rocks},
+    "cable": {"span": cable_span, "span_lo": cable_span, "stand": cable_stand, "stand_lo": cable_stand, "bend": cable_bend, "dive": cable_dive, "end": cable_end},
+    "water": {"span": water_span, "span_lo": water_span, "stand": water_stand, "stand_lo": water_stand, "bend": water_bend, "dive": water_dive, "end": water_end},
+    "gas": {"span": fuel_span, "span_lo": fuel_span, "stand": fuel_stand, "stand_lo": fuel_stand, "bend": fuel_bend, "dive": fuel_dive, "end": fuel_end},
+    "road": {"post": road_post, "post_lo": road_post, "rocks": road_rocks},
 }
 
 
 def part(name, tag_, make):
-    """Joins one part, bakes its colours, and hangs it at the right height."""
-    with Group() as g:
-        make()
-    bpy.context.view_layer.update()
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in g.objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = g.objs[0]
-    bpy.ops.object.transform_apply()
-    bpy.ops.object.join()
-    o = bpy.context.object
-    o.name = o.data.name = tag_
-    tris = bake(o, 0)
+    """One part as finished corners. Spans and bends hang at the height of the line, so they are moved down to z = 0."""
+    del kit.PARTS[:]
+    Q.level, Q.size = 2 if tag_.endswith("_lo") else 0, .30
+    make()
+    n = len(kit.PARTS)
+    g = kit.gather(0, .7, .8)
     if tag_.startswith(("span", "bend")):
-        o.data.transform(Matrix.Translation((0, 0, -HIGH[name])))
-    print(f"MODEL {name} {tag_}: {tris} triangles, {len(o.data.materials)} materials", flush=True)
-    return o
+        g["p"][:, 2] -= HIGH[name]
+    print(f"MODEL {name} {tag_}: {len(g['p']) // 3} triangles, {n} parts", flush=True)
+    return g
 
 
-def picture(name, parts):
-    """A short piece of the line, for the Build menu and for checking."""
-    s = bpy.context.scene
-    show = []
+def plain(g):
+    """Drops the textures of a simple part, as kit.write does for whole objects that are far away."""
+    k = g["kind"]
+    g["kind"] = np.array([q if q in ("glow", "film") else "farmetal" if q in kit.FAR_KIND else "far" for q in k])
+    g["rgb"][np.repeat(k == "cell", 3)] = (.016, .034, .09)
+    keep = k != "decal"                 # labels cannot be read from there
+    for key, v in g.items():
+        g[key] = v[keep if len(v) == len(k) else np.repeat(keep, 3)]
 
-    def put(tag_, at, turn=0.0):
-        o = bpy.data.objects.new("Shown", parts[tag_].data)
-        s.collection.objects.link(o)
-        o.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, "Z")
-        show.append(o)
-    for o in parts.values():
-        o.hide_render = True
+
+def pictures(name, parts):
+    """A short piece of the line, for checking and for the Build menu."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    at = lambda x, y, z=0, a=0: Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, "Z")
     if name == "road":
-        rnd = random.Random(1)
-        n, v, f = 60, [], []
-        across = [-5.2, -4.6, -4.1, -3.6, -2.4, -2.1, -1.5, -1.2, 0, 1.2, 1.5, 2.1, 2.4, 3.6, 4.1, 4.6, 5.2]
-        high = [0, .2, .28, .05, .04, 0, 0, .04, .04, .04, 0, 0, .04, .05, .28, .2, 0]
-        for k in range(n + 1):
-            for x, z in zip(across, high):
-                v.append((x, -9 + k * .3, z + rnd.uniform(-.015, .015)))
-        m = len(across)
-        for k in range(n):
-            f += [(k * m + i, k * m + i + 1, (k + 1) * m + i + 1, (k + 1) * m + i) for i in range(m - 1)]
-        o = mesh("Road", v, f, [soil2(), look("Track", (.33, .15, .10)), soil()], lambda i, c: 1 if 1.45 < abs(c.x) < 2.15 else 2 if abs(c.x) > 3.7 else 0)
-        o.data.transform(Matrix.Translation((0, 0, 0)))
-        bake(o, -1)
-        for s_ in (-1, 1):
+        for s in (-1, 1):
             for y in (-6, 0, 6):
-                put("post", (s_ * 4.9, y, 0), 0)
+                kit.show("post", parts["post"], at(s * 5.9, y))
             for y in (-7.4, -3, 2.6):
-                put("rocks", (s_ * 4.4, y, .2), s_)
-        aim, back, up = Vector((0, 0, .3)), Vector((-.62, -1, .62)), 15
+                kit.show("rocks", parts["rocks"], at(s * 4.6, y, .2, s))
+        views = [("whole", (0, 0, .3), (-.62, -1, .62), 20), ("post", (-5.9, 0, .8), (-.6, -1, .3), 3.4), ("rocks", (-4.6, -3, .2), (-.4, -1, .7), 5)]
+        # The app draws the road itself. This copy is only for the picture.
+        rnd = random.Random(1)
+        across = [-5.5, -5, -4.6, -4.2, -3.6, -2.4, -2.1, -1.5, -1.2, 0, 1.2, 1.5, 2.1, 2.4, 3.6, 4.2, 4.6, 5, 5.5]
+        high = [0, .16, .3, .17, .1, .1, .07, .07, .1, .1, .1, .07, .07, .1, .1, .17, .3, .16, 0]
+        m = len(across)
+        del kit.PARTS[:]
+        Q.level = 0
+        mesh("Road", [(x, -9 + k * .3, z + rnd.uniform(-.012, .012)) for k in range(61) for x, z in zip(across, high)], [(k * m + i, k * m + i + 1, (k + 1) * m + i + 1, (k + 1) * m + i) for k in range(60) for i in range(m - 1)],
+             [soil2(), look("Track", (.20, .092, .052), "soil"), soil()], lambda i, c: 1 if 1.35 < abs(c.x) < 2.2 else 2 if abs(c.x) > 3.7 else 0, angle=80)
+        kit.show("road", kit.gather(None, .5, 0))
     else:
         L, h = LENGTH[name], HIGH[name]
-        put("end", (0, L * 2, 0))
-        put("span", (0, L, h)); put("span", (0, 0, h))
-        put("stand", (0, L, 0)); put("stand", (0, 0, 0)); put("bend", (0, 0, h))
-        aim, back, up = Vector((.1, L * 2 - (2.0 if name == "cable" else 2.3), .62)), Vector((-1, -.8, .5)), 6.4
-    s.render.engine = "BLENDER_WORKBENCH"
-    s.display.shading.color_type = "VERTEX"
-    s.display.shading.light = "STUDIO"
-    s.view_settings.view_transform = "Standard"
-    s.render.film_transparent = True
-    s.render.image_settings.color_mode = "RGBA"
-    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
-    s.collection.objects.link(cam)
-    s.camera = cam
-
-    def shoot(file, aim, back, d, w=960, hh=720):
-        s.render.resolution_x, s.render.resolution_y = w, hh
-        cam.location = aim + back.normalized() * d
-        cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
-        s.render.filepath = str(PREVIEW / file)
-        bpy.ops.render.render(write_still=True)
-    shoot(f"{name}.png", aim, back, up)
-    for o in show:
-        o.hide_render = True
-    for tag_, o in parts.items():   # a close look at every part
-        if tag_.endswith("_lo"):
-            continue
-        o.hide_render = False
-        c = sum((Vector(q) for q in o.bound_box), Vector()) / 8
-        if tag_ != "span":
-            c.z = max(c.z, .45) if min(q[2] for q in o.bound_box) < -.4 else c.z
-        r = max(.6, max((Vector(q) - c).length for q in o.bound_box if q[2] > -.4)) if tag_ != "span" else 1.7
-        if tag_ == "span":
-            c.y = 1.2
-        shoot(f"{name}-{tag_}.png", c, Vector((-1, -1.15, .6)), r * 3.0)
-        o.hide_render = True
+        kit.show("end", parts["end"], at(0, L * 2))
+        for k in (0, 1):
+            kit.show("span", parts["span"], at(0, L * k, h))
+        kit.show("stand", parts["stand"], at(0, L))
+        kit.show("bend", parts["bend"], at(0, 0, h)); kit.show("stand", parts["stand"], at(0, 0))
+        kit.show("dive", parts["dive"], at(0, 0) @ Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Translation((0, 4, 0)))
+        views = [("whole", (.1, L * 2 - 2.2, .75), (-1, -.8, .5), 8.5), ("end", (0, L * 2 + .7, .95), (-.55, -1, .3), 5), ("stand", (0, L, h * .7), (-1, -.7, .25), 2.9), ("span", (0, L + 3, h), (-1, -.5, .35), 4), ("bend", (0, 0, h * .8), (-1, -.8, .5), 3.6), ("dive", (0, -4.5, .6), (-1, .5, .4), 4.6)]
+    kit.studio()
+    bpy.ops.mesh.primitive_plane_add(size=300, location=(0, 0, 0))
+    ground = bpy.context.object
+    ground.data.materials.append(kit.surface("soil"))
+    for key, val in (("tint", (*kit.SOIL, 1)), ("fx", (1, 0, 0, 1))):
+        ground.data.color_attributes.new(key, "FLOAT_COLOR", "CORNER").data.foreach_set("color", list(val) * 4)
+    for q in ground.data.uv_layers[0].data:
+        q.uv *= 75
+    for tag_, aim, back, far in views:
+        kit.shoot(PICTURES / f"line-{name}-{tag_}.png", aim, back, far)
+    bpy.data.objects.remove(ground)
+    _, aim, back, far = views[0]
+    kit.shoot(PICTURES / f"button-line-{name}.png", aim, back, far * 1.12, (576, 420))
 
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(args[0]).resolve()
-PREVIEW = Path(args[1]).resolve() if len(args) > 1 and args[1] != "-" else None
+PICTURES = Path(args[1]).resolve() if len(args) > 1 and args[1] != "-" else None
 OUT.mkdir(parents=True, exist_ok=True)
-for name in args[2:] or FILES:
-    reset()
-    parts = {t: part(name, t, make) for t, make in FILES[name].items()}
-    p = OUT / f"{name}.glb"
-    bpy.ops.export_scene.gltf(filepath=str(p), export_format="GLB", export_yup=True, export_texcoords=False, export_vertex_color="ACTIVE",
-                              export_draco_mesh_compression_enable=False, export_animations=False)
-    print(f"MODEL {name}: {p.stat().st_size / 1000:.0f} KB", flush=True)
-    if PREVIEW:
-        picture(name, parts)
+for name in [n for n in args[2:] if n != "quick"] or FILES:
+    kit.reset()
+    parts = {t: part(name, t, make) for t, make in FILES[name].items() if "quick" not in args or not t.endswith("_lo")}
+    if "quick" not in args:
+        p = OUT / f"{name}.bin"
+        for t, g in parts.items():
+            if t.endswith("_lo"):       # simple parts use the plain surfaces for far away
+                plain(g)
+        Q.level = 0
+        tris = kit.write(p, list(parts.items()))[0]
+        print(f"MODEL {name}: {tris} triangles, {p.stat().st_size / 1000:.0f} KB", flush=True)
+    if PICTURES:
+        PICTURES.mkdir(parents=True, exist_ok=True)
+        pictures(name, parts)
