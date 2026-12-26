@@ -36,7 +36,7 @@ Then open http://localhost:5173. The map also needs the generated tiles in `publ
 - `node scripts/lines.mjs http://localhost:5173 phone` checks roads, cables, pipes and the ice view.
 - `node scripts/supply.mjs http://localhost:5173 phone` checks the supply check.
 - `node scripts/growth.mjs http://localhost:5173 phone` checks launch windows and ships.
-- `node scripts/safety.mjs http://localhost:5173 phone` checks the safety panel, timelines and example base.
+- `node scripts/safety.mjs http://localhost:5173 phone` checks the safety panel and example base.
 - `node scripts/plans.mjs http://localhost:5173 phone` checks saving, opening and comparing plans.
 - `node scripts/light.mjs http://localhost:5173 phone` checks the time of day, night and dust.
 - `node scripts/missions.mjs http://localhost:5173 phone` checks the rover paths, stops and pictures.
