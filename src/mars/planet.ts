@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Sky } from './light'
 import {
   ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
   type TileId, type Uv, type Vec3,
@@ -73,7 +74,7 @@ export class Planet {
   private frame = 0
   private live = new Set<Tile>()
   private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-  readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 } }
+  readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 }, uReal: { value: 0 }, uDust: { value: 1 }, uBeam: { value: 1 }, uGlow: { value: 1 } }
   /** Uniforms for shadows and rings of placed objects, relative to the camera. */
   readonly marks = {
     uBars: { value: 0 }, uRings: { value: 0 },
@@ -81,6 +82,7 @@ export class Planet {
     uBarB: { value: Array.from({ length: 24 }, () => new THREE.Vector3(0, 1, 0)) },
     uBarR: { value: new Array<number>(24).fill(0) },
     uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uLamps: { value: 0 }, uNight: { value: 0 }, uLamp: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     uIce: { value: new THREE.Texture() as THREE.Texture }, uIceDepth: { value: -1 },
   }
   private sky: THREE.Mesh
@@ -124,7 +126,11 @@ export class Planet {
   get tileCount() { return this.live.size }
 
   /** cam is the camera position in the planet frame; the camera itself stays at the origin. */
-  update(camera: THREE.PerspectiveCamera, cam: Vec3, sun: Vec3, pixelHeight: number) {
+  update(camera: THREE.PerspectiveCamera, cam: Vec3, sun: Vec3, pixelHeight: number, sky: Sky | null = null) {
+    this.shared.uReal.value = sky ? 1 : 0
+    this.shared.uDust.value = sky?.dust ?? 1
+    this.shared.uBeam.value = sky?.beam ?? 1
+    this.shared.uGlow.value = sky?.glow ?? 1
     this.frame++
     this.shared.uCentre.value.set(-cam[0], -cam[1], -cam[2])
     this.shared.uSun.value.set(...sun)

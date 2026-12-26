@@ -6,14 +6,25 @@ const haze = /* glsl */ `
   const vec3 DUST = vec3(0.62, 0.40, 0.25);
   uniform vec3 uCentre;
   uniform vec3 uSun;
+  // For a chosen time of day: uReal is 1, and the others compare with the usual look.
+  uniform float uReal, uDust, uBeam, uGlow;
   float density(vec3 p) { return exp(-max(length(p - uCentre) - R, -9000.0) / H); }
   /** Dust between two heights along a straight path, exact for a flat layer. */
   float pathDust(float h0, float h1, float dist) {
     float d = h1 - h0;
     float e0 = exp(-max(h0, -9000.0) / H), e1 = exp(-max(h1, -9000.0) / H);
-    return BETA * dist * (abs(d) < 50.0 ? 0.5 * (e0 + e1) : H * (e0 - e1) / d);
+    return BETA * uDust * dist * (abs(d) < 50.0 ? 0.5 * (e0 + e1) : H * (e0 - e1) / d);
   }
   float daylight(vec3 p) { return smoothstep(-0.12, 0.35, dot(normalize(p - uCentre), uSun)); }
+  /** Direct sun fades near the horizon. In the usual look the sun is never low, so nothing changes. */
+  float horizon(vec3 p) {
+    float x = dot(normalize(p - uCentre), uSun);
+    return mix(1.0, smoothstep(-0.01, 0.1, x) * mix(0.4, 1.0, smoothstep(0.0, 0.4, x)), uReal);
+  }
+  /** All light on the ground: sun, sky, and a faint night glow so that the ground can still be made out. */
+  vec3 shine(float sun, float day) {
+    return sun * uBeam * vec3(1.95, 1.80, 1.62) + day * uGlow * vec3(0.30, 0.23, 0.19) + 0.006 + uReal * (1.0 - day) * vec3(0.055, 0.060, 0.080);
+  }
 `
 
 /** Shadows of placed objects, as rounded bars. */
@@ -21,6 +32,19 @@ const shadows = /* glsl */ `
   uniform int uBars;
   uniform vec3 uBarA[24], uBarB[24];
   uniform float uBarR[24];
+  // Lamps on buildings at night: place and reach. A reach below zero is a pink grow light.
+  uniform int uLamps;
+  uniform vec4 uLamp[16];
+  uniform float uNight;
+  vec3 lamps(vec3 p) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+      if (i >= uLamps) break;
+      float f = max(0.0, 1.0 - length(p - uLamp[i].xyz) / abs(uLamp[i].w));
+      sum += f * f * (uLamp[i].w < 0.0 ? vec3(1.0, 0.42, 0.62) : vec3(1.0, 0.70, 0.42));
+    }
+    return min(sum, vec3(1.0)) * uNight * 1.5;
+  }
   /** How much direct sun reaches p past the placed objects. */
   float sunlit(vec3 p) {
     float light = 1.0;
@@ -106,8 +130,8 @@ export const tileFragment = /* glsl */ `
     albedo = hue * mix(far, near, photo);
     vec3 n = normalize(vN);
     float day = daylight(vP);
-    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0);
-    vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
+    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     lit = mix(lit, DUST * day, f * 0.86);
@@ -154,7 +178,7 @@ export const skyFragment = /* glsl */ `
           float k = float(i) / 14.0;
           float t = t0 + (t1 - t0) * k * k;
           vec3 p = dir * 0.5 * (t + prev);
-          float o = density(p) * (t - prev) * BETA;
+          float o = density(p) * (t - prev) * BETA * uDust;
           tau += o; day += o * daylight(p);
           prev = t;
         }
@@ -221,8 +245,8 @@ export const roadFragment = /* glsl */ `
     if (edge < 0.02) discard;
     vec3 albedo = vec3(0.318, 0.148, 0.097) * tone;
     vec3 n = normalize(vN);
-    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0);
-    vec3 lit = albedo * (sun * vec3(1.95, 1.80, 1.62) + day * vec3(0.30, 0.23, 0.19) + 0.006);
+    float day = daylight(vP), sun = max(dot(n, uSun), 0.0) * (uBars > 0 ? sunlit(vP) : 1.0) * horizon(vP);
+    vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, dist));
     gl_FragColor = vec4(mix(lit, DUST * day, f * 0.86), edge);
     #include <colorspace_fragment>

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { localFrame, RADIUS, toXYZ, type Vec3 } from '../mars/geo'
+import { daylight, horizon, type Sky } from '../mars/light'
 import type { Planet } from '../mars/planet'
 import { CATALOG, PAD_TOP, type Kind, type Placed } from './catalog'
 import { gap, metresApart, padUnder, type GroundOf } from './checks'
@@ -32,17 +33,24 @@ function skyLight(gl: THREE.WebGLRenderer) {
   return t
 }
 
+/** Brightness of the sun and the sky in the usual afternoon look. */
+const SUN = 5.6, SKY = 0.55
+/** Things that have no lamps. */
+const DARK: Kind[] = ['solar', 'starship']
+
 export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3 }
 
 /** Draws the placed objects. Positions are worked out relative to the camera, like the ground. */
 export class PlanView {
   readonly group = new THREE.Group()
-  readonly sun = new THREE.DirectionalLight(0xfff0dc, 5.6)
+  readonly sun = new THREE.DirectionalLight(0xfff0dc, SUN)
   shown: Shown[] = []
   onChange = () => {}
   onError = (_e: Error) => {}
   private models = new Map<Kind, THREE.Group | null>()
   private later = new Set<string>()
+  /** Lamps and lit windows, with how bright they usually are. */
+  private glowing: { m: THREE.MeshStandardMaterial; usual: number }[] = []
   private made = new Map<string, THREE.Object3D>()
   private env: THREE.WebGLRenderTarget
   private basis = new THREE.Matrix4()
@@ -51,7 +59,7 @@ export class PlanView {
   constructor(gl: THREE.WebGLRenderer, private scene: THREE.Scene) {
     this.env = skyLight(gl)
     scene.environment = this.env.texture
-    scene.environmentIntensity = 0.55
+    scene.environmentIntensity = SKY
     this.group.add(this.sun, this.sun.target)
   }
 
@@ -59,11 +67,22 @@ export class PlanView {
   load(k: Kind) {
     if (this.models.has(k)) return
     this.models.set(k, null)
-    loadModel(k).then((m) => { this.models.set(k, m); this.onChange() }, (e: Error) => this.onError(e))
+    loadModel(k).then((m) => { this.models.set(k, m); this.findLamps(m); this.onChange() }, (e: Error) => this.onError(e))
   }
 
-  update(planet: Planet, eye: Vec3, sun: Vec3, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>) {
+  private findLamps(g: THREE.Group) {
+    g.traverse((o) => {
+      const m = o instanceof THREE.Mesh && o.material
+      if (m instanceof THREE.MeshStandardMaterial && m.emissive.getHex() && !this.glowing.some((q) => q.m === m)) this.glowing.push({ m, usual: m.emissiveIntensity })
+    })
+  }
+
+  update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>) {
     this.sun.position.set(...sun).multiplyScalar(1000)
+    this.sun.intensity = SUN * (sky ? sky.beam * horizon(sky.high) : 1)
+    this.scene.environmentIntensity = SKY * (sky ? daylight(sky.high) * sky.glow + sky.night * 0.34 : 1)
+    const night = sky?.night ?? 0
+    for (const { m, usual } of this.glowing) m.emissiveIntensity = usual * (1 + night)
     const seat = (p: Placed) => ground(p)?.top ?? planet.groundAt(p.lon, p.lat)?.height ?? 0
     if (focus) this.load(focus)
     // Things that have not landed yet keep their place, but are not drawn.
@@ -137,6 +156,12 @@ export class PlanView {
     }
     marks.uBars.value = bars
     marks.uRings.value = rings
+    // The nearest buildings light up the ground first, then anything that moves about.
+    const lit = night ? near.filter(({ s: { p }, d }) => d < 3e4 && !later.has(p.id) && !DARK.includes(p.kind)) : []
+    const lamps = [...lit.filter(({ s }) => !CATALOG[s.p.kind].mobile), ...lit.filter(({ s }) => CATALOG[s.p.kind].mobile)].slice(0, 16)
+    lamps.forEach(({ s }, i) => marks.uLamp.value[i].set(...(s.base.map((v, k) => v - eye[k] + s.up[k] * 2) as Vec3), (CATALOG[s.p.kind].radius * 1.5 + 9) * (s.p.kind === 'greenhouse' ? -1 : 1)))
+    marks.uLamps.value = lamps.length
+    marks.uNight.value = night
     if (near.length) {
       this.spin.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...near[0].s.up))
       this.scene.environmentRotation.setFromQuaternion(this.spin)
