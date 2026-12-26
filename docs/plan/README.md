@@ -11,8 +11,8 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [3. Full base](step-3-full-base.md) | Everything a crew of 12 needs, with robots | Done |
 | [4. Supply checks](step-4-supply-checks.md) | Is there enough power, water, air, food and fuel? | Done |
 | [5. Growth over time](step-5-growth.md) | Deliveries at each launch window | Done |
-| [6. Robots first](step-6-robots-first.md) | What must work before people can go | Built, waiting to be merged |
-| [7. Save, compare, polish](step-7-save-compare-polish.md) | Keep and compare plans, on any device | Not started |
+| [6. Robots first](step-6-robots-first.md) | What must work before people can go | Done |
+| [7. Save, compare, polish](step-7-save-compare-polish.md) | Keep and compare plans, on any device | Built, waiting to be merged |
 
 The sources behind the numbers are in [research.md](../research.md).
 
@@ -23,4 +23,4 @@ The sources behind the numbers are in [research.md](../research.md).
 3. Test when the step is finished, tick its phases here, and push.
 4. Review and merge into `main`.
 
-Steps 6 and 7 are the current idea, not a promise. Each is reviewed before it starts.
+What is known about putting it online is in [going online](../going-online.md).

@@ -5,6 +5,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { localFrame, toXYZ, type Vec3 } from '../mars/geo'
 import type { Planet } from '../mars/planet'
+import type { Sky } from '../mars/light'
 import { roadFragment, roadVertex } from '../mars/shaders'
 import { CATALOG, type Placed } from './catalog'
 import { LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
@@ -22,14 +23,14 @@ const THIN = { road: 1400, cable: 140, water: 230, gas: 230 }
 const ACROSS = [[-5.5, -0.2], [-5.0, 0.16], [-4.6, 0.3], [-4.2, 0.17], [-3.8, 0.1], [-2.85, 0.1], [-1.9, 0.1], [-0.95, 0.1], [0, 0.11], [0.95, 0.1], [1.9, 0.1], [2.85, 0.1], [3.8, 0.1], [4.2, 0.17], [4.6, 0.3], [5.0, 0.16], [5.5, -0.2]]
 
 interface Part { name: string; at: Vec3; turn: THREE.Quaternion; stretch: number; size: number }
-interface Built { key: string; ground: number[]; parts: Part[]; strip: Vec3[]; steep: boolean[]; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
+interface Built { key: string; ground: number[]; parts: Part[]; strip: Vec3[]; steep: boolean[]; cast: string; road: THREE.Mesh | null; shade: THREE.Mesh | null; origin: Vec3 }
 type Pieces = Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>
 interface Batch { meshes: THREE.InstancedMesh[]; room: number }
 
 interface Streak { from: Spot; to: Spot; width: number; dark: number }
 export interface Draft { kind: LinkKind; from: string | null; pts: Spot[] }
 
-/** Metres a shadow moves east and north for each metre of height. The sun is always 34° up near the ground. */
+/** Metres a shadow moves east and north for each metre of height, in the usual light with the sun 34° up. */
 const CAST = [1.31, -0.695]
 /** Width and darkness of the shadow under each kind of line. */
 const DARK = { cable: [0.52, 0.3], water: [0.42, 0.5], gas: [0.86, 0.45] }
@@ -58,6 +59,9 @@ export class LinkView {
   private roadMat: THREE.ShaderMaterial | null = null
   private shadeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide })
   private look = ''
+  private cast = CAST
+  /** Set while the sun moves. Shadows are redrawn once it stops. */
+  private wait = { cast: '', since: 0 }
   private bases = ''
 
   constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
@@ -132,7 +136,7 @@ export class LinkView {
             const s0 = spot(a + ((b - a) * j) / count), s1 = spot(a + ((b - a) * (j + 1)) / count)
             const p = put(s0, H), q = put(s1, H), way = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), long = way.length()
             parts.push({ name: 'span', at: p, turn: facing(way.normalize(), new THREE.Vector3(...localFrame(s0.lon, s0.lat).up)), stretch: long / SPAN[kind], size: 1 })
-            const cast = shift(s0, CAST[0] * H, CAST[1] * H), end = shift(s1, CAST[0] * H, CAST[1] * H)
+            const cast = shift(s0, this.cast[0] * H, this.cast[1] * H), end = shift(s1, this.cast[0] * H, this.cast[1] * H)
             streaks.push({ from: cast, to: end, width: DARK[kind][0], dark: DARK[kind][1] })
             if (j) { add('stand', s0, dir); streaks.push({ from: s0, to: cast, width: kind === 'cable' ? 0.3 : 0.5, dark: 0.32 }) }
           }
@@ -148,13 +152,13 @@ export class LinkView {
       if (l.to) add('end', c.at(-1)!, [e2, n2])
       for (const [on, s, k] of [[l.from, c[0], [-e, -n]], [l.to, c.at(-1)!, [e2, n2]]] as const) if (on) {
         const len = Math.hypot(k[0], k[1]), mid = shift(s, k[0] / len, k[1] / len), tall = kind === 'cable' ? 2 : 1.2
-        streaks.push({ from: mid, to: shift(mid, CAST[0] * tall, CAST[1] * tall), width: 1.4, dark: 0.45 })
+        streaks.push({ from: mid, to: shift(mid, this.cast[0] * tall, this.cast[1] * tall), width: 1.4, dark: 0.45 })
       }
       if (streaks.length) shade = this.shade(streaks, c[0], height)
     }
     const w = walk(c, 10), up = l.kind === 'road' ? 0.5 : HIGH[l.kind]
     return {
-      key, ground, parts, road, shade, origin: toXYZ(first.lon, first.lat, 0),
+      key, ground, parts, cast: this.cast.join(), road, shade, origin: toXYZ(first.lon, first.lat, 0),
       strip: w.map(({ at }) => put(at, up)),
       steep: w.map(({ s }) => !!steep?.steep.some(([a, b]) => s > a - 5 && s < b + 5)),
     }
@@ -215,7 +219,23 @@ export class LinkView {
     return mesh
   }
 
-  update(planet: Planet, eye: Vec3, altitude: number, items: Placed[], shown: Shown[], links: Link[], steep: (l: Link) => Profile | null | undefined, selected: string | null, draft: Draft | null) {
+  /** Points the shadows away from the sun. Returns false when they are not worth drawing. */
+  private aim(sky: Sky | null, at: Spot | undefined) {
+    let to = CAST
+    if (sky && at) {
+      if (sky.high < 0.2 || sky.dust > 3) return false
+      const { east, north } = localFrame(at.lon, at.lat), dot = (v: Vec3) => v[0] * sky.sun[0] + v[1] * sky.sun[1] + v[2] * sky.sun[2]
+      to = [-dot(east) / sky.high, -dot(north) / sky.high].map((v) => Math.round(v * 50) / 50)
+    }
+    const key = to.join(), now = performance.now()
+    if (key === this.cast.join()) return true
+    if (sky && this.wait.cast !== key) { this.wait = { cast: key, since: now }; setTimeout(() => this.onChange(), 260); return false }
+    if (sky && now - this.wait.since < 240) return false
+    this.cast = to
+    return true
+  }
+
+  update(planet: Planet, eye: Vec3, sky: Sky | null, altitude: number, items: Placed[], shown: Shown[], links: Link[], steep: (l: Link) => Profile | null | undefined, selected: string | null, draft: Draft | null) {
     for (const k of LINK_KINDS) if (links.some((l) => l.kind === k) || draft?.kind === k) this.load(k)
     // Building sites are levelled, and lines climb their soft edges.
     const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship' && s.p.kind !== 'reactor')
@@ -240,15 +260,17 @@ export class LinkView {
     const paths = new Map(links.map((l) => [l.id, course(l, items)]))
     const roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(paths.get(l.id))).join()
     let changed = false, late = false
+    this.shadeMat.visible = this.aim(sky, links.length ? paths.get(links[0].id)![0] : undefined)
+    const cast = this.cast.join()
     const live = new Set<string>()
     for (const l of links) {
       live.add(l.id)
       const p = steep(l), key = `${JSON.stringify(corners(l, items))}|${roads}|${p?.steep.length ?? -1}`, old = this.built.get(l.id)
-      if (old?.key === key && !redo && !this.behind.has(l.id)) continue
+      if (old?.key === key && old.cast === cast && !redo && !this.behind.has(l.id)) continue
       // Finer ground elsewhere changes nothing here, so look at the heights along the line first.
       const ground = walk(paths.get(l.id)!, 4).map(({ at }) => height(at))
       if (old?.key === key) {
-        if (ground.length === old.ground.length && ground.every((h, i) => Math.abs(h - old.ground[i]) < 0.03)) { this.behind.delete(l.id); continue }
+        if (old.cast === cast && ground.length === old.ground.length && ground.every((h, i) => Math.abs(h - old.ground[i]) < 0.03)) { this.behind.delete(l.id); continue }
         // A few lines per frame, so that the view keeps moving smoothly.
         if (performance.now() - now > 7) { this.behind.add(l.id); late = true; continue }
       }
