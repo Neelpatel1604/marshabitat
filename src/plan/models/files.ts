@@ -1,10 +1,10 @@
+import { full, large } from './detailed'
+
 /** Phones get smaller pictures and lighter models. The phone version of the app holds only those. */
 export const LIGHT = import.meta.env.VITE_BUNDLED === '1' || innerWidth < 800
 
 const small = import.meta.glob<string>('./surfaces/small/*.webp', { query: '?url&no-inline', import: 'default', eager: true })
 const light = import.meta.glob<string>('./*.{mid,far}.bin', { query: '?url&no-inline', import: 'default', eager: true })
-const large = import.meta.glob<string>('./surfaces/*.webp', { query: '?url&no-inline', import: 'default', eager: true })
-const full = import.meta.glob<string>('./*.full.bin', { query: '?url&no-inline', import: 'default', eager: true })
 
 // Objects that still wait for their new model.
 const old = import.meta.glob<string>('./*.glb', { query: '?url&no-inline', import: 'default', eager: true })
