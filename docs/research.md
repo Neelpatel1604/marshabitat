@@ -86,10 +86,16 @@ Each covers a small area. Whether the first one contains the exact EM-16 point h
 
 ## Sending people
 
-Checked in December 2026. SpaceX's own pages could not be read, so its plans come from news reports, Wikipedia and an independent tracker.
+Checked in December 2026. SpaceX's own Mars page was read in a browser on 26 December 2026. Musk's statements come from news reports and an independent tracker, not from recordings.
 
 - **Moon first:** in February 2026 Musk moved the focus to a [city on the Moon](https://www.nbcnews.com/science/space/spacex-prioritizes-moon-before-mars-musk-says-rcna258168), with a Mars city starting in [about 5 to 7 years](https://www.foxbusiness.com/technology/musk-says-spacex-shifting-focus-self-growing-city-moon-before-mars-push).
-- **Mars dates:** cargo no earlier than 2028, a landing "within five or six years" said in December 2026, and no date for people. ([Mars Progress](https://marsprogress.com/starship/mars-plan/))
+- **SpaceX's Mars dates, newest first:**
+  - 26 December 2026, the day we read it: cargo flights "start no earlier than 2028", at $100 million per metric ton. No date for people. ([SpaceX](https://www.spacex.com/humanspaceflight/mars))
+  - 7 December 2026: Musk said Starship will probably land on Mars within five or six years, without people at first. ([Teslarati](https://www.teslarati.com/elon-musk-predicts-spacex-will-land-moon-mars/), which reads it as about 2031 to 2032)
+  - 8 February 2026: Musk said work on a Mars city would begin in about 5 to 7 years, after the Moon. ([Fox Business](https://www.foxbusiness.com/technology/musk-says-spacex-shifting-focus-self-growing-city-moon-before-mars-push), through a tracker)
+  - May 2025: Musk gave a 50% chance of a flight without people at the end of 2026. ([Al Jazeera](https://www.aljazeera.com/news/2025/5/30/musk-says-50-50-chance-of-sending-uncrewed-starship-to-mars-by-late-2026), through a tracker)
+  - The tracker is [Mars Progress](https://marsprogress.com/starship/mars-plan/).
+- **What the app uses:** one timeline, with the first cargo leaving in the 2031 window. SpaceX has not named that window. It fits both statements from December 2026: ships that leave in February 2031 land in 2031 or early 2032.
 - **Not shown yet by Starship:** refuelling between ships, landing on the Moon or Mars, or carrying people. Nobody has made rocket fuel on Mars.
 - **Radiation:** about 0.64 mSv a day on the ground and 1.8 in flight, or [about 1 sievert](https://www.space.com/23875-mars-radiation-life-manned-mission.html) for a round trip. NASA's [career limit](https://www.nasa.gov/wp-content/uploads/2023/03/radiation-protection-technical-brief-ochmo.pdf) is 0.6. Read through search summaries.
 - **Soil against radiation:** about 1.5 to 1.6 m keeps the yearly dose under 100 mSv when the sun is quiet, and 2.1 to 2.2 m under 50. Shallow soil can make it worse, with a peak at 30 to 40 cm. We read its results on soil depth, not the whole paper: [Zhang and others, 2022](https://doi.org/10.1029/2021JE007157).
@@ -111,7 +117,7 @@ Checked in December 2026. SpaceX's own pages could not be read, so its plans com
 - **Crew rover:** 5.2 t. ([Rover charging paper](https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf))
 - **Digging:** RASSOR 2.0 has a mass of 66 kg and digs at least 2.7 t a day. ([NASA](https://ntrs.nasa.gov/citations/20210011366))
 - **No source found:** hours to unload and set up cargo, how much soil a site needs moved, and the masses of our solar field, tanks, garage and storage. These are our guesses.
-- **SpaceX's timing:** search results report no Mars cargo before 2028, and a focus on the Moon first. Treat 2028 as the earliest case, not a forecast.
+- **SpaceX's timing:** see "Sending people" above.
 
 ## Existing tools
 
