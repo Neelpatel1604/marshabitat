@@ -22,7 +22,8 @@ TREK = ("https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global
         "/1.0.0/default/default028mm/{z}/{y}/{x}.jpg")
 GLOBAL = [(0, 2, 0), (3, 4, 1), (5, 5, 2)]
 HEIGHTS = GLOBAL + [(7, 10, 7), (11, 13, 9), (14, 15, 11), (16, 16, 12)]
-SITES = {"height": [(7, 10, 6), (11, 13, 9), (14, 15, 11)], "gray": [(8, 12, 8)], "detail": [(13, 14, 10), (15, 15, 11)]}
+# The phone link holds 256 MB in all, so the mission sites stop at coarser levels there.
+SITES = {"height": [(7, 12, 6)], "gray": [(8, 12, 7)], "detail": [(13, 14, 9)]}
 DETAIL = [(11, 13, 9), (14, 14, 11), (15, 15, 12)]
 
 
@@ -61,17 +62,26 @@ def trek(t):
     return f"{z}/{x}/{y}", out.getvalue(), []
 
 
+def webp(im, q):
+    out = io.BytesIO()
+    im.save(out, "WEBP", quality=q, method=4)
+    return out.getvalue()
+
+
+def lighter(t):
+    """A mission site photo tile as WebP, about half the size."""
+    k, b, e = t
+    return k, min(b, webp(Image.open(io.BytesIO(b)), 45), key=len), e
+
+
 def smaller(p):
     """One stop's pictures, at a size that suits a phone."""
     blobs = {}
     for k, b, e in read_pack(p):
-        if "-drive-" not in p.name:
-            im = Image.open(io.BytesIO(b))
-            im.thumbnail((2400, 560) if im.width > 1.9 * im.height else (820, 820), Image.LANCZOS)
-            out = io.BytesIO()
-            im.save(out, "JPEG", quality=64, optimize=True, progressive=True)
-            b = min(b, out.getvalue(), key=len)
-        blobs[k] = (b, e)
+        w, q = (400, 28) if "-drive-" in p.name else (540, 34)
+        im = Image.open(io.BytesIO(b)).convert("RGB")
+        im.thumbnail((w * 2.4, w * 0.6) if im.width > 1.9 * im.height else (w, w), Image.LANCZOS)
+        blobs[k] = (min(b, webp(im, q), key=len), e)
     return p.stem, blobs
 
 
@@ -93,15 +103,16 @@ def missions():
     man = json.loads((OUT / "sites.json").read_text())
     for kind, bands in SITES.items():                    # fewer and larger files, without the finest level
         packs = defaultdict(dict)
-        for p in (OUT / "sites" / kind).glob("*.bin"):
-            for k, b, e in read_pack(p):
-                name = pack_name(bands, *map(int, k.split("/")))
-                if name:
-                    packs[name][k] = (b, e)
+        tiles = [t for p in (OUT / "sites" / kind).glob("*.bin") for t in read_pack(p) if pack_name(bands, *map(int, t[0].split("/")))]
+        if kind != "height":
+            with ThreadPoolExecutor(6) as ex:
+                tiles = list(ex.map(lighter, tiles))
+        for k, b, e in tiles:
+            packs[pack_name(bands, *map(int, k.split("/")))][k] = (b, e)
         for name, blobs in packs.items():
             write_pack(DST / "sites" / kind / f"{name}.bin", blobs)
         man[kind] = {"bands": bands, "packs": sorted(packs)}
-    man["zones"] = [{**z, "max": 15} for z in man["zones"]]
+    man["zones"] = [{**z, "max": 14} for z in man["zones"]]
     (DST / "sites.json").write_text(json.dumps(man))
     for d in ("missions", "sites"):
         fs = [*(DST / d).rglob("*.bin")]

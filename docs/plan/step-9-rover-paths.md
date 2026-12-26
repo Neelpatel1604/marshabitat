@@ -11,7 +11,7 @@ Shows what NASA's Mars Trek shows when you add a landing site, and more: the pat
 - [x] **Show it.** "Rovers and landers" lists the missions. Pick one to see its path, tap a dot or follow the journey stop by stop, look at the pictures and copy the position.
 - [x] **Look around.** Wide pictures open full screen and are dragged sideways. Where NASA gives the angles, a label says which way you are looking.
 - [x] **Sharp ground.** The sharpest orbital photos and 1 m height maps along every path. The ground matches the rovers' own heights to about 4 cm at all 1,400 Curiosity stops and all 712 Perseverance stops.
-- [x] **Phone version and checks.** The phone version carries every path and stop, with smaller pictures and 5 m heights.
+- [x] **Phone version and checks.** The phone version carries every path, stop and picture. Its link holds 256 MB in all, so the pictures are smaller there and the mission sites have a height every 40 m instead of 2.5 m.
 
 ## What is in it
 
