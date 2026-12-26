@@ -31,9 +31,15 @@ describe('place data', async () => {
   const p = await loadPlaces(), all = await loadMissions()
   it('has the lists we collected', () => expect([p.names.length, p.zones.length, p.ice.length, p.glaciers.length]).toEqual([1779, 48, 22, 1309]))
   it('gives every place its own id and a real position', () => {
-    const every = [...p.names, ...p.zones, ...p.ice, ...p.glaciers, ...sites]
+    const every = [...p.names, ...p.zones, ...p.ice, ...p.glaciers, ...p.lands.slice(1), ...p.targets, ...sites]
     expect(new Set(every.map((i) => i.id)).size).toBe(every.length)
     for (const i of every) { expect(Math.abs(i.lat), i.id).toBeLessThanOrEqual(90); expect(Math.abs(i.lon), i.id).toBeLessThanOrEqual(180); expect(i.name).not.toMatch(/\ufffd/) }
+  })
+  it('has the seven parts of Jezero, close to the crater, and says that aims are not landings', () => {
+    expect(p.lands.map((l) => l.name)).toEqual(['Jezero Crater', 'Jezero’s western delta', 'Jezero’s northern delta', 'Jezero’s Western Breach', 'Jezero’s western inflow channel', 'Jezero’s northern inflow channel', 'Jezero’s outflow channel'])
+    for (const l of p.lands) expect(Math.hypot(l.lon - 77.7, l.lat - 18.4), l.name).toBeLessThan(1.1)
+    expect(p.names).toContain(p.lands[0])
+    for (const t of p.targets) expect(t.note).toMatch(/not where it landed/)
   })
   it('points only at stops and pictures that exist', async () => {
     for (const m of all) {

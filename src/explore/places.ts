@@ -2,7 +2,7 @@
 import type { Mission } from '../missions/missions'
 import { SITES } from '../places'
 
-export type Kind = 'mission' | 'site' | 'zone' | 'name' | 'ice' | 'glacier' | 'spot'
+export type Kind = 'mission' | 'site' | 'zone' | 'name' | 'ice' | 'glacier' | 'land' | 'target' | 'spot'
 export type Group = 'mountain' | 'crater' | 'valley' | 'plain' | 'other'
 
 export interface Item {
@@ -27,10 +27,14 @@ export interface Pack {
   glaciers: [lon: number, lat: number, km: number][]
   stops: [mission: string, stop: string, name: string][]
   covers: Record<string, [stop: string, title: string, credit: string]>
+  lands: Trek[]; targets: Trek[]
 }
+interface Trek { id: string; name: string; line: string; note: string; lon: number; lat: number; page: string }
 
 export interface Places {
   zones: Item[]; names: Item[]; ice: Item[]; glaciers: Item[]
+  /** The land around Jezero, and where two landers were aimed. */
+  lands: Item[]; targets: Item[]
   stops: Pack['stops']; covers: Pack['covers']
 }
 
@@ -56,9 +60,15 @@ export const sites: Item[] = SITES.map((s) => ({ ...s, kind: 'site', page: ['htt
 export const missionItem = (m: Mission): Item => ({ id: m.id, kind: 'mission', name: m.name, lon: m.lon, lat: m.lat, line: m.kind, mission: m })
 
 export function unpack(p: Pack): Places {
+  const trek = (list: Trek[], kind: Kind) => list.map((t): Item => ({ ...t, kind, page: [t.page, 'See it on Mars Trek'] }))
+  // The crater itself is on the list of names already, so its name there gets the fuller page and its measured middle.
+  const lands = trek(p.lands, 'land'), jezero = p.names.find((n) => n[0] === 'Jezero')
+  if (jezero) Object.assign(lands[0], { lon: jezero[2], lat: jezero[3], size: jezero[4], origin: jezero[5], group: 'crater', id: 'name-Jezero', kind: 'name' })
   return {
+    lands, targets: trek(p.targets, 'target'),
     stops: p.stops, covers: p.covers,
-    names: p.names.map(([name, code, lon, lat, size, origin]) => {
+    names: p.names.map(([name, code, lon, lat, size, origin]): Item => {
+      if (name === 'Jezero') return lands[0]
       const [what, group] = KIND[code] ?? ['Named place', 'other' as Group]
       return { id: `name-${name}`, kind: 'name', name: code === 'AA' ? `${name} Crater` : name, lon, lat, size, group, origin, line: `${what}, ${km(size)} km across` }
     }),
@@ -122,6 +132,7 @@ export function search(text: string, missions: Mission[], p: Places | null, most
   if (p) {
     for (const z of p.zones) add(z, 0)
     for (const n of p.names) add(n, FAMOUS.includes(n.id) ? 8 : Math.min(5, (n.size ?? 0) / 400), n.line)
+    for (const l of [...p.lands.slice(1), ...p.targets]) add(l, 2, l.line)
     const by = new Map(missions.map((m) => [m.id, missionItem(m)]))
     for (const [m, id, name] of p.stops) { const item = by.get(m); if (item) add(item, 1, '', { id, name }) }
   }
