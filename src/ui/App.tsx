@@ -32,7 +32,7 @@ function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
   if (r.level >= 14) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
-  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots ${src.streaming ? '5 m' : '22 m'} wide`
+  if (r.level >= 7) return `Medium detail: a height every 22 m, photo dots 5 m wide`
   return 'Low detail: a height every 1.9 km. Zoom in at Erebus Montes for more'
 }
 
