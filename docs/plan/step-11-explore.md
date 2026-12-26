@@ -1,6 +1,13 @@
 # Step 11: Explore
 
-Status: done.
+Status: built, last checks pending.
+
+**Pending**
+
+- Run `node scripts/explore.mjs <url> small` again. The last run failed one check, the ice key. A later change to the scrolling should fix it, but that isn't confirmed.
+- Run `controls`, `missions`, `lines`, `light`, `supply`, `plans`, `growth`, `safety`, `plan` and `drag` in `scripts/`. They were edited for the new buttons but haven't been run since.
+- Run `scripts/places.mjs` again: the small picture for EM-15 is black.
+- Try the phone app build with Explore.
 
 Makes everything we collected about Mars easy to find. Before this, the rovers, pictures, ice map and landing places were behind small buttons in three different corners.
 
@@ -22,7 +29,7 @@ Makes everything we collected about Mars easy to find. Before this, the rovers, 
 - [x] **Explore.** Lists, filters, pictures, search, and a page for each place.
 - [x] **Markers.** Tappable, named, and joined into one with a number where they would overlap.
 - [x] **Layers.** Switches that also serve as the key.
-- [x] **Checks.** `scripts/explore.mjs` at 1360 × 820, 390 × 844 and 360 × 640.
+- [ ] **Checks.** `scripts/explore.mjs` at 1360 × 820, 390 × 844 and 360 × 640.
 
 ## What Explore holds
 
