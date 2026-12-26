@@ -212,3 +212,10 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .light summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--sky); font-weight: 600; font-size: 14px; }
 /* The map is what matters while choosing light, so the plan card gets out of the way on phones. */
 @media (max-width: 480px) { .corner:has(.light) .light ~ .card { display: none; } }
+/* Short phones: keep as much map as possible, and keep the top of every panel in sight. */
+@media (max-width: 480px) and (max-height: 760px) {
+  .tools button { height: 44px; min-height: 44px; }
+  .reading .quality { display: none; }
+  .card, .card.supply { max-height: calc(100dvh - 268px); }
+  .supplies { font-size: 14px; padding: 0 6px; }
+}
