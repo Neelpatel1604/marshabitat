@@ -33,7 +33,7 @@ def net(x, y, z, size, turn):
 def drum(x, y, z, mat, lying=False):
     r, h = .29, .88
     with Group() as g:
-        lathe("Drum", [(r * .92, .02), (r, .0), (r + .012, .012), (r, .03), (r, .27), (r + .014, .29), (r, .31), (r, .56), (r + .014, .58), (r, .60), (r, h - .03), (r + .012, h - .012), (r, h), (r * .93, h - .015), (.001, h - .015)], [mat], 28)
+        lathe("Drum", [(r, 0), (r, h), (.001, h)] if Q.level == 2 else [(r * .92, .02), (r, .0), (r + .012, .012), (r, .03), (r, .27), (r + .014, .29), (r, .31), (r, .56), (r + .014, .58), (r, .60), (r, h - .03), (r + .012, h - .012), (r, h), (r * .93, h - .015), (.001, h - .015)], [mat], 28)
         tube("Bung", (.15, 0, h - .02), (.15, 0, h + .01), .03, steel(), 10)
         decal_round((0, 0, 0), r, math.pi / 2, .43, "code3", .14)
     place(g.objs, (x, y, z), 0, 0)
@@ -90,7 +90,7 @@ def storage():
     ladder((-4.0, -.24, .28), 2.5, (0, 1))
     shelter()
     colours = [a, b, c, d, pale(), look("Green box", (.06, .16, .09))]
-    for y in (-6.3, -3.2):
+    for y in (-6.3, -3.2) if Q.level < 2 else (-3.2,):      # the back row hides behind the front one
         for k, z in enumerate((.52, 1.80, 3.08)):
             for s in (-1, 1):
                 box("Shelf beam", (5.4, y + s * .66, z - .02), (9.6, .05, .12), rust(), .006)
