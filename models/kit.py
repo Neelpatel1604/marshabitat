@@ -1560,6 +1560,13 @@ def studio(clear=True):
     for p, c in ((.485, (.22, .10, .055, 1)), (.51, (.85, .62, .42, 1)), (.62, (.62, .42, .27, 1))):
         k = e.new(p); k.color = c
     bg.inputs[1].default_value = .9
+    # Metal mirrors a paler, brighter sky than the one that lights the rest, as in the app. See mirror in surfaces.ts.
+    path, grey_, lift, mix = (t.nodes.new(f"ShaderNode{n}") for n in ("LightPath", "RGBToBW", "Math", "MixRGB"))
+    lift.operation = "MULTIPLY_ADD"
+    lift.inputs[1].default_value, lift.inputs[2].default_value = .85, .27
+    t.links.new(ramp.outputs[0], grey_.inputs[0]); t.links.new(grey_.outputs[0], lift.inputs[0])
+    t.links.new(path.outputs["Is Glossy Ray"], mix.inputs[0]); t.links.new(ramp.outputs[0], mix.inputs[1]); t.links.new(lift.outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], bg.inputs[0])
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     sun.data.energy, sun.data.angle, sun.data.color = 4.6, .009, (1, .92, .82)
     sun.rotation_euler = (math.radians(52), 0, math.radians(142))

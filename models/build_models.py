@@ -63,6 +63,7 @@ for name in names:
         cam = kit.studio()
         bpy.ops.mesh.primitive_plane_add(size=300, location=(0, 0, 0))
         ground = bpy.context.object
+        ground.visible_glossy = False
         ground.data.materials.append(kit.surface("soil"))
         a = ground.data.color_attributes.new("tint", "FLOAT_COLOR", "CORNER")
         a.data.foreach_set("color", [*kit.SOIL, 1] * 4)
