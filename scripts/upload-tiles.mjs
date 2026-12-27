@@ -1,7 +1,7 @@
 // Copies public/tiles to the Cloudflare R2 bucket. See docs/r2.md.
 //   node scripts/upload-tiles.mjs                 says what would be sent, and sends nothing
 //   node scripts/upload-tiles.mjs --go            sends it. Run it again to carry on after a stop
-//   node scripts/upload-tiles.mjs --check <url>   compares the public address with this computer
+//   node scripts/upload-tiles.mjs --check <url>   compares the website with this computer. The address ends in /tiles
 // Other options: --from <folder>, --bucket <name>.
 // Log in first with `npx wrangler login`. This script never sees or asks for a key.
 import { execFile, spawn } from 'node:child_process'
@@ -117,14 +117,14 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
   return true
 }
 
-/** Asks the public address about every file, without downloading it. */
+/** Asks the website about every file, without downloading it. */
 export async function compare(files, url, sent) {
   const base = url.replace(/\/+$/, ''), wrong = [], odd = new Set(), queue = [...files]
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let f; (f = queue.shift()); ) {
       const kind = KINDS.find((k) => f.key.endsWith(k.end))
       const r = await fetch(`${base}/${f.key}`, { method: 'HEAD', headers: { Origin: 'http://localhost:5173' } }).catch((e) => ({ ok: false, status: e.cause?.code ?? e.message }))
-      if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: the app will not be able to read the files. Set cloudflare/cors.json.')
+      if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: `npm run dev` will not be able to read the files. Look at DEV in cloudflare/worker.js.')
       if (r.ok && !r.headers.get('content-type')?.startsWith(kind.type)) odd.add(`${kind.end} files have the type ${r.headers.get('content-type')}, not ${kind.type}.`)
       if (r.ok && r.headers.get('cache-control') !== kind.cache) odd.add(`${kind.end} files have the cache time "${r.headers.get('cache-control')}", not "${kind.cache}".`)
       // R2's ETag is the MD5 of the file, for files sent in one piece like these.
@@ -153,7 +153,7 @@ async function main(args) {
     const r = await compare(files, url, sent)
     save()
     for (const o of r.odd) console.log(o)
-    if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, the network may still hold old copies: purge the cache.`)
+    if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, Cloudflare may still hold old copies for up to a day.`)
     else console.log(`All ${files.length} files are there and the same as here.`)
     return !r.wrong.length && !r.odd.length
   }
