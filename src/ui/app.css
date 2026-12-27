@@ -103,7 +103,7 @@ h1 { font-size: 22px; font-weight: 800; line-height: 1.1; margin: 0 0 12px; text
 .tools button:disabled { color: #f8ece066; cursor: default; }
 .tools small { font-size: 12px; font-weight: 600; line-height: 1.2; }
 
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; background: var(--ground); padding: 8px 16px max(8px, env(safe-area-inset-bottom)); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; background: var(--ground); padding: 8px 16px max(8px, env(safe-area-inset-bottom)); }
 .build { display: flex; align-items: center; gap: 6px; }
 .build h2 { font-size: 17px; margin-right: 8px; }
 .build button { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 14px 0 11px; border-radius: 12px; background: #ffffff14; font-weight: 650; }
@@ -115,11 +115,17 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; backg
 /* Always two lines, so that the map keeps its size while the words change. */
 .reading { flex: 1 1 300px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .reading strong { color: var(--ink); }
-.reading p { display: flex; gap: 14px; margin: 0; height: 1.45em; white-space: nowrap; overflow: hidden; }
+.reading p > :not(.height, .quality) { flex: none; }
+.reading .height { overflow: hidden; text-overflow: ellipsis; }
+.reading p { display: flex; gap: 11px; margin: 0; height: 1.45em; white-space: nowrap; overflow: hidden; }
 .reading .quality { overflow: hidden; text-overflow: ellipsis; }
 .reading .busy:not(:empty) + .quality { display: none; }
 .reading .busy:empty { position: absolute; }
 .busy { color: var(--sky); }
+/* What the map is made from, and who made the app. */
+.credits { flex: none; display: flex; flex-direction: column; align-items: flex-end; margin: -8px 0; }
+.maker { padding: 1px 0 9px; font-size: 13px; font-style: italic; line-height: 1.3; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.maker:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .credit { flex: none; background: none; padding: 0; font-size: 14px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 
 .notice { position: absolute; top: 45%; left: 50%; translate: -50% -50%; background: var(--ground); padding: 12px 20px; border-radius: 12px; width: max-content; max-width: 86vw; }
@@ -459,6 +465,13 @@ footer { grid-area: 2 / 1; }
   .tour.busy, .stage:has(.tour:not(.busy)) .corner { display: none; }
 }
 @media (max-width: 1180px) { .reading { order: 3; flex-basis: 60%; } }
+/* Small laptops: tighter buttons leave room for the whole position. */
+@media (min-width: 701px) and (max-width: 1440px) {
+  footer { column-gap: 14px; }
+  .build { gap: 4px; }
+  .build h2 { margin-right: 4px; }
+  .build button { padding: 0 10px 0 8px; }
+}
 @media (max-width: 700px) {
   main { grid-template-rows: minmax(0, 1fr) auto; }
   header { left: 12px; top: 12px; right: 76px; width: auto; }
@@ -468,14 +481,17 @@ footer { grid-area: 2 / 1; }
   .open-explore small { font-size: 13px; }
   .tools button { width: 48px; }
   footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 4px 8px max(6px, env(safe-area-inset-bottom)); gap: 0 8px; }
-  .reading, .credit { order: 1; }
+  .reading, .credits { order: 1; }
   .build { order: 2; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
   .build h2 { grid-column: 1 / -1; position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .build button { flex-direction: column; justify-content: center; gap: 1px; min-height: 54px; padding: 4px 0 2px; font-size: 13px; line-height: 1.2; }
-  .reading { grid-column: 1 / -1; grid-row: 1; padding: 6px 0 4px 6px; font-size: 13px; }
+  .reading { grid-column: 1 / -1; grid-row: 1; padding: 6px 0 29px 6px; font-size: 13px; }
   .reading p { gap: 10px; }
   .reading .at, .reading .slope { display: none; }
-  .credit { grid-column: 2; grid-row: 1; align-self: start; display: flex; align-items: flex-start; padding: 6px 6px 0; font-size: 13px; line-height: 1.45; }
+  /* Map data is beside the first line, and the maker is below both lines. */
+  .credits { grid-column: 2; grid-row: 1; align-self: start; margin: 0; padding: 0 6px; }
+  .credit { display: flex; align-items: flex-start; padding-top: 6px; font-size: 13px; line-height: 1.45; }
+  .maker { padding: 5px 0; }
   .start p { display: none; }
   .card.start h2 { margin-bottom: 8px; }
   .start .row { flex-wrap: nowrap; gap: 6px; }
@@ -490,4 +506,4 @@ footer { grid-area: 2 / 1; }
   .exploring .tools > div:first-child { display: none; }
 }
 /* The narrowest phones: the position and the credits share a line. */
-@media (max-width: 380px) { .reading, .credit { font-size: 12px; } }
+@media (max-width: 380px) { .reading, .credit, .maker { font-size: 12px; } }
