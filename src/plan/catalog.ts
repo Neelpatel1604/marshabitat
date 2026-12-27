@@ -99,7 +99,7 @@ export const CATALOG: Record<Kind, KindInfo> = {
     radius: 3, height: 2.3, mobile: true, slope: null, shadow: [bar([0, .8, 1.6], [0, .8, -1.6], .6)],
   },
   robot: {
-    name: 'Robot team', note: 'Four humanoid robots, 1.73 m tall, the height reported for Tesla’s Optimus. Our own design.',
+    name: 'Robot team', note: 'Four humanoid robots, 1.73 m tall. We built them to look like photos of Tesla’s Optimus. Not an official model.',
     radius: 2.5, height: 1.75, mobile: true, slope: null,
     parts: [[-1.3, -.4, 10], [1.2, -.7, -15], [-.3, 1.1, 170], [.5, -1.5, 5]],
     shadow: [[-1.3, -.4], [1.2, -.7], [-.3, 1.1], [.5, -1.5]].map(([x, z]) => bar([x, .3, z], [x, 1.5, z], .2)),

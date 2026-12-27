@@ -6,6 +6,13 @@ sleeves with a padded elbow, thigh shells cut open in front of the hip, two rams
 No Tesla name or logo. The numbers are ours.
 """
 from kit import *
+import kit
+
+
+def cover(at, a0, a1, z0, z1, mat, out=.004, thick=.004, nu=16, nv=10, edge=0.0, trim=None):
+    """The kit's moulded plate, with fewer rows further away."""
+    k = (.8, .36, .22)[Q.level]
+    kit.cover(at, a0, a1, z0, z1, mat, out, thick, max(4, round(nu * k)), max(3, round(nv * k)), edge if Q.level == 0 else 0, trim)
 
 VIEWS = [("front", (0, 0, .90), (.35, 1, .10), 4.3), ("back", (0, 0, .90), (-.5, -1, .12), 4.3), ("bust", (0, 0, 1.40), (.55, 1, .10), 1.55), ("hand", (.27, .06, .84), (1, .75, .2), .75),
          ("legs", (0, 0, .42), (.8, 1, .15), 2.1), ("team", (0, -.2, .8), (.4, 1, .3), 6.5)]
@@ -75,7 +82,7 @@ def screws(at, spots, out=.0040):
 def core(at, z0, z1, mat, n=8, off=.006, seg=20, power=.85):
     """The dark inside of a limb, a little smaller than its covers."""
     rings = []
-    for z in np.linspace(z0, z1, n):
+    for z in np.linspace(z0, z1, max(3, round(n * (1, .55, .4)[Q.level]))):
         x0, x1, y0, y1 = at(math.pi, z).x, at(0, z).x, at(-math.pi / 2, z).y, at(math.pi / 2, z).y
         rings.append((z, (x1 - x0) / 2 - off, (y1 - y0) / 2 - off, (x0 + x1) / 2, (y0 + y1) / 2))
     loft(rings, [mat], seg, power)
@@ -183,7 +190,7 @@ def forearm(s):
     # Padded elbow with quilted ribs.
     with Group() as g:
         ball((0, 0, 0), .0455, hood(), 26, 1.0)
-        for i in range(7 if Q.level < 2 else 0):
+        for i in range(7 if Q.level == 0 else 0):
             z = (i - 3) * .0135
             r = math.sqrt(max(0, .0455 ** 2 - z * z)) + .0012
             lathe("Rib", [(r - .003, z - .0062), (r + .0006, z - .003), (r + .0006, z + .003), (r - .003, z + .0062)], [hood()], 26)
