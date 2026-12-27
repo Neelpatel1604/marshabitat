@@ -18,3 +18,4 @@ data/raw/
 /data/
 public/tiles/
 __pycache__/
+.wrangler/
