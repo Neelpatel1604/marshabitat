@@ -6,6 +6,7 @@ stand, charging stands for robots along the sides, and rover chargers outside.
 from kit import *
 from objects.rover import spring, wheel
 from objects.shared import bag, bottles
+from objects.works import lean, trim
 
 VIEWS = [("whole", (0, -1, 2.2), (.55, 1, .42), 33), ("inside", (0, -4, 2.0), (.10, 1, .10), 13), ("bench", (.5, -9.2, 1.7), (.3, 1, .22), 6.5), ("robots", (5.0, -4.9, 1.4), (-1, .75, .22), 6),
          ("charger", (8.4, 7.8, 1.2), (-.8, .75, .25), 6.5), ("side", (-7.5, -4, 1.5), (-1, .45, .35), 13), ("roof", (0, 2, 5.4), (.35, 1, .35), 10), ("back", (0, -5, 2), (-.6, -1, .4), 30)]
@@ -567,6 +568,7 @@ def outside():
 
 
 def garage():
+    lean()
     mound(24, 26, .25, 20, tracks=((-3.1, 4, -3.1, 13), (3.1, 4, 3.1, 13), (-6, 7.5, -3.1, 12), (6, 7.5, 3.1, 12)))
     frames()
     cloth_cover()
@@ -575,3 +577,4 @@ def garage():
     crane()
     inside()
     outside()
+    trim()
