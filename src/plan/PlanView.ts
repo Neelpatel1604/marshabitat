@@ -4,6 +4,7 @@ import { daylight, horizon, type Sky } from '../mars/light'
 import type { Planet } from '../mars/planet'
 import { CATALOG, PAD_TOP, type Kind, type Placed } from './catalog'
 import { gap, metresApart, padUnder, type GroundOf } from './checks'
+import type { Posed } from './play'
 import type { Hand } from './hand'
 import { LIGHT, modelFile } from './models/files'
 import { Batches, readModel, type Piece } from './models/library'
@@ -45,13 +46,15 @@ const FULL = 7
 
 /** The name of a new object that still follows the cursor. */
 export const NEW = 'in-hand'
+/** Parts that go with something else: the lift of a Starship, and the cargo box on a lift or a truck. They are never placed on their own. */
+type Part = 'lift' | 'cargo'
+/** Where a box stands on its truck, on its lift, and how high robots stand on a lift: east, up and south. The same as in models/objects. */
+const ON_TRUCK = [0, 1.45, 0.55] as const, ON_LIFT = [0, 0.66, -7.9] as const, FLOOR = 0.64
 /** What follows the cursor is drawn plainly: blue where it can stand, amber where it is too steep. A rough guess never counts as too steep. */
 const FINE = 0x8fd4f5, STEEP = 0xf6a83a
 export function tooSteep({ kind, ground }: Hand) { const { slope } = CATALOG[kind]; return !!slope && !!ground && ground.rough === undefined && ground.slope > slope.limit }
 
-/** While the plan plays, a Starship can still be on its way down: lift is its height above the ground. */
-type Posed = Placed & { lift?: number }
-export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3; /** From the camera. */ rel: Vec3 }
+export interface Shown { p: Posed; h: number; base: Vec3; top: Vec3; up: Vec3; /** From the camera. */ rel: Vec3 }
 
 /** Draws the placed objects. Positions are worked out relative to the camera, like the ground. */
 export class PlanView {
@@ -72,6 +75,7 @@ export class PlanView {
   private basis = new THREE.Matrix4()
   private spin = new THREE.Quaternion()
   private failed = new Set<string>()
+  private flames = flames()
 
   constructor(gl: THREE.WebGLRenderer, private scene: THREE.Scene) {
     this.env = skyLight(gl)
@@ -82,7 +86,7 @@ export class PlanView {
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(SHADOW, SHADOW)
     this.sun.shadow.radius = 1.6
-    this.group.add(this.sun, this.sun.target, this.batches.group, this.ghost.group)
+    this.group.add(this.sun, this.sun.target, this.batches.group, this.ghost.group, this.flames)
     onPicture(() => this.onChange())
   }
 
@@ -90,15 +94,34 @@ export class PlanView {
   get settled() { return picturesReady() && [...this.models.values()].every((m) => m) }
 
   /** Loads each version of a model the first time it is needed. */
-  load(k: Kind, level = 2) {
+  load(k: Kind | Part, level = 2) {
     const key = `${k}/${level}`
     if (this.models.has(key) || this.failed.has(key)) return
     this.models.set(key, null)
     readModel(modelFile(k, level), key).then((m) => { this.models.set(key, m); this.onChange() }, (e: Error) => { this.models.delete(key); this.failed.add(key); this.onError(e) })
   }
 
+  /** Gets models and their materials ready ahead of time, as the graphics card needs a second or two for each new material, and everything stops meanwhile. */
+  async prepare(kinds: Kind[], gl: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene) {
+    const all = [...new Set<Kind | Part>([...kinds, 'lift', 'cargo'])].flatMap((k) => [0, 1, 2].map((l) => [k, l] as const))
+    // One after the other, so that unpacking them doesn't hold up the picture.
+    for (const [k, l] of all) { this.load(k, l); for (let i = 0; i < 200 && this.models.get(`${k}/${l}`) === null; i++) await new Promise((r) => setTimeout(r, 12)) }
+    const group = new THREE.Group(), seen = new Set<THREE.Material>(), made: THREE.InstancedMesh[] = []
+    const add = (g: THREE.BufferGeometry, m: THREE.Material) => { if (seen.has(m)) return; seen.add(m); const x = new THREE.InstancedMesh(g, m, 1); x.castShadow = x.receiveShadow = true; made.push(x); group.add(x) }
+    for (const [k, l] of all) for (const pieces of this.models.get(`${k}/${l}`)?.values() ?? []) for (const p of pieces) add(p.geometry, p.material)
+    add(this.flames.geometry, this.flames.material as THREE.Material)
+    for (const m of seen) for (const v of Object.values(m)) if (v instanceof THREE.Texture && v.image) gl.initTexture(v)
+    // Close by, things throw shadows, and that takes another version of every material.
+    const was = this.sun.castShadow
+    this.sun.castShadow = true
+    const ready = gl.compileAsync(group, camera, scene)
+    this.sun.castShadow = was
+    await ready
+    made.forEach((x) => x.dispose())
+  }
+
   /** The best version that has arrived, starting from the one wanted. */
-  private version(k: Kind, want: number) {
+  private version(k: Kind | Part, want: number) {
     for (const l of [want, want + 1, want - 1, want + 2, want - 2]) { const m = this.models.get(`${k}/${l}`); if (m) return { l, m } }
     return null
   }
@@ -129,11 +152,20 @@ export class PlanView {
       const pad = pads.find((o) => metresApart(o, { lon, lat }) < 22)
       return pad ? seat(pad) + PAD_TOP : planet.groundAt(lon, lat)?.height ?? 0
     }
-    this.shown = items.map((p) => {
-      if (!later.has(p.id)) this.load(p.kind)
+    const ride = new Map<string, number>()
+    /** Metres above the middle of Mars's reference height where something stands. */
+    const stands = (p: Posed): number => {
+      if (p.ride) {
+        const ship = items.find((o) => o.id === p.ride!.ship)
+        if (ship) { let h = ride.get(ship.id); if (h === undefined) ride.set(ship.id, (h = stands(ship))); return h + FLOOR + p.ride.up }
+      }
       const on = padUnder(p, present), info = CATALOG[p.kind]
       // Things on wheels, feet or separate posts follow the ground as it is drawn.
-      const h = (on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1) + (p.lift ?? 0)
+      return (on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1) + (p.lift ?? 0)
+    }
+    this.shown = items.map((p) => {
+      if (!later.has(p.id)) this.load(p.kind)
+      const h = stands(p)
       const base = toXYZ(p.lon, p.lat, h)
       return { p, h, base, rel: [base[0] - eye[0], base[1] - eye[1], base[2] - eye[2]] as Vec3, top: toXYZ(p.lon, p.lat, h + CATALOG[p.kind].height), up: localFrame(p.lon, p.lat).up }
     })
@@ -147,6 +179,7 @@ export class PlanView {
     marks.uShadeOn.value = shade && map ? 1 : 0
     // The picture exists only after its first frame.
     if (shade && !map) this.onChange()
+    let fires = 0
     const lists = new Map<string, { pieces: Piece[]; at: THREE.Matrix4[]; shadow: boolean }>(), ghosts: typeof lists = new Map()
     for (const { s, d } of near) {
       const { p } = s, info = CATALOG[p.kind], f = localFrame(p.lon, p.lat), a = (p.heading * Math.PI) / 180
@@ -162,7 +195,7 @@ export class PlanView {
       const found = seen ? this.version(p.kind, want) : null
       if (found) {
         let up = f.up
-        if (info.mobile && !info.parts) {
+        if (info.mobile && !info.parts && !p.ride) {
           // Stand level with the slope under the wheels.
           const q = info.radius * 0.6, e = q / (RAD * RADIUS), c = Math.cos(p.lat * RAD)
           const de = (floor(p.lon + e / c, p.lat) - floor(p.lon - e / c, p.lat)) / (2 * q), dn = (floor(p.lon, p.lat + e) - floor(p.lon, p.lat - e)) / (2 * q)
@@ -170,13 +203,16 @@ export class PlanView {
           up = n.map((v) => v / len) as Vec3
         }
         const Y = new THREE.Vector3(...up), Z = new THREE.Vector3().crossVectors(new THREE.Vector3(...x), Y).normalize(), X = new THREE.Vector3().crossVectors(Y, Z)
-        const stand = this.basis.makeBasis(X, Y, Z).setPosition(...rel).clone(), poses = [...found.m.values()], names = [...found.m.keys()]
+        const stand = this.basis.makeBasis(X, Y, Z).setPosition(...rel).clone()
+        // Something half built is lower, and a little narrower.
+        if (p.grow !== undefined && p.grow < 1) { const g = Math.max(0.02, p.grow), w = 0.72 + 0.28 * g; stand.multiply(new THREE.Matrix4().makeScale(w, g, w)) }
+        const poses = [...found.m.values()], names = [...found.m.keys()]
         ;(info.parts ?? [[0, 0, 0]]).forEach(([px, pz, turn], i) => {
           const m = stand.clone()
           if (info.parts) {
             const east = px * Math.cos(a) - pz * Math.sin(a), south = px * Math.sin(a) + pz * Math.cos(a)
             const g = floor(p.lon + east / (RAD * RADIUS * Math.cos(p.lat * RAD)), p.lat - south / (RAD * RADIUS))
-            m.multiply(new THREE.Matrix4().makeRotationY(-turn * RAD).setPosition(px, g - s.h, pz))
+            m.multiply(new THREE.Matrix4().makeRotationY(-turn * RAD).setPosition(px, p.ride ? 0 : g - s.h, pz))
           }
           const pose = i % poses.length, key = `${p.kind}/${found.l}/${names[pose]}`
           const to = p.id === held ? ghosts : lists
@@ -184,6 +220,26 @@ export class PlanView {
           if (!list) to.set(key, (list = { pieces: to === ghosts ? this.plainly(poses[pose]) : poses[pose], at: [], shadow: true }))
           list.at.push(m)
         })
+        /** Adds something that stands on this. */
+        const part = (kind: Part, x: number, y: number, z: number) => {
+          this.load(kind, want)
+          const f = this.version(kind, want)
+          if (!f) return
+          const key = `${kind}/${f.l}`, to = p.id === held ? ghosts : lists, pieces = [...f.m.values()][0]
+          let list = to.get(key)
+          if (!list) to.set(key, (list = { pieces: to === ghosts ? this.plainly(pieces) : pieces, at: [], shadow: true }))
+          list.at.push(stand.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)))
+        }
+        if (p.kind === 'starship') {
+          part('lift', 0, p.up ?? 0, 0)
+          if (p.box) part('cargo', ON_LIFT[0], ON_LIFT[1] + (p.up ?? 0), ON_LIFT[2])
+          if (p.lift && p.lift > 0.3 && fires < FIRES) {
+            // The engines burn harder near the ground, and flicker a little.
+            const long = (0.8 + 0.35 * Math.min(1, 200 / (p.lift + 60))) * (1 + 0.07 * Math.sin(p.lift * 3.1) + 0.05 * Math.sin(p.lift * 7.7))
+            this.flames.setMatrixAt(fires++, stand.clone().multiply(new THREE.Matrix4().makeScale(1, long, 1).setPosition(0, 1.6, 0)))
+          }
+        }
+        if (p.kind === 'truck' && p.load) part('cargo', ...ON_TRUCK)
       }
       if (d < Math.min(2e4, info.radius * 1200) && found && !(shade && map && shade(s.rel, info.radius))) for (const b of info.shadow) {
         if (bars >= 24) break
@@ -203,6 +259,7 @@ export class PlanView {
     lamps.forEach(({ s }, i) => marks.uLamp.value[i].set(...(s.base.map((v, k) => v - eye[k] + s.up[k] * 2) as Vec3), (CATALOG[s.p.kind].radius * 1.5 + 9) * (s.p.kind === 'greenhouse' ? -1 : 1)))
     marks.uLamps.value = lamps.length
     marks.uNight.value = night
+    this.flames.count = fires; this.flames.visible = fires > 0; this.flames.instanceMatrix.needsUpdate = true
     this.batches.fill(lists)
     this.ghost.fill(ghosts)
     if (near.length) {
@@ -213,6 +270,12 @@ export class PlanView {
       this.scene.environmentRotation.setFromQuaternion(this.spin)
     }
     return near.length ? near[0].d : Infinity
+  }
+
+  /** Draws rings on the ground round these spots, for example where Starships will land. */
+  ring(planet: Planet, eye: Vec3, spots: { lon: number; lat: number }[], metres: number) {
+    spots.slice(0, 32).forEach(({ lon, lat }, i) => { const p = toXYZ(lon, lat, planet.groundAt(lon, lat)?.height ?? 0); planet.marks.uRing.value[i].set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2], metres) })
+    planet.marks.uRings.value = Math.min(32, spots.length)
   }
 
   /** The same shapes, all in the one colour. */
@@ -281,10 +344,35 @@ export class PlanView {
     this.batches.dispose()
     this.ghost.dispose()
     this.tint.dispose()
+    this.flames.geometry.dispose(); (this.flames.material as THREE.Material).dispose(); this.flames.dispose()
     this.sun.shadow.dispose()
     for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
     dropSurfaces()
   }
+}
+/** The fire under Starships that are landing: three narrow cones of light that fade towards their ends. */
+const FIRES = 24
+function flames() {
+  const at: number[] = [], long: number[] = []
+  for (let e = 0; e < 3; e++) {
+    const a = (e * 2 * Math.PI) / 3 + 0.5, x = Math.cos(a) * 1.02, z = -Math.sin(a) * 1.02, n = 14, H = 24
+    const ring = (t: number) => 0.62 * (1 - t) ** 0.7 * (1 + 0.5 * t)
+    const steps = [0, 0.15, 0.35, 0.6, 0.85, 1]
+    for (let s = 0; s < steps.length - 1; s++) for (let i = 0; i < n; i++) {
+      const p = (t: number, k: number) => { const q = (k / n) * Math.PI * 2; at.push(x + Math.cos(q) * ring(t), -t * H, z + Math.sin(q) * ring(t)); long.push(t) }
+      p(steps[s], i); p(steps[s + 1], i); p(steps[s], i + 1); p(steps[s], i + 1); p(steps[s + 1], i); p(steps[s + 1], i + 1)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('along', new THREE.Float32BufferAttribute(long, 1))
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'attribute float along; varying float vA; void main() { vA = along; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vA; void main() { float f = pow(1.0 - vA, 1.6); gl_FragColor = vec4(mix(vec3(1.0, 0.42, 0.16), vec3(0.80, 0.86, 1.0), f) * f * 0.62, 1.0); }',
+  })
+  const mesh = new THREE.InstancedMesh(g, m, FIRES)
+  mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 5
+  return mesh
 }
 const RAD = Math.PI / 180
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])

@@ -10,7 +10,8 @@ import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
 import { useExplore } from '../explore/store'
 import type { Item } from '../explore/places'
-import { FLY, scenes, sceneOf, usePlay, type Scene } from '../plan/play'
+import { scenes, sceneOf, usePlay } from '../plan/play'
+import { wavesOf } from '../plan/example'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { hasStarship, linkWindow, loadingShip, standing, tonnes, stages, windowOf, WINDOWS } from '../plan/growth'
@@ -85,7 +86,7 @@ export function App() {
   const [noIce, setNoIce] = useState(false)
   /** A chosen time of day, or null for the usual light. */
   const [light, setLight] = useState<Light | null>(null)
-  const { items, links, settings, ships, view, tool, past, future, loading, look, pick, select, undo, redo, remove, selected } = usePlan()
+  const { items, links, settings, ships, view, tool, past, future, loading, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items), scene = usePlay(sceneOf)
   const steep = useRoads(src, links, items)
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
@@ -115,6 +116,8 @@ export function App() {
     ...links.map((l) => [l.id, checkLink(l, items, steep(l))] as [string, Warning[]]),
   ]), [items, links, ground, steep])
   const warnings = useMemo(() => {
+    // Nothing shows warnings while the plan plays, and working them out would make it stutter.
+    if (now.quiet) return spacing
     const todo = unconnected(items.filter((p) => !now.later.has(p.id)), now.links)
     return new Map([...spacing].map(([id, w]) => [id, [...w, ...(todo.get(id) ?? [])]]))
   }, [items, now, spacing])
@@ -133,7 +136,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (usePlay.getState().list) { usePlay.getState().stop(); look(null) } else if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
+      else if (e.key === 'Escape' && !about) { if (usePlay.getState().list) usePlay.getState().stop(); else if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
@@ -177,13 +180,10 @@ export function App() {
     orbit.flyTo({ ...orbit.view, lon, lat, range: Math.min(6000, Math.max(620, far * 3)), tilt: 52 }, 3000)
   }
   /** Shows how the base gets built, one step at a time, with the view on what is happening. */
-  const play = () => { setTarget(null); setSide(null); select(null); setLight(null); setIce(null); usePlay.getState().start(scenes(items, links, ships, steps)) }
-  const endPlay = () => { usePlay.getState().stop(); look(null) }
-  const follow = useRef<(s: Scene) => void>(() => {})
-  follow.current = (s) => { look(s.window); if (s.view) orbit.flyTo({ ...s.view, heading: 0, tilt: Math.min(s.view.tilt, maxTilt(s.view.range)) }, FLY); else goToPlan({ items: items.filter((p) => s.shown.has(p.id) && p.kind !== 'starship') } as Plan) }
-  useEffect(() => { if (scene) follow.current(scene) }, [scene])
+  const play = () => { setTarget(null); setSide(null); select(null); setLight(null); setIce(null); usePlay.getState().start(scenes(items, links, ships, steps, wavesOf(ships)), orbit.now) }
+  const endPlay = () => { usePlay.getState().stop(); goToPlan({ items } as Plan) }
   // Another plan, or a change to this one, no longer matches what plays.
-  useEffect(() => { if (usePlay.getState().list) { usePlay.getState().stop(); look(null) } }, [items, links, ships, look])
+  useEffect(() => { usePlay.getState().stop() }, [items, links, ships])
   const goToExample = () => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }
   /** Each step of the tour sets up all it needs, so that Back works too. */
   const goTour = (step: number) => {
@@ -288,7 +288,7 @@ export function App() {
   ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, near, colours, plannedAt, placing, panels, redraw])
 
   return (
-    <main className={exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
+    <main className={scene ? 'playing' : exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
       <div className="stage">
       {map}
       <header>
@@ -333,7 +333,7 @@ export function App() {
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {scene ? <PlayCard onEnd={endPlay} /> : group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onPlay={play} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
+          {scene ? <PlayCard onEnd={endPlay} example={!!Object.keys(wavesOf(ships)).length} /> : group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onPlay={play} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
         </div>
       )}
       {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
@@ -377,7 +377,7 @@ export function App() {
               <dt>Sky colours</dt><dd>Matched to pictures from NASA’s rovers: a clear day from Perseverance, NASA/JPL-Caltech/ASU/MSSS, and a sunset and a dust storm from Curiosity, NASA/JPL-Caltech/MSSS/Texas A&M Univ. <From refs={SKY} /></dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map. <From refs={GROUND.base.photo} /></dd>
               <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit. <From refs={SWIM} /></dd>
-              <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
+              <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design, also the cargo door and lift: SpaceX hasn’t shown how Starship will unload on Mars.</dd>
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Safety check</dt><dd>Radiation measured by NASA’s Curiosity rover, with soil depths from Zhang and others, 2022. The 600 mSv limit is NASA’s. The other five rules are our own choice.</dd>
