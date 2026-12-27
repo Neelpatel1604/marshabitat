@@ -24,7 +24,6 @@ Details in [step 10](step-10-clear-ground.md).
 - Finish `pipeline/build_close.py`: sharp photos and real colour for the base and the landing places. They are downloaded.
 - Rebuild the mission heights, so no step shows at their edges. Check the rover heights again.
 - The 200 km view loads slower than before (4 to 7 seconds).
-- The app still says "a height every 1.9 km" for the planet. It is 163 m now where loaded.
 
 ## 3. Explore
 
@@ -32,7 +31,7 @@ Details in [step 11](step-11-explore.md).
 
 - `explore.mjs` passes on phone size. The small phone size needs another run.
 - Run the 10 other browser scripts again, since the controls changed.
-- One place picture (EM-15) is black.
+- The place picture for EM-15 shows edges between photo patches. Make it again with `scripts/places.mjs`.
 
 ## 4. Online
 

@@ -6,7 +6,7 @@ Status: built, last checks pending.
 
 - Run `node scripts/explore.mjs <url> small` again. The last run failed one check, the ice key. A later change to the scrolling should fix it, but that isn't confirmed.
 - Run `controls`, `missions`, `lines`, `light`, `supply`, `plans`, `growth`, `safety`, `plan` and `drag` in `scripts/`. They were edited for the new buttons but haven't been run since.
-- Run `scripts/places.mjs` again: the small picture for EM-15 is black.
+- Run `scripts/places.mjs` again: the small picture for EM-15 shows edges between photo patches.
 - Try the phone app build with Explore.
 
 Makes everything we collected about Mars easy to find. Before this, the rovers, pictures, ice map and landing places were behind small buttons in three different corners.
