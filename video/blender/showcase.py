@@ -52,10 +52,6 @@ for tag, g in nodes:
     kit.show(tag, g, Matrix.Translation(spots.get(tag, (0, 0, 0))))
 cam = kit.studio(clear=False)
 if name == "starship":
-    for m in bpy.data.materials:            # polished more than in the app
-        for q in m.node_tree.nodes if m.node_tree and "hull" in m.name.lower() else ():
-            if q.type == "BSDF_PRINCIPLED":
-                print("HULL", m.name, [(l.from_node.type, getattr(l.from_node, "operation", "")) for l in q.inputs["Roughness"].links], q.inputs["Roughness"].default_value)
 s = bpy.context.scene
 s.render.resolution_x, s.render.resolution_y = 1920, 1080
 s.render.image_settings.file_format = "JPEG"
