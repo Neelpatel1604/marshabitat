@@ -257,7 +257,7 @@ def hatch():
     prism("Hatch gap", door(.015), .06, .072, rubber())
     prism("Hatch", door(-.015), .03, .112, w, .022)
     prism("Hatch rib", door(-.10), .10, .128, p, .010)
-    porthole((0, .10, 1.18), (0, 1, 0), .15)
+    porthole((0, .20, 1.18), (0, 1, 0), .15)
     for z in (.30, .78, 1.22):
         tube("Hinge", (-.60, .10, z - .08), (-.60, .10, z + .08), .028, iron(), 12)
         box("Hinge leaf", (-.51, .118, z), (.17, .018, .08), steel(), .003)
@@ -447,13 +447,16 @@ def rover():
         d = Vector((s, 0, 0))
         at = lambda y, z, o=0.0: Vector((s * (1.572 + o), y, z))
         for y in (-1.12, -.13):
-            porthole(at(y, 2.72, .075), d, .22)
+            porthole(at(y, 2.72, .11), d, .22)
         for y in (.80, -2.10):
             handle(at(y, 2.62), d, .72, (0, 0, 1), yellow(), .017, .085)
-        number(at(.32 if s > 0 else .34, 2.72), d, "07", .27)
-        decal(at(-1.62, 2.98, .008), d, "RESCUE", .12)
-        decal(at(-2.1, 3.02, .008), d, "danger", .13)
-        decal(at(.80, 2.14), d, "suit", .13)
+        def stuck(y, z):                # a spot on the curved side, and the direction it faces
+            a = min((q for q in np.linspace(-30, 60, 181)), key=lambda q: abs(on(q, y).z - z))
+            a = a if s < 0 else 180 - a
+            return on(a, y, .024), normal(a, y)
+        number(*stuck(.53, 2.72), "07", .24)
+        decal(*stuck(-1.66, 3.02), "RESCUE", .12)
+        decal(*stuck(-2.28, 2.98), "danger", .13)
         # Service panel with sockets for air, water and power.
         box("Socket panel", at(-1.12, 2.13, .012), (.05, .74, .36), g, .012)
         for i, (r, m) in enumerate(((.055, blue()), (.055, green()), (.075, red()))):
