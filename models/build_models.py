@@ -23,7 +23,7 @@ from kit import Q  # noqa: E402
 # Rough scale (what counts as a small part), and how far soft corner shading reaches in metres.
 SCALE = {"starship": (1.7, 5), "pad": (1.5, 3), "habitat": (1.0, 2.5), "greenhouse": (1.0, 2), "storage": (1.0, 2), "solar": (.7, 1.5), "reactor": (.8, 1.5),
          "well": (1.0, 2), "fuel": (1.1, 2.5), "tanks": (1.1, 2.5), "garage": (1.0, 3), "rover": (.35, .8), "digger": (.18, .4), "robot": (.12, .16)}
-STANDING = ("rover", "digger", "robot", "starship", "solar")
+STANDING = ("rover", "digger", "robot", "starship")
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(args[0]).resolve()

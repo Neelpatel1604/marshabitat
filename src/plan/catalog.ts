@@ -68,7 +68,7 @@ export const CATALOG: Record<Kind, KindInfo> = {
   reactor: {
     name: 'Reactor', note: 'Makes 40 kW day and night. Based on a NASA design for the Moon, 17.6 m tall with its radiator open.',
     radius: 7, height: 17.6, foot: { w: 12.6, d: 12.6, round: true }, nuclear: true, slope: building,
-    shadow: [bar([-2.4, 3, 0], [-2.4, 15.8, 0], 1.9), bar([2.4, 3, 0], [2.4, 15.8, 0], 1.9)],
+    shadow: [bar([-1.2, 1.9, 0], [-1.2, 16.6, 0], 1.2), bar([1.2, 1.9, 0], [1.2, 16.6, 0], 1.2)],
   },
   well: {
     name: 'Ice well', note: 'Drills to buried ice, melts it and pumps the water up. NASA has studied this method. The layout is our own.',

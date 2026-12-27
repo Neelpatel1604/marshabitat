@@ -31,6 +31,13 @@ const faults = () => page.evaluate(() => {
     if (b.type !== 'checkbox' && (r.height < 43.5 || r.width < 43.5)) out.push(`small: ${b.ariaLabel ?? b.textContent} ${Math.round(r.width)}x${Math.round(r.height)}`)
     if (b.scrollWidth > b.clientWidth + 1 && !b.closest('.markers, .marks, .pins')) out.push(`cut: ${b.textContent}`)
   }
+  // The words in the bottom bar: none cut short, and none on top of the link beside them.
+  const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, link = document.querySelector('.credit')
+  if (link && on(link)) for (const e of [...document.querySelectorAll('.reading :is(strong, span)')].filter((e) => e.textContent && on(e))) {
+    const a = words(e), b = words(link)
+    if (e.scrollWidth > e.clientWidth + 1 || a.right > e.closest('.reading').getBoundingClientRect().right + 1) out.push(`cut: ${e.textContent}`)
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom - 3 && b.top < a.bottom - 3) out.push(`${e.textContent} runs into the link`)
+  }
   if (document.documentElement.scrollWidth > innerWidth) out.push('page is too wide')
   return out
 })
