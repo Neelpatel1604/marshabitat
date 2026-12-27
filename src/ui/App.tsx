@@ -313,7 +313,7 @@ export function App() {
             <h2>What you’re looking at</h2>
             <p>All the ground here comes from spacecraft data. None of it has been invented, so ground outside the detailed area looks soft up close.</p>
             <dl>
-              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC</dd>
+              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'}</dd>
               <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground.</dd>
