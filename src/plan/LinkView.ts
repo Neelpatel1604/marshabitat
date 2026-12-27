@@ -64,7 +64,19 @@ export class LinkView {
   private wait = { cast: '', since: 0 }
   private bases = ''
 
-  constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
+  /** Where real shadows are drawn: a round column around the sun's target. */
+  private real = { uMid: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uWide: { value: 0 } }
+
+  constructor(private sun: THREE.DirectionalLight) {
+    this.group.add(this.parts, this.roads, this.thin, this.bold)
+    // Painted shadows fade out where real ones are drawn, so that a line never has two.
+    this.shadeMat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.real)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform vec3 uMid, uSun; uniform float uWide;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 q = vAt - uMid; q -= uSun * dot(q, uSun);\ndiffuseColor.a *= uWide > 0.0 ? smoothstep(0.88, 0.97, length(q) / uWide) : 1.0;')
+    }
+  }
 
   private line(width: number) {
     const l = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ linewidth: width, vertexColors: true }))
@@ -251,6 +263,10 @@ export class LinkView {
     const paths = new Map(links.map((l) => [l.id, course(l, items)]))
     const roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(paths.get(l.id))).join()
     let changed = false, late = false
+    const { position, target, shadow, castShadow } = this.sun
+    this.real.uMid.value.copy(target.position)
+    this.real.uSun.value.copy(position).sub(target.position).normalize()
+    this.real.uWide.value = castShadow ? shadow.camera.right : 0
     this.shadeMat.visible = this.aim(sky, links.length ? paths.get(links[0].id)![0] : undefined)
     const cast = this.cast.join()
     const live = new Set<string>()

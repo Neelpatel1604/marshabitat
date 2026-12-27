@@ -36,7 +36,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   const hidden = useMemo(() => new Set(later.keys()), [later])
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
-  const lines = useMemo(() => new LinkView(), [])
+  const lines = useMemo(() => new LinkView(plan.sun), [plan])
   const route = useMemo(() => new PathView(), [])
   const { open, trip, stop } = useMissions()
   const last = useRef(0)
