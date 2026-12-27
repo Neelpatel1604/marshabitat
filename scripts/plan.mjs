@@ -94,7 +94,7 @@ for (const [i, name] of Object.keys(GROUP).slice(3).entries()) {
 }
 const all = await plan()
 check('every kind of object can be placed', new Set(all.map((o) => o.kind)).size === 14, `${all.length} objects: ${all.map((o) => o.kind).join(' ')}`)
-await build('Reactor'); await tap(c.lon + 900 * E, c.lat + 200 * M)
+await build('Reactor'); await tap(c.lon + 650 * E, c.lat - 150 * M)
 check('a reactor near people gets a warning', /Too close to Habitat 1: \d+ m.*radiation/.test(await card()), await card())
 await press('Undo')
 await build('Robot team'); await tap(c.lon + 45 * E, c.lat)
