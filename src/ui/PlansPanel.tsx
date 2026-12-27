@@ -98,12 +98,12 @@ export function PlansPanel({ onOpened, onClose }: { onOpened: (p: Plan) => void;
       {saving && some && <div className="choices">
         <button disabled={busy} onClick={() => { if (bases.save()) { setWhere('browser'); setSaving(false) } }}><b>Save in this browser</b><small>Only you, on this device.</small></button>
         <button disabled={busy} onClick={async () => { if (await bases.saveOnline()) { setWhere('online'); setSaving(false) } }}><b>{busy ? 'Saving online…' : 'Save online'}</b><small>{saved?.online ? 'Updates the copy behind your link.' : 'Get a link that opens on any device.'}</small></button>
-        <details><summary>What we store online</summary><p className="soft">The base’s name, its objects, ships and numbers, and the dates it was saved. No name, email or address of yours. Delete it here any time.</p></details>
+        <details><summary>What we store online</summary><p className="soft">The base’s name, its objects, ships and numbers, and the dates it was saved. No name, email or address of yours. Anyone with the link can see the base. You can delete it from this browser, as long as its data isn’t cleared.</p></details>
       </div>}
       {link && !saving && <div className="share">
         <label className="name" htmlFor="base-link">{online ? 'Online link' : 'Link for this browser'}<input id="base-link" readOnly value={link} onFocus={(e) => e.target.select()} /></label>
         <button onClick={() => copy(link, 'Link copied.')}>Copy link</button>
-        <p className="soft">{online ? 'Opens on any device. Whoever opens it gets their own copy. Only this browser can change or delete yours.' : 'Only opens in this browser, on this device. To share it, save online.'}</p>
+        <p className="soft">{online ? 'Opens on any device. Whoever opens it gets their own copy. Only this browser can change or delete yours. Keep the link somewhere safe: if this browser’s data is cleared, it’s the only way back to your base.' : 'Only opens in this browser, on this device. To share it, save online.'}</p>
       </div>}
 
       {!!list.length && <section className="saved">
