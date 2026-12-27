@@ -3,11 +3,12 @@
   "name": "marshabitat",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-12-25",
-  "assets": { "directory": "./dist", "run_worker_first": ["/tiles/*"] },
+  "assets": { "directory": "./dist", "run_worker_first": ["/tiles/*", "/api/*"] },
   "r2_buckets": [{ "binding": "TILES", "bucket_name": "mars-tiles" }],
   // Both addresses stay on. Without workers_dev, having a route would switch the older one off.
   "routes": [{ "pattern": "mars.neelbuilds.com", "custom_domain": true }],
   "workers_dev": true,
-  // Test copies of a branch. They read the same tiles, and the Worker never writes.
+  // Saving bases online stays off until the database is added here. See docs/bases.md.
+  // Test copies of a branch. They read the same tiles, and the Worker never writes any. Saving online is off there.
   "previews": { "r2_buckets": [{ "binding": "TILES", "bucket_name": "mars-tiles" }] },
 }

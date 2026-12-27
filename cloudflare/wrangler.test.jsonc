@@ -1,0 +1,8 @@
+{
+  // Only for trying online saving on this computer: npx wrangler dev --local -c cloudflare/wrangler.test.jsonc --ip 127.0.0.1 --port 8787 --persist-to data/wrangler-test
+  // The database is a file on this computer. The id is made up, and nothing here is ever deployed.
+  "name": "marshabitat-test",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-25",
+  "d1_databases": [{ "binding": "DB", "database_name": "mars-bases-test", "database_id": "00000000-0000-0000-0000-000000000000" }],
+}
