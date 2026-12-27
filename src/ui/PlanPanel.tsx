@@ -4,8 +4,10 @@ import { gap, type Warning } from '../plan/checks'
 import { endNames, LINKS, linkTitle, type Link } from '../plan/links'
 import { course, lengthOf, type Profile } from '../plan/route'
 import { START } from '../plan/settings'
-import { tonnes } from '../plan/growth'
-import { ShipPicker, YearStepper } from './GrowthPanel'
+import { cargo, loadingShip, payloadOf, tonnes } from '../plan/growth'
+import { useHand } from '../plan/hand'
+import { YearStepper } from './GrowthPanel'
+import { HandSlope, LoadMeter, ShipControls, ShipPicker } from './ShipCard'
 import type { Now } from './MarsView'
 import { Icon } from './Icons'
 import { usePlan, type Drawing } from '../plan/store'
@@ -16,13 +18,15 @@ import { rating } from '../plan/supply'
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`)
 /** Things that are wrong, apart from things that are only not joined up yet. */
-const wrong = (w: Warning[] | undefined) => w?.filter((x) => x.type !== 'link').length ?? 0
+const isWrong = (x: Warning) => x.type !== 'link' && x.type !== 'unknown'
+const wrong = (w: Warning[] | undefined) => w?.filter(isWrong).length ?? 0
 const loose = (w: Warning[] | undefined) => w?.filter((x) => x.type === 'link').length ?? 0
 
 function Problems({ list, fine }: { list: Warning[]; fine: string }) {
-  const bad = list.filter((w) => w.type !== 'link'), todo = list.filter((w) => w.type === 'link')
+  const bad = list.filter(isWrong), todo = list.filter((w) => w.type === 'link'), info = list.filter((w) => w.type === 'unknown')
   return <>
-    {bad.length ? <ul className="warn">{bad.map((w) => <li key={w.text}>{w.text}</li>)}</ul> : !todo.length && <p className="fine">{fine}</p>}
+    {bad.length ? <ul className="warn">{bad.map((w) => <li key={w.text}>{w.text}</li>)}</ul> : !todo.length && !info.length && <p className="fine">{fine}</p>}
+    {info.map((w) => <p key={w.text} className="soft">{w.text}</p>)}
     {!!todo.length && <ul className="todo" aria-label="Still to connect">{todo.map((w) => <li key={w.text}>{w.text}</li>)}</ul>}
   </>
 }
@@ -49,15 +53,20 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void }
+interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void; /** Puts a new Starship on the map. */ onLand: () => void; /** Whether the card is folded away, to free the map. */ folded: boolean; onFold: (folded: boolean) => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans }: Props) {
-  const { items: every, links: lines, view, settings, tool, selected, kept, pick, select, turn, remove, loadExample } = usePlan()
+export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans, onLand, folded, onFold }: Props) {
+  const { items: every, links: lines, ships, view, settings, tool, selected, kept, note, loading, pick, select, turn, remove, loadExample, loadOn } = usePlan()
+  const held = useHand((s) => (s.hand?.id ? s.hand.id : null))
   const [open, setOpen] = useState(false)
   const items = every.filter((p) => !now.later.has(p.id)), links = now.links
   const one = every.find((p) => p.id === selected), line = lines.find((l) => l.id === selected)
 
+  const carried = !tool && held ? every.find((p) => p.id === held) : null
+  if (carried) return (
+    <section className="card" aria-label="Moving"><p role="status">Moving <b>{title(carried)}</b>. Let go to put it down.</p><HandSlope kind={carried.kind} /></section>
+  )
   if (tool && 'draw' in tool) return <DrawingCard tool={tool} high={high} />
   if (tool) {
     const moving = 'move' in tool ? items.find((p) => p.id === tool.move) : null
@@ -65,7 +74,9 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
     const name = moving ? title(moving) : 'place' in tool ? CATALOG[tool.place].name : ''
     return (
       <section className="card" aria-label="Placing">
-        <p role="status">{high ? 'Zoom in closer to place things.' : <>Tap the ground {moving ? 'where it should go' : 'to place it'}: <b>{name}</b></>}</p>
+        <p role="status">{high ? kind === 'starship' && !moving ? 'Tap a place on Mars to fly there. Then tap again to land.' : 'Zoom in closer to place things.' : kind === 'starship' && !moving ? 'Tap the ground where it should land.' : <>Tap the ground {moving ? 'where it should go' : 'to place it'}: <b>{name}</b></>}</p>
+        {note && <p className="bad" role="alert">{note}</p>}
+        {!high && kind && <HandSlope kind={kind} />}
         {!high && kind && items.some((p) => p.id !== moving?.id && gap(kind, p.kind)) && <p className="soft">Blue circles are 1 km around things that need space from it.</p>}
         <div className="row"><button onClick={() => pick(null)}>Cancel</button></div>
       </section>
@@ -84,17 +95,23 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
       </section>
     )
   }
+  const ship = one && ships.find((s) => s.id === one.ship), next = loadingShip(loading, 0, every, ships, { ...START, ...settings })?.id
   if (one) {
     return (
       <section className="card" aria-label="Selected object">
         <div className="top"><h2>{title(one)}</h2><button className="x" onClick={() => select(null)} aria-label="Close"><Icon name="close" /></button></div>
-        <p className="soft">{CATALOG[one.kind].note}</p>
+        {one.kind !== 'starship' && <p className="soft">{CATALOG[one.kind].note}</p>}
         {rating(one, settings) && <p>{rating(one, settings)}</p>}
         {now.later.has(one.id) ? <p className="todo-text">Comes with the {now.later.get(one.id)} ships.</p> : now.building.has(one.id) && <p className="todo-text">Still being built when the next ships arrive.</p>}
         {one.kind !== 'pad' && one.kind !== 'starship' && <p>Mass: {tonnes(one.kind, { ...START, ...settings }).toLocaleString('en', { maximumFractionDigits: 1 })} tonnes.</p>}
-        <ShipPicker p={one} label={one.kind === 'pad' ? 'Built after' : 'Comes on'} />
+        {one.kind !== 'starship' ? <>
+          <ShipPicker p={one} label={one.kind === 'pad' ? 'Built after' : 'Comes on'} />
+          {ship && one.kind !== 'pad' && <LoadMeter s={ship} />}
+        </> : ship && <ShipControls s={ship} />}
         <Problems list={warnings.get(one.id) ?? []} fine="No problems found here." />
         <div className="row acts">
+          {one.kind === 'starship' && ship && next !== ship.id && <button onClick={() => loadOn(ship.id)}>Load this ship next</button>}
+          {(one.kind === 'starship' || (ship && one.kind !== 'pad' && cargo(ship.id, every, { ...START, ...settings }) > payloadOf(ship, { ...START, ...settings }) + 1e-6)) && <button onClick={onLand}>Add another ship</button>}
           <button onClick={() => goTo(one)}>Look closer</button>
           <button onClick={() => pick({ move: one.id })}>Move</button>
           <button onClick={() => turn(one.id, -15)} aria-label="Turn left">↺</button>
@@ -104,24 +121,32 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
       </section>
     )
   }
-  if (!every.length && !lines.length) return (
+  const empty = !every.length && !lines.length
+  if (folded) return (
+    <button className="pill" onClick={() => onFold(false)} aria-expanded={false}><Icon name="up" />{empty ? 'Plan a base' : 'Your plan'}{!empty && <small>{count(items.length, 'object')}</small>}</button>
+  )
+  const fold = <button className="x" onClick={() => onFold(true)} aria-label="Hide this card"><Icon name="down" /></button>
+  if (empty) return (
     <section className="card small start" aria-label="Start a plan">
-      <h2>Plan a base</h2>
-      <p>Pick a building below, or start from an example that robots build before anyone arrives.</p>
-      <div className="row"><button className="main" onClick={() => { loadExample(); onExample() }}>Load an example base</button><button onClick={onPlans}>Open a saved plan</button></div>
+      <div className="top"><h2>Plan a base</h2>{fold}</div>
+      <p>Land a Starship first. It brings your cargo. Or start from an example.</p>
+      <div className="row"><button className="main" onClick={onLand}>Land a Starship</button><button onClick={() => { loadExample(); onExample() }}>Load an example base</button><button onClick={onPlans}>Open a saved plan</button></div>
     </section>
   )
   const crew = safe.crews[0], fails = crew?.checks.filter((c) => !c.ok).length ?? 0
   const all = [...items.map((p) => p.id), ...links.map((l) => l.id)]
   const bad = all.filter((id) => wrong(warnings.get(id))).length, todo = all.filter((id) => loose(warnings.get(id))).length
-  const state = (id: string) => { const w = warnings.get(id); return wrong(w) ? <span className="bad">{count(wrong(w), 'warning')}</span> : loose(w) ? <span className="todo-text">to connect</span> : null }
+  const state = (id: string) => { const w = warnings.get(id); return wrong(w) ? <span className="bad">{count(wrong(w), 'problem')}</span> : loose(w) ? <span className="todo-text">to connect</span> : null }
   return (
     <section className={open ? 'card' : 'card small'} aria-label="Your plan">
+      <div className="plan-top">
       <button className="sum" aria-expanded={open} onClick={() => setOpen(!open)}>
         <b>{view === null ? 'Your plan' : 'On Mars'}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
-        <span className={bad ? 'bad' : ''}>{bad ? `${bad} with warnings` : 'no warnings'}</span>
+        <span className={bad ? 'bad' : ''}>Placement: {bad ? `${bad} with problems` : 'no problems'}</span>
         {!!todo && <span className="todo-text">{todo} still to connect</span>}
       </button>
+      {fold}
+      </div>
       <YearStepper shown={items.length} total={every.length} />
       <div className="pair">
       <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
