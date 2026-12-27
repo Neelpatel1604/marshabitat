@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:phone": "tsc --noEmit && vite build --mode phone",
+    "build:hosted": "tsc --noEmit && vite build --mode hosted",
+    "deploy": "npm run build:hosted && wrangler deploy",
     "test": "vitest run"
   },
   "dependencies": {
@@ -26,6 +28,7 @@
     "puppeteer-core": "^26.3.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.177.0"
   }
 }

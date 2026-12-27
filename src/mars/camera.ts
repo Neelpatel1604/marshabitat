@@ -92,18 +92,24 @@ export class OrbitView {
     v.heading = Math.atan2(dot(fwd, f.east), dot(fwd, f.north)) / RAD
   }
 
+  /** Where a flight ends, and what the camera will see from there. */
+  get ahead() {
+    const to = this.flight?.to
+    return to ? { ...this.pose(to, this.ground(to.lon, to.lat) ?? this.targetHeight), focus: to } : null
+  }
+
   /** Where the camera is, and which way it faces. */
-  private pose() {
-    const v = this.view, tilt = Math.min(v.tilt, maxTilt(v.range))
+  private pose(v = this.view, height = this.targetHeight) {
+    const tilt = Math.min(v.tilt, maxTilt(v.range))
     const { east, north, up } = localFrame(v.lon, v.lat)
-    const target = toXYZ(v.lon, v.lat, this.targetHeight)
+    const target = toXYZ(v.lon, v.lat, height)
     const h = v.heading * RAD, t = tilt * RAD
     const fwd = [0, 1, 2].map((i) => north[i] * Math.cos(h) + east[i] * Math.sin(h)) as Vec3
     let eye = [0, 1, 2].map((i) => target[i] + v.range * (up[i] * Math.cos(t) - fwd[i] * Math.sin(t))) as Vec3
     // Never sink below the ground under the camera.
     let r = Math.hypot(...eye)
     const at = fromXYZ(eye)
-    const floor = (this.ground(at.lon, at.lat) ?? this.targetHeight) + RADIUS + 1.8
+    const floor = (this.ground(at.lon, at.lat) ?? height) + RADIUS + 1.8
     if (r < floor) { eye = eye.map((q) => (q * floor) / r) as Vec3; r = floor }
     return { eye, target, up: tilt < 1 ? fwd : up, altitude: r - floor + 1.8 }
   }

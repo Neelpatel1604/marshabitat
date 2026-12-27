@@ -36,8 +36,14 @@ Details in [step 11](step-11-explore.md).
 
 ## 4. Online
 
-- Upload the map tiles to the Cloudflare bucket `mars-tiles` once the ground is final: [r2.md](../r2.md). The bucket exists, is private and is empty.
-- Ask the user before uploading and before making it public.
+The site is ready to go online: [hosting.md](../hosting.md). Map files go to the private bucket `mars-tiles`.
+
+- `node scripts/upload-tiles.mjs` shows what is still to send, and `--go` sends it. It carries on after a stop.
+- The user picks a free `workers.dev` name in the Cloudflare dashboard.
+- With the user's OK: `npm run deploy`, then test the link, caching and `VITE_TILES=cloud`.
+- Esri's terms for a public site are not confirmed.
+- `public/tiles/start` (41 MB) makes the first views fast. Rerun `pipeline/build_start.py` after rebuilding heights or detail, and check the 256 MB limit of the phone version.
+- A low view towards the horizon still takes about 13 s at 20 Mbit/s.
 
 ## 5. Last checks
 

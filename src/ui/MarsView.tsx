@@ -44,7 +44,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   const route = useMemo(() => new PathView(), [])
   const { open, trip, stop } = useMissions()
   const last = useRef(0)
-  const v = useMemo(() => new THREE.Vector3(), [])
+  const v = useMemo(() => new THREE.Vector3(), []), there = useMemo(() => new THREE.PerspectiveCamera(), [])
 
   useEffect(() => {
     planet.onChange = orbit.onChange = plan.onChange = lines.onChange = route.onChange = () => invalidate()
@@ -120,7 +120,16 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    planet.update(cam, eye, sun, size.height * gl.getPixelRatio(), sky)
+    const end = orbit.ahead
+    if (end) {
+      there.copy(cam)
+      there.up.set(...end.up)
+      there.lookAt(end.target[0] - end.eye[0], end.target[1] - end.eye[1], end.target[2] - end.eye[2])
+      there.near = 0.3
+      there.updateProjectionMatrix()
+      there.updateMatrixWorld()
+    }
+    planet.update(cam, eye, sun, size.height * gl.getPixelRatio(), sky, orbit.view, end && { camera: there, eye: end.eye, focus: end.focus })
 
     onFrame.current?.({
       lon, lat, range, width: size.width, height: size.height,

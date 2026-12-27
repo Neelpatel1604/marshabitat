@@ -1,10 +1,10 @@
 // Copies public/tiles to the Cloudflare R2 bucket. See docs/r2.md.
 //   node scripts/upload-tiles.mjs                 says what would be sent, and sends nothing
 //   node scripts/upload-tiles.mjs --go            sends it. Run it again to carry on after a stop
-//   node scripts/upload-tiles.mjs --check <url>   compares the public address with this computer
+//   node scripts/upload-tiles.mjs --check <url>   compares the website with this computer. The address ends in /tiles
 // Other options: --from <folder>, --bucket <name>.
 // Log in first with `npx wrangler login`. This script never sees or asks for a key.
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,7 +17,9 @@ export const KINDS = [
   { end: '.bin', type: 'application/octet-stream', cache: 'public, max-age=86400' },
   { end: '.json', type: 'application/json', cache: 'public, max-age=300' },
 ]
-export const BATCH = 250
+// Small, because connections to Cloudflare break now and then, and wrangler gives up on the whole batch when one does.
+export const BATCH = 10
+const TURNS = 10, HUNG = 3 * 60_000
 // Cloudflare blocks an account for five minutes after 1,200 requests in five minutes. This leaves room for the dashboard.
 export const LIMIT = 1000, WINDOW = 5 * 60_000
 
@@ -71,12 +73,13 @@ function table(files) {
 /** Runs wrangler, shows what it says, and gives back whether it worked. */
 export function wrangler(args) {
   return new Promise((done) => {
-    // npx itself stays without quotes: with them, Windows looks for npm in this folder.
-    const p = spawn(`npx --yes wrangler ${args.map((a) => `"${a}"`).join(' ')}`, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+    const p = spawn(process.execPath, [path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js'), ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' } })
+    // It sometimes hangs. Its helper program has to be stopped too.
+    const hung = setTimeout(() => { text += '\nNo answer for 3 minutes.'; if (process.platform === 'win32') execFile('taskkill', ['/T', '/F', '/PID', String(p.pid)], () => {}); else p.kill() }, HUNG)
     let text = ''
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text = (text + d).slice(-20000) })
-    p.on('error', (e) => done({ ok: false, text: e.message }))
-    p.on('close', (code) => done({ ok: code === 0, text }))
+    p.on('error', (e) => { clearTimeout(hung); done({ ok: false, text: e.message }) })
+    p.on('close', (code) => { clearTimeout(hung); done({ ok: code === 0, text }) })
   })
 }
 
@@ -94,14 +97,16 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
         const r = await run(['r2', 'bulk', 'put', bucket, '--filename', listFile, '--content-type', kind.type, '--cache-control', kind.cache, '--concurrency', '6', '--remote', '--force'])
         past.push([Date.now(), files.length])
         if (r.ok) break
-        console.log(r.text.trim().split('\n').slice(-12).join('\n'))
-        if (turn === 3 || /not (logged in|authenticated)|wrangler login|does not exist|more than one account|CLOUDFLARE_ACCOUNT_ID/i.test(r.text)) {
+        const lost = /fetch failed|ECONNRESET|No answer/i.test(r.text)
+        if (!lost || turn === TURNS) console.log(r.text.trim().split('\n').slice(-12).join('\n'))
+        if (turn === (lost ? TURNS : 3) || /not (logged in|authenticated)|wrangler login|does not exist|more than one account|CLOUDFLARE_ACCOUNT_ID/i.test(r.text)) {
           console.log(`\nStopped after ${done} of ${total} files. Fix what it says above, then run the same command to carry on.`)
           return false
         }
         const busy = /\b429\b|too many requests/i.test(r.text)
-        console.log(`  that batch failed, trying again in ${busy ? '5 minutes' : '15 seconds'}`)
-        await sleep(busy ? WINDOW : 15_000)
+        const rest = busy ? WINDOW : lost ? 2000 * turn : 15_000
+        console.log(`  ${lost ? 'the connection broke' : 'that batch failed'}, trying again in ${rest / 1000} s`)
+        await sleep(rest)
       }
       for (const f of files) sent[f.key] = f.md5
       save()
@@ -112,14 +117,14 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
   return true
 }
 
-/** Asks the public address about every file, without downloading it. */
+/** Asks the website about every file, without downloading it. */
 export async function compare(files, url, sent) {
   const base = url.replace(/\/+$/, ''), wrong = [], odd = new Set(), queue = [...files]
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let f; (f = queue.shift()); ) {
       const kind = KINDS.find((k) => f.key.endsWith(k.end))
       const r = await fetch(`${base}/${f.key}`, { method: 'HEAD', headers: { Origin: 'http://localhost:5173' } }).catch((e) => ({ ok: false, status: e.cause?.code ?? e.message }))
-      if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: the app will not be able to read the files. Set cloudflare/cors.json.')
+      if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: `npm run dev` will not be able to read the files. Look at DEV in cloudflare/worker.js.')
       if (r.ok && !r.headers.get('content-type')?.startsWith(kind.type)) odd.add(`${kind.end} files have the type ${r.headers.get('content-type')}, not ${kind.type}.`)
       if (r.ok && r.headers.get('cache-control') !== kind.cache) odd.add(`${kind.end} files have the cache time "${r.headers.get('cache-control')}", not "${kind.cache}".`)
       // R2's ETag is the MD5 of the file, for files sent in one piece like these.
@@ -148,7 +153,7 @@ async function main(args) {
     const r = await compare(files, url, sent)
     save()
     for (const o of r.odd) console.log(o)
-    if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, the network may still hold old copies: purge the cache.`)
+    if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, Cloudflare may still hold old copies for up to a day.`)
     else console.log(`All ${files.length} files are there and the same as here.`)
     return !r.wrong.length && !r.odd.length
   }

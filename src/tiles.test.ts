@@ -3,19 +3,22 @@ import { openSources } from './mars/sources'
 import { tilesUrl } from './tiles'
 
 describe('tile address', () => {
-  it('is the folder next to the app when nothing is set', () => {
-    for (const VITE_TILES_URL of [undefined, '', '  ', '/']) expect(tilesUrl({ VITE_TILES_URL })).toBe('./tiles')
+  const VITE_TILES = 'cloud'
+  it('is the folder next to the app unless cloud is chosen', () => {
+    for (const v of [undefined, '', 'local', 'other']) expect(tilesUrl({ VITE_TILES: v, VITE_TILES_URL: 'https://tiles.example.com' })).toBe('./tiles')
   })
-  it('takes another address, without a slash at the end', () => {
-    expect(tilesUrl({ VITE_TILES_URL: ' https://tiles.example.com/ ' })).toBe('https://tiles.example.com')
-    expect(tilesUrl({ VITE_TILES_URL: 'http://localhost:5190/mars//' })).toBe('http://localhost:5190/mars')
-    expect(tilesUrl({ VITE_TILES_URL: '/tiles' })).toBe('/tiles')
+  it('takes the cloud address, without a slash at the end', () => {
+    expect(tilesUrl({ VITE_TILES, VITE_TILES_URL: ' https://tiles.example.com/ ' })).toBe('https://tiles.example.com')
+    expect(tilesUrl({ VITE_TILES: ' Cloud ', VITE_TILES_URL: 'http://localhost:5190/mars//' })).toBe('http://localhost:5190/mars')
   })
   it('adds https:// when it was left out', () => {
-    expect(tilesUrl({ VITE_TILES_URL: 'tiles.example.com' })).toBe('https://tiles.example.com')
+    expect(tilesUrl({ VITE_TILES, VITE_TILES_URL: 'tiles.example.com' })).toBe('https://tiles.example.com')
+  })
+  it('says so when cloud has no address', () => {
+    expect(() => tilesUrl({ VITE_TILES, VITE_TILES_URL: ' ' })).toThrow('VITE_TILES_URL')
   })
   it('never sends the phone version to another server', () => {
-    expect(tilesUrl({ VITE_BUNDLED: '1', VITE_TILES_URL: 'https://tiles.example.com' })).toBe('./tiles')
+    expect(tilesUrl({ VITE_BUNDLED: '1', VITE_TILES, VITE_TILES_URL: 'https://tiles.example.com' })).toBe('./tiles')
   })
 })
 
