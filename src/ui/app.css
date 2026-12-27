@@ -76,6 +76,8 @@ h1 { font-size: 22px; font-weight: 800; line-height: 1.1; margin: 0 0 12px; text
 .card p { margin: 0 0 8px; }
 .card h2 { font-size: 20px; }
 .card .top { display: flex; justify-content: space-between; align-items: center; }
+/* The title and the close button stay in sight in long panels. */
+.corner .card .top { position: sticky; top: -12px; z-index: 1; margin: -12px -14px 0; padding: 12px 14px 4px; background: var(--ground); }
 .x { background: none; padding: 0; display: grid; place-items: center; flex: none; }
 .top .x { width: 44px; margin: -8px -10px -8px 0; border-radius: 10px; }
 .top :is(.x, .back):hover { background: #ffffff1c; }
