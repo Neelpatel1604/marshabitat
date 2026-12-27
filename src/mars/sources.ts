@@ -1,4 +1,5 @@
 import type { Box, TileId } from './geo'
+import { TILES } from '../tiles'
 import { tileKey } from './geo'
 import { CELLS, SIDE } from './heights'
 import { decodeLerc } from './lerc'
@@ -276,7 +277,7 @@ const TREK = 'https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_g
 const ESRI = 'https://astro.arcgis.com/arcgis/rest/services/OnMars'
 
 /** Bundled builds carry their own smaller map and never contact another server. */
-export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = './tiles'): Promise<Sources> {
+export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = TILES): Promise<Sources> {
   const [h, d, g] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`)])
   // The map still works without the mission sites, only with softer ground there.
   const m = await json<SitesManifest>(`${base}/sites.json`).catch(() => null)

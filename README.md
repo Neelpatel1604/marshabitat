@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The map also needs the generated tiles in `public/tiles`, which are too large for this repository. The scripts in `pipeline/` build them from raw spacecraft files in `data/raw`.
+Then open http://localhost:5173. The map also needs the generated tiles in `public/tiles`, which are too large for this repository. The scripts in `pipeline/` build them from raw spacecraft files in `data/raw`. The tiles can also come from online storage: see [docs/r2.md](docs/r2.md).
 
 - `npm test` runs the unit tests.
 - `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
