@@ -225,7 +225,7 @@ export function App() {
     <main className={exploring ? 'exploring' : ''}>
       <div className="stage">
       {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null}>
-        <Markers link={frame} base={plannedAt} off={!!tool} redraw={redraw} onItem={(i) => openItem(i, true)} onGroup={(g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) }} />
+        <Markers link={frame} base={plannedAt} off={!!tool} panels={`${exploring} ${group} ${side} ${selected} ${!!light} ${ice}`} redraw={redraw} onItem={(i) => openItem(i, true)} onGroup={(g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) }} />
       </MarsView>}
       <header>
         <h1>Mars habitat planner</h1>

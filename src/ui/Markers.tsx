@@ -24,12 +24,12 @@ const unit = (lon: number, lat: number) => [Math.cos(lat * RAD) * Math.cos(lon *
 interface Spot { items: Item[]; x: number; y: number }
 
 /** Markers for everything that Explore can show. Ones that would overlap become a single marker with a number. */
-export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: RefObject<((f: Frame) => void) | null>; /** Where the user's own plan stands. */ base: { lon: number; lat: number } | null; off: boolean; onItem: (i: Item) => void; onGroup: (i: Item[]) => void; /** Asks the map to draw again. */ redraw: () => void }) {
+export function Markers({ link, base, off, panels, onItem, onGroup, redraw }: { link: RefObject<((f: Frame) => void) | null>; /** Where the user's own plan stands. */ base: { lon: number; lat: number } | null; off: boolean; /** Changes whenever a panel opens or closes, so that names move out from under it. */ panels: string; onItem: (i: Item) => void; onGroup: (i: Item[]) => void; /** Asks the map to draw again. */ redraw: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const { layers, places, pages, open } = useExplore(), { all, mission } = useMissions()
   const top = pages[pages.length - 1], chosen = open && top.at === 'item' ? top.item : null
   const calls = useRef({ onItem, onGroup, redraw }); calls.current = { onItem, onGroup, redraw }
-  const lon = base?.lon, lat = base?.lat
+  const lon = base?.lon, lat = base?.lat, checked = useRef(0)
 
   useEffect(() => {
     const root = box.current!, made = new Map<string, HTMLButtonElement>(), shown = new Map<string, Spot>()
@@ -43,7 +43,8 @@ export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: Re
     // The best known names get their place first, then the largest.
     // Light and dark areas are only patches of dust, so their names stay off the map.
     const names = layers.names && places && !mission ? places.names.filter((n) => n.id !== chosen?.id && !n.line.startsWith('Light')).map((n) => ({ n, u: unit(n.lon, n.lat), known: FAMOUS.includes(n.id) })).sort((a, b) => Number(b.known) - Number(a.known)) : []
-    let covered: number[][] = [], checked = 0
+    let covered: number[][] = []
+    checked.current = 0
     const open = (s: Spot) => { if (s.items.length > 1) calls.current.onGroup(s.items); else calls.current.onItem(s.items[0]) }
 
     const draw = (key: string, spot: Spot, name: string, look: string, icon: string, bare: boolean) => {
@@ -78,8 +79,8 @@ export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: Re
         if (near) near.items.push(i); else spots.push({ items: [i], x: p[0], y: p[1] })
       }
       const now = performance.now()
-      if (now - checked > 200) {
-        const o = root.getBoundingClientRect(); checked = now
+      if (now - checked.current > 200) {
+        const o = root.getBoundingClientRect(); checked.current = now
         covered = [...document.querySelectorAll(COVERS)].map((e) => e.getBoundingClientRect()).map((r) => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top])
       }
       const taken = [...spots.map((s) => [s.x - 18, s.y - 17, s.x + 18, s.y + 17]), ...covered]
@@ -114,6 +115,7 @@ export function Markers({ link, base, off, onItem, onGroup, redraw }: { link: Re
     calls.current.redraw()
     return () => { link.current = null; root.replaceChildren() }
   }, [layers, places, all, mission, chosen, lon, lat, link])
+  useEffect(() => { checked.current = 0; calls.current.redraw() }, [panels])
 
   return <div className={off ? 'markers off' : 'markers'} ref={box} role="group" aria-label="Places on the map" />
 }
