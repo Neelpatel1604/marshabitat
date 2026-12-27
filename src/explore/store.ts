@@ -16,8 +16,6 @@ interface State {
   layers: Record<Layer, boolean>
   places: Places | null
   failed: boolean
-  /** Whether the first-visit hint was read. */
-  hinted: boolean
   show: (tab?: State['tab']) => void
   hide: () => void
   load: () => void
@@ -26,25 +24,22 @@ interface State {
   back: () => void
   set: (s: Partial<Pick<State, 'small' | 'tab' | 'query'>>) => void
   toggle: (l: Layer) => void
-  gotHint: () => void
 }
 
-const HOME: Page = { at: 'home' }, KEY = 'mars-hint'
-const seen = () => { try { return localStorage.getItem(KEY) === '1' } catch { return false } }
+const HOME: Page = { at: 'home' }
 
 export const useExplore = create<State>((set, get) => ({
-  open: false, small: false, tab: 'find', pages: [HOME], query: '', places: null, failed: false, hinted: seen(),
+  open: false, small: false, tab: 'find', pages: [HOME], query: '', places: null, failed: false,
   layers: { missions: true, sites: true, names: true, zones: false, ice: false, glaciers: false },
   load() {
     if (get().places) return
     set({ failed: false })
     loadPlaces().then((places) => set({ places }), () => set({ failed: true }))
   },
-  show(tab = 'find') { set({ open: true, tab, small: false }); get().gotHint(); get().load() },
+  show(tab = 'find') { set({ open: true, tab, small: false }); get().load() },
   hide: () => set({ open: false, pages: [HOME], query: '', small: false }),
-  go: (p, fresh) => { set((s) => ({ open: true, small: false, tab: 'find', pages: [...(fresh ? [HOME] : s.pages), p], query: fresh ? '' : s.query })); get().gotHint(); get().load() },
+  go: (p, fresh) => { set((s) => ({ open: true, small: false, tab: 'find', pages: [...(fresh ? [HOME] : s.pages), p], query: fresh ? '' : s.query })); get().load() },
   back: () => set((s) => ({ pages: s.pages.length > 1 ? s.pages.slice(0, -1) : s.pages })),
   set: (s) => set(s),
   toggle: (l) => set((s) => ({ layers: { ...s.layers, [l]: !s.layers[l] } })),
-  gotHint() { if (get().hinted) return; set({ hinted: true }); try { localStorage.setItem(KEY, '1') } catch { /* private window */ } },
 }))

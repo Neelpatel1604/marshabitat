@@ -1,53 +1,90 @@
-# Mars Habitat Simulator
+# Mars Habitat Planner
 
-A browser-based tool for planning a Mars city on real Martian terrain, and checking whether the plan works.
+Plan a Mars base in your browser, on the real planet. The ground is made from spacecraft photos and measured heights, not invented.
 
-**Status:** steps 1 to 6 of version 1 are built: a 3D globe of Mars that zooms to detailed ground at Erebus Montes, where you can place 14 kinds of buildings, vehicles and robots and get warnings about bad spots. You can join them with roads, power cables and pipes, and see where there are signs of buried ice. A supply check says whether the base has enough room, oxygen, power, water, food and fuel. You can also plan which Starship brings each thing, and step through the launch windows to watch the base grow. Robots go first: six safety checks say what still has to work before people can leave Earth, and in which year that could be.
+**[Open the live app: mars.neelbuilds.com](https://mars.neelbuilds.com)**
 
-## Purpose
+![An example base at Erebus Montes](docs/images/base.jpg)
 
-SpaceX's stated goal is a self-sufficient city on Mars. This project aims to help people plan how such a place could start and grow, assuming regular Starship deliveries and robots doing most of the early work.
+## What you can do
 
-Intended first users are students, architects, space enthusiasts and Mars city contest teams. It is not a substitute for professional engineering.
+- **Explore Mars.** Fly from the whole planet down to the ground. Follow the rovers, open their pictures, and compare places for a base. Each place links to its source.
+- **Build a base.** Place habitats, landing pads, solar panels, ice wells, robots and more, all at real size. Join them with roads, cables and pipes.
+- **Check that it works.** See if there is enough water, air, food and power, and whether it is safe to send people. Robots go first.
+- **Watch it grow.** Plan Starship deliveries for each launch window and step through the years.
 
-## Proposed version 1
+New here? A short tour starts on your first visit. You can skip it, or open it again with the **Tour** button.
 
-1. Explore real terrain near Erebus Montes, one of the landing areas shortlisted in a 2021 study with SpaceX.
-2. Place landing pads, power, ice mining, fuel plants, habitats and greenhouses.
-3. Get warnings about steep ground, unsafe distances, and shortages of power or water.
-4. Schedule Starship deliveries and robot work for each launch window, and watch the base grow.
+| | |
+|---|---|
+| ![The whole planet with rovers and landing places](docs/images/planet.jpg) | ![The AP-1 landing place with its ice readings and sources](docs/images/explore.jpg) |
+| The planet, with rovers, landers and places for a base | A studied landing place, with signs of ice and its sources |
+| ![The path of the Curiosity rover](docs/images/rover.jpg) | ![The example base](docs/images/base.jpg) |
+| Curiosity's path through Gale Crater | The example base at Erebus Montes |
 
-Uncertain inputs, such as robot productivity and cargo per ship, will be adjustable assumptions.
+It helps you think a plan through. It does not replace professional engineering.
 
-## Run it
+## Run it on your computer
+
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
+git clone https://github.com/Neelpatel1604/marshabitat.git
+cd marshabitat
 npm install
+```
+
+Copy the settings file. It tells the app to read the map from the live site, so there is no map to download:
+
+```
+cp .env.example .env.local
+```
+
+Then start it and open http://localhost:5173:
+
+```
 npm run dev
 ```
 
-Then open http://localhost:5173. The map also needs the generated tiles in `public/tiles`, which are too large for this repository. The scripts in `pipeline/` build them from raw spacecraft files in `data/raw`. The tiles can also come from online storage: see [docs/r2.md](docs/r2.md).
+Keep that port, because the live map only answers `localhost:5173`. Run the tests with `npm test`.
 
-- `npm test` runs the unit tests.
-- `node scripts/controls.mjs http://localhost:5173` checks the controls in Chrome.
-- `node scripts/drag.mjs http://localhost:5173` checks that dragging holds the ground and touchpad zoom is steady.
-- `node scripts/plan.mjs http://localhost:5173 phone` checks placing objects, at `laptop` or `phone` size.
+## Where the Mars data comes from
 
-- `node scripts/lines.mjs http://localhost:5173 phone` checks roads, cables, pipes and the ice view.
-- `node scripts/supply.mjs http://localhost:5173 phone` checks the supply check.
-- `node scripts/growth.mjs http://localhost:5173 phone` checks launch windows and ships.
-- `node scripts/safety.mjs http://localhost:5173 phone` checks the safety panel and example base.
-- `node scripts/plans.mjs http://localhost:5173 phone` checks saving, opening and comparing plans.
-- `node scripts/light.mjs http://localhost:5173 phone` checks the time of day, night and dust.
-- `node scripts/missions.mjs http://localhost:5173 phone` checks the rover paths, stops and pictures.
-- `node scripts/explore.mjs http://localhost:5173 small` checks Explore, search, markers and layers, at `laptop`, `phone` or `small` size.
+| What you see | Source |
+|---|---|
+| Planet colour | [Viking colour mosaic](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m), NASA/JPL/USGS |
+| Closer photos, 5 m | [CTX mosaic](https://murray-lab.caltech.edu/CTX/), NASA/JPL/MSSS/Caltech Murray Lab, streamed from Esri |
+| Planet heights | [MOLA and Mars Express](https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m), NASA, ESA/DLR/FU Berlin, joined by USGS |
+| Sharp ground at bases | [HiRISE photos and heights](https://www.uahirise.org), NASA/JPL/University of Arizona, and [CTX heights](https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms), USGS |
+| Rover sites, paths and pictures | [NASA's Mars Trek](https://trek.nasa.gov/mars/), the Planetary Data System and USGS. Each picture shows its own credit |
+| Signs of buried ice | [SWIM maps](https://swim.psi.edu/SWIM4MIMProducts.php), [Morgan and others, 2025](https://doi.org/10.3847/PSJ/ad9b24) |
 
-The 3D objects are made by `models/build_models.py` and `models/build_lines.py` in Blender 5.1. The command is at the top of each file. `pipeline/build_ice.py` packs the ice map. `pipeline/build_photos.py` packs the 5 m photo round the base, which it reads from `../mars-data/landing-site`. `pipeline/build_missions.py` and `pipeline/build_sites.py` pack the rover paths, pictures and ground from `../mars-data`.
+**Map data** in the app has the full list, and [docs/research.md](docs/research.md) has the studies behind the numbers.
 
-## Plan
+## Rebuild the map yourself
 
-See [docs/plan](docs/plan/README.md) for every step, its phases, and what is done.
+You only need this to change the map. The scripts in `pipeline/` cut the raw files into about 1.8 GB of tiles in `public/tiles`, which are too big for GitHub. It isn't a single command: some raw files have to be downloaded by hand. [docs/data.md](docs/data.md#rebuild-the-map) lists each file and script.
 
-## Research
+The 3D objects are already in the repository. To change one, see [models/README.md](models/README.md).
 
-See [docs/research.md](docs/research.md) for findings, sources and open questions.
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `src/mars` | The planet: ground, camera, light and ice |
+| `src/plan` | Buildings, roads, supplies, safety, growth and the 3D objects |
+| `src/missions`, `src/explore` | Rovers, places, search and source links |
+| `src/ui` | Panels, buttons and the tour |
+| `pipeline` | Python scripts that turn raw Mars data into map tiles |
+| `models` | Blender scripts that make the 3D objects |
+| `scripts` | Checks that try the app in a real browser |
+| `docs` | Data, research and notes |
+| `video` | Source of the intro video |
+
+Built with React, Three.js, TypeScript and Vite.
+
+## Licence
+
+The code and our own 3D objects are under the [MIT licence](LICENSE). The Mars photos, heights and maps belong to their sources above and keep their own terms and credits.
+
+This is an independent project. It isn't connected to NASA, SpaceX or anyone else named here.

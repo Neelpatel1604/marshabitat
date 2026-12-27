@@ -32,6 +32,8 @@ import { PlanPanel } from './PlanPanel'
 import { PlansPanel } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
 import { SupplyPanel } from './SupplyPanel'
+import { Tour } from './Tour'
+import { STEPS, useTour } from './tourSteps'
 
 const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 const distance = (m: number) => (m >= 10000 ? `${num(m / 1000)} km` : m >= 1000 ? `${num(m / 1000, 1)} km` : `${num(m)} m`)
@@ -113,7 +115,7 @@ export function App() {
   }, [items, now, spacing])
   const { supply, waiting, short } = useMemo(() => supplyOf({ items, links, ships, settings }, steps, view), [items, links, ships, settings, steps, view])
   const [side, setSide] = useState<'supply' | 'growth' | 'safety' | 'plans' | null>(null)
-  const missions = useMissions(), explore = useExplore(), { load: loadMissions } = missions, { load: loadNames } = explore
+  const missions = useMissions(), explore = useExplore(), tour = useTour(), { load: loadMissions } = missions, { load: loadNames } = explore
   const frame = useRef<((f: Frame) => void) | null>(null), opener = useRef<HTMLButtonElement>(null)
   const onModelError = useCallback(() => setNoModels(true), [])
 
@@ -126,12 +128,12 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
+      else if (e.key === 'Escape' && !about) { if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [undo, redo, pick, select, remove, selected, tool, about, group, side, missions, explore])
+  }, [undo, redo, pick, select, remove, selected, tool, about, group, side, missions, explore, tour])
   /** These panels take the corner when nothing else needs it. */
   const inSide = !!side && !group && !tool && !selected
   const exploring = explore.open && !group && !tool && !selected && !inSide
@@ -168,6 +170,24 @@ export function App() {
     const far = mid(items.map((p) => Math.hypot(p.lon - lon, p.lat - lat) * 59274))
     setTarget(null)
     orbit.flyTo({ ...orbit.view, lon, lat, range: Math.min(6000, Math.max(620, far * 3)), tilt: 52 }, 3000)
+  }
+  const goToExample = () => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }
+  /** Each step of the tour sets up all it needs, so that Back works too. */
+  const goTour = (step: number) => {
+    const id = STEPS[step], shown = step >= STEPS.indexOf('base')
+    setGroup(null); setSide(null); pick(null); select(null); missions.hide(); explore.hide()
+    if (id === 'welcome' || id === 'explore') goPlanet()
+    if (id === 'explore') explore.show()
+    if (shown && !items.length && !links.length) { tour.loaded(past.length); usePlan.getState().loadExample() }
+    if (id === 'base') { if (items.length && tour.before === null) goToPlan({ items } as Plan); else goToExample() }
+    tour.to(step)
+  }
+  /** Takes back the example that the tour loaded, and nothing older. */
+  const startEmpty = () => {
+    pick(null); select(null)
+    const { before } = tour
+    while (before !== null && usePlan.getState().past.length > before) usePlan.getState().undo()
+    tour.end()
   }
   /** Detailed ground is only at the first base so far, so placing starts there. */
   const build = (kind: Kind | LinkKind) => {
@@ -240,13 +260,12 @@ export function App() {
   ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, colours, plannedAt, placing, panels, redraw])
 
   return (
-    <main className={exploring ? 'exploring' : ''}>
+    <main className={exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
       <div className="stage">
       {map}
       <header>
         <h1>Mars habitat planner</h1>
         <button className="open-explore" ref={opener} onClick={() => openExplore()} disabled={!read?.ready}><i><Icon name="explore" /></i><span>Explore Mars<small>Rovers, landing places and ice</small></span></button>
-        {!explore.hinted && read?.ready && <div className="hint" role="note"><p>Every marker opens something. Tap one, or start here.</p><button onClick={explore.gotHint}>Got it</button></div>}
       </header>
 
       {!read?.ready && (
@@ -279,15 +298,17 @@ export function App() {
           <button onClick={undo} disabled={!past.length && !(tool && 'draw' in tool)} aria-label="Undo"><Icon name="undo" /></button>
           <button onClick={redo} disabled={!future.length} aria-label="Redo"><Icon name="redo" /></button>
         </div>}
+        {tour.step === null && <div className="again"><button onClick={() => { tour.start(); goTour(0) }} disabled={!read?.ready} aria-label="Show the tour"><b>?</b><small>Tour</small></button></div>}
       </nav>
       {read?.ready && !exploring && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={() => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} />}
+          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} />}
         </div>
       )}
+      {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
       </div>
 
       {src && exploring && <ExplorePanel src={src} base={site} iceOn={ice !== null} ice={{ map: iceMap, failed: noIce, depth: ice ?? 0, onDepth: setIce, at: read ?? site }} onIce={showIce} lightOn={!!light} onLight={showLight}
@@ -338,7 +359,7 @@ export function App() {
               <dt>Place names</dt><dd>Names adopted by the International Astronomical Union, listed by NASA/JPL Mars Trek and USGS. <From refs={[NAME_LIST]} /></dd>
               <dt>Icy craters and glaciers</dt><dd>Icy impact sites from Dundas and others, 2014, and glacier-like forms from a 2012 list, both from NASA/JPL Mars Trek. <From refs={[DUNDAS, SOUNESS]} /></dd>
             </dl>
-            <button autoFocus onClick={() => setAbout(false)}>Close</button>
+            <button autoFocus onClick={() => setAbout(false)}>Close</button> <button onClick={() => { setAbout(false); tour.start(); goTour(0) }}>Show the tour</button>
           </section>
         </div>
       )}

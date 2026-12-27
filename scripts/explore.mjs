@@ -21,7 +21,7 @@ const save = async (name) => { if (shot) await page.screenshot({ path: `${shot}/
 /** Controls that lie on top of each other, leave the window, have cut-off words or are too small to press. */
 const faults = () => page.evaluate(() => {
   const out = [], on = (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 1
-  const parts = ['header h1', '.open-explore', '.hint', '.tools > div', '.corner > *', 'footer', '.explore'].flatMap((s) => [...document.querySelectorAll(s)]).filter(on).map((e) => ({ n: e.className || e.tagName, r: e.getBoundingClientRect() }))
+  const parts = ['header h1', '.open-explore', '.tour', '.tools > div', '.corner > *', 'footer', '.explore'].flatMap((s) => [...document.querySelectorAll(s)]).filter(on).map((e) => ({ n: e.className || e.tagName, r: e.getBoundingClientRect() }))
   parts.forEach((a, i) => {
     if (a.r.left < -0.5 || a.r.top < -0.5 || a.r.right > innerWidth + 0.5 || a.r.bottom > innerHeight + 0.5) out.push(`${a.n} leaves the window`)
     for (const b of parts.slice(i + 1)) if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.n} over ${b.n}`)
@@ -46,11 +46,10 @@ const fits = async (where) => { const f = await faults(); check(`nothing overlap
 await page.goto(url); await page.evaluate(() => localStorage.clear()); await page.reload(); await calm(); await wait(400); await save('first')
 const big = await page.$eval('.open-explore', (e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { ok: e.contains(t) && r.width >= 200 && r.height >= 52 && !e.disabled, w: r.width, h: r.height } })
 check('Explore is large, uncovered and ready at first load', big.ok, JSON.stringify(big))
-check('a first visit gets a hint', /Every marker opens something/.test(await text('.hint')))
 await fits('first visit')
 check('labelled markers are on the globe at once', (await page.$$('.markers button:not(.name)')).length >= 2)
-await press('Got it'); await fits('after the hint'); await page.reload(); await calm()
-check('the hint stays away after that', !(await page.$('.hint')))
+await press('Skip tour'); await fits('after the tour'); await page.reload(); await calm()
+check('the tour stays away after that', !(await page.$('.tour')))
 
 // Every mission in three presses: Explore, Rovers and landers, the mission.
 await press('Explore Mars'); await wait(400); await calm(); await fits('Explore'); await save('home')
