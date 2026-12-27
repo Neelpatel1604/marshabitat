@@ -137,7 +137,7 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 480px) and (min-height: 780px) { .corner { width: calc(100% - 24px); } }
-.tools [aria-pressed=true] { background: var(--ink); color: var(--ground); }
+.tools [aria-pressed=true], .tools [aria-pressed=true]:hover:enabled { background: var(--ink); color: var(--ground); }
 .depths { display: flex; gap: 6px; margin: 4px 0 10px; }
 .depths button { flex: 1; padding: 0 6px; white-space: nowrap; border-radius: 10px; background: #ffffff1c; font-weight: 600; font-size: 15px; }
 .depths .on { background: var(--ink); color: var(--ground); }
