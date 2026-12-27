@@ -2,7 +2,7 @@ import { title, type Kind, type Placed } from './catalog'
 import { padUnder } from './checks'
 import { firstCargo, moveCrew, people, stages, windowOf, WINDOWS, type Ship, type Stage } from './growth'
 import type { Link } from './links'
-import type { Settings } from './settings'
+import type { SettingKey, Settings } from './settings'
 import { networks, PACKED, report, SHIP_FUEL, supplies, WINDOW, type Line } from './supply'
 
 /** Mars radiation under this much soil, compared with open ground.
@@ -106,10 +106,19 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
   add('A supply ship can be lost', food.days >= need, food.days === Infinity ? 'Greenhouses grow everything the crew eats.' : `Food lasts ${n0(food.days)} days. Missing one delivery means waiting ${n0(need)}.`,
     `Bring ${n0(Math.max(1, ((crew - food.fed) * PACKED * need - food.packed) / 1000))} more tonnes of packed food.`)
 
+  return [...out, radiation(s)]
+}
+function radiation(s: Settings): Check {
   const d = dose(s)
-  add('Radiation', d.ok, `Each person gets about ${n0(d.total)} mSv: ${n0(d.flights)} in flight and ${n0(d.stay)} on Mars. The limit is ${n0(s.limit)}.`,
-    d.longest ? `Flights of ${d.longest} days or less each way would pass. Waiting longer doesn’t help.` : 'No flight time fixes this alone. Try more soil, more time under it, or a shorter stay.')
-  return out
+  return { name: 'Radiation', ok: d.ok, text: `Each person gets about ${n0(d.total)} mSv: ${n0(d.flights)} in flight and ${n0(d.stay)} on Mars. The limit is ${n0(s.limit)}.`,
+    fix: d.ok ? undefined : d.longest ? `Flights of ${d.longest} days or less each way would pass. Waiting longer doesn’t help.` : 'No flight time fixes this alone. Try more soil, more time under it, or a shorter stay.' }
+}
+/** Settings that only change the radiation check. The other five are slow to work out, and stay the same. */
+export const DOSE_ONLY: SettingKey[] = ['stay', 'shelter', 'space', 'ground', 'limit']
+/** The same answers with the radiation check done again. */
+export function withDose(safe: Safety, s: Settings): Safety {
+  const again = <T extends { checks: Check[] }>(c: T): T => ({ ...c, checks: c.checks.map((k) => (k.name === 'Radiation' ? radiation(s) : k)) })
+  return { ...safe, crews: safe.crews.map(again), next: again(safe.next) }
 }
 /** The checks that depend on the base. Radiation depends on the trip, so waiting never fixes it. */
 export const baseOk = (l: Check[]) => l.every((c) => c.ok || c.name === 'Radiation')

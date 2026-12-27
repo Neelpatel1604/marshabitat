@@ -13,9 +13,9 @@ import type { Item } from '../explore/places'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
-import { START } from '../plan/settings'
+import { START, type Settings } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
-import { safety } from '../plan/safety'
+import { DOSE_ONLY, safety, withDose } from '../plan/safety'
 import { supplyOf } from '../plan/summary'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
@@ -81,10 +81,12 @@ export function App() {
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
   // The safety check is the slowest sum, so it may follow a moving slider a little late.
   const plan = useDeferredValue(useMemo(() => ({ items, links, ships, settings }), [items, links, ships, settings]))
-  const safe = useMemo(() => {
-    const s = { ...START, ...plan.settings }
+  const core = JSON.stringify({ ...plan.settings, ...Object.fromEntries(DOSE_ONLY.map((k) => [k, undefined])) })
+  const checked = useMemo(() => {
+    const s: Settings = { ...START, ...JSON.parse(core) }
     return safety(plan.items, plan.links, plan.ships, s, stages(plan.items, plan.links, plan.ships, s))
-  }, [plan])
+  }, [plan.items, plan.links, plan.ships, core])
+  const safe = useMemo(() => withDose(checked, { ...START, ...plan.settings }), [checked, plan.settings])
   // Most sliders leave this alone, and then the map has nothing to redraw.
   const late = view === null ? '' : steps[view].late.map((l) => l.id).join(' ')
   /** What has landed and what works in the year being looked at. */
