@@ -17,6 +17,8 @@ const RAD = Math.PI / 180
 const CLOSE = 36
 /** Parts of one crater only show from this near, in metres. */
 const LANDS_FROM = 2.5e5
+/** From nearer than this the base itself is in sight, and its marker would lie on top of the buildings. */
+const BASE_FROM = 2e4
 /** Parts of the page that lie over the map, where no name should go. */
 const COVERS = '.tools > div, .open-explore, .hint, .corner > *, .explore'
 const unit = (lon: number, lat: number) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
@@ -71,6 +73,7 @@ export function Markers({ link, base, off, panels, onItem, onGroup, redraw }: { 
       const spots: Spot[] = [], eye = unit(f.lon, f.lat), limit = 3396190 / (3396190 + f.range) - 0.1
       for (const i of list) {
         if (i.kind === 'land' && f.range > LANDS_FROM && i.id !== chosen?.id) continue
+        if (i.id === 'base' && f.range < BASE_FROM) continue
         const u = unit(i.lon, i.lat)
         if (u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2] < limit) continue
         const p = f.at(i.lon, i.lat)
