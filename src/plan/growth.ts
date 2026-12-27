@@ -125,6 +125,15 @@ export interface Stage {
   missing: Line[] | null
 }
 
+/** Lengths of lines, kept until something in the plan moves. */
+let measured: { items: Placed[]; long: WeakMap<Link, number> } | null = null
+function lengthOfLink(l: Link, items: Placed[]) {
+  if (measured?.items !== items) measured = { items, long: new WeakMap() }
+  let long = measured.long.get(l)
+  if (long === undefined) measured.long.set(l, (long = lengthOf(course(l, items))))
+  return long
+}
+
 /** Works out every window in turn, up to the last one that is used or asked for. */
 export function stages(items: Placed[], links: Link[], ships: Ship[], s: Settings, upTo = 0): Stage[] {
   const last = Math.max(upTo, ...ships.map((o) => o.window), ...links.map((l) => linkWindow(l, items, ships)))
@@ -148,7 +157,7 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
       else todo.push({ id: p.id, name: title(p), hours, soil: soil(p.kind, s), rank: ORDER.indexOf(p.kind) })
     }
     for (const l of links) if (linkWindow(l, items, ships) === w) {
-      const long = lengthOf(course(l, items)), ends = [l.from, l.to].map((id) => ORDER.indexOf(items.find((p) => p.id === id)?.kind as Kind))
+      const long = lengthOfLink(l, items), ends = [l.from, l.to].map((id) => ORDER.indexOf(items.find((p) => p.id === id)?.kind as Kind))
       todo.push(l.kind === 'road' ? { id: l.id, name: linkTitle(l), hours: 0, soil: long * ROAD_SOIL, rank: 20 }
         : { id: l.id, name: linkTitle(l), hours: long * LINE_HOURS, soil: 0, rank: Math.max(...ends) + 0.5 })
     }
