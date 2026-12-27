@@ -241,7 +241,7 @@ export class LinkView {
   update(planet: Planet, eye: Vec3, sky: Sky | null, altitude: number, items: Placed[], shown: Shown[], links: Link[], steep: (l: Link) => Profile | null | undefined, selected: string | null, draft: Draft | null) {
     for (const k of LINK_KINDS) if (links.some((l) => l.kind === k) || draft?.kind === k) this.load(k)
     // Building sites are levelled, and lines climb their soft edges.
-    const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship' && s.p.kind !== 'reactor')
+    const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship')
     const height = (s: Spot) => {
       let h = planet.groundAt(s.lon, s.lat)?.height ?? 0
       for (const { p, h: base } of sites) {
