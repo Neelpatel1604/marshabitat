@@ -26,7 +26,7 @@ def airlock(at, turn=0.0, tag="AIRLOCK"):
         prism("Door rib", door(-.13), .19, .222, p, .012)
         for z in (.75, 1.25):
             box("Door bar", (0, .225, z), (1.36, .03, .09), p, .01)
-        porthole((0, .17, 1.72), (0, 1, 0), .19)
+        porthole((0, .30, 1.72), (0, 1, 0), .19)       # the room behind the pane must sit in front of the door
         for z in (.45, 1.0, 1.75):      # hinges and clamps
             tube("Hinge", (-.90, .20, z - .1), (-.90, .20, z + .1), .035, iron(), 12)
             box("Hinge leaf", (-.80, .215, z), (.22, .02, .10), steel(), .004)
