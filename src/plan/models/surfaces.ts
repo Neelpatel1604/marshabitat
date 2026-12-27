@@ -35,14 +35,19 @@ function picture(name: string, colour: boolean) {
 
 const vertexTop = /* glsl */ `
   attribute vec4 _fx;
-  varying vec4 vFx; varying float vUpward;
+  varying vec4 vFx; varying float vUpward; varying vec3 vSpot; varying vec2 vSide;
 `
 // Colours are stored as square roots, which keeps dark ones smooth in 8 bits.
 const vertexColour = /* glsl */ `
   vColor = vec4(color.rgb * color.rgb, 1.0); vFx = _fx; vUpward = normal.y;
+  // Metres in the object's own space, where y is up. The matrix holds the size that the points were packed by.
+  vSpot = position.xyz * length(modelMatrix[1].xyz); vSide = normal.xz;
+  #ifdef USE_INSTANCING
+    vSpot *= length(instanceMatrix[1].xyz);
+  #endif
 `
 const fragmentTop = /* glsl */ `
-  varying vec4 vFx; varying float vUpward;
+  varying vec4 vFx; varying float vUpward; varying vec3 vSpot; varying vec2 vSide;
   uniform sampler2D uGrunge; uniform float uNight;
   const vec3 DUST = vec3(0.50, 0.265, 0.165);
   /** Bright parts bend towards white instead of being cut off. Darker ones stay as they are, like the ground. */
@@ -62,8 +67,9 @@ const surfaceColour = /* glsl */ `
     #endif
     #if defined(METRES) && !defined(LIT)
       vec3 g1 = texture2D(uGrunge, vMapUv * METRES * 0.21).rgb, g2 = texture2D(uGrunge, vMapUv * METRES * 0.83 + 0.37).rgb;
-      // Faint rain-like streaks down the sides, and blotches everywhere.
-      diffuseColor.rgb *= 1.0 + (g1.g - 0.5) * 0.55 * (1.0 - abs(vUpward)) * BARE + (g2.r - 0.5) * 0.16;
+      // Faint streaks that run down the sides, and blotches everywhere. The streaks lie along the first way of the picture.
+      float run = mix(texture2D(uGrunge, vSpot.yz * 0.14).g, texture2D(uGrunge, vSpot.yx * 0.14 + 0.5).g, smoothstep(0.35, 0.65, vSide.y * vSide.y / max(dot(vSide, vSide), 1e-4)));
+      diffuseColor.rgb *= 1.0 + (run - 0.5) * 0.36 * (1.0 - abs(vUpward)) * BARE + (g2.r - 0.5) * 0.16;
       // Paint rubs off along edges first.
       worn = WEAR * smoothstep(0.98, 1.22, vFx.b + (g2.b - 0.5) * 0.9 + (g1.r - 0.5) * 0.9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.40), worn);
