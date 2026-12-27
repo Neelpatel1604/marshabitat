@@ -84,6 +84,13 @@ await press('Close growth')
 await page.reload(); await calm()
 check('ships are still there after a reload', (await saved()).ships.some((o) => o.crew === 3) && /Whole plan/.test(await text()))
 
+// A ship centuries later must not fill the list with every launch date before it.
+const now = await saved()
+await page.evaluate((s) => localStorage.setItem('mars-plan', s), JSON.stringify({ ...now, items: [...now.items, { ...now.items.find((o) => o.kind === 'starship'), id: 'far', n: 9, lat: 39.9, ship: 'far' }], ships: [...now.ships, { id: 'far', window: 394, crew: 0 }] }))
+await page.reload(); await calm(); await row('Growth over time')
+check('a ship in about 2890 adds one line, not hundreds', (await page.$$eval('.windows li', (l) => l.length)) === now.ships.length + 1, String(await page.$$eval('.windows li', (l) => l.length)))
+await page.evaluate((s) => localStorage.setItem('mars-plan', s), JSON.stringify(now)); await page.reload(); await calm()
+
 await press('Later'); await row('Supply check')
 check('the supply check looks at the next crew before anyone lands', /Ready for the next 4 people/.test(await text()) && !/Fuel to fly/.test(await text()))
 await press('Close supply check'); await row('Growth over time')
