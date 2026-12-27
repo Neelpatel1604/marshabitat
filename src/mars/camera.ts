@@ -23,6 +23,14 @@ export class OrbitView {
   onUser = () => {}
   /** A quick press in one spot, in pixels from the top left of the map. */
   onTap = (_x: number, _y: number) => {}
+  /** Asked when one finger or the left button goes down. True means that this press may carry an object. */
+  onHold: (x: number, y: number, target: EventTarget | null) => boolean = () => false
+  /** Every move of a carried object, instead of moving the ground. */
+  onCarry = (_x: number, _y: number) => {}
+  /** The end of a carry. False when it was broken off, by a second finger for example. */
+  onDrop = (_ok: boolean) => {}
+  /** Two quick presses in one spot, on the map or on a label. */
+  onDouble = (_x: number, _y: number, _target: EventTarget | null) => {}
   /** Closest allowed range at a place. */
   minRange: (lon: number, lat: number) => number = () => 500
   ground: (lon: number, lat: number) => number | null = () => null
@@ -47,6 +55,11 @@ export class OrbitView {
   private glide: { axis: Vec3; angle: number; head: number; tilt: number } | null = null
   private speed = { axis: [0, 1, 0] as Vec3, angle: 0, head: 0, tilt: 0, at: 0 }
   private press: { x: number; y: number; at: number } | null = null
+  /** Whether this press may carry an object, and whether it already does. */
+  private carry: 'may' | 'does' | null = null
+  /** The press that just ended was a tap, and the tap before it. */
+  private tapped = false
+  private before: { x: number; y: number; at: number } | null = null
 
   get moving() { return this.settling || this.flight !== null || this.goal !== null || this.glide !== null }
 
@@ -189,12 +202,11 @@ export class OrbitView {
     if (capped) held.spot = goal.map((q) => q * radius) as Vec3
   }
 
-  /** Turns and tilts by degrees, around the held spot if there is one. */
+  /** Turns and tilts by degrees, around the middle of the view, so that nothing comes closer or slides away. */
   private swing(head: number, tilt: number) {
     const v = this.view, most = maxTilt(v.range)
     v.heading = wrapLon(v.heading + head)
     v.tilt = clamp(Math.min(v.tilt, most) + tilt, 0, most)
-    this.hold()
   }
 
   /** Notes how fast a drag moves the view, evened out over the last few steps. */
@@ -276,10 +288,12 @@ export class OrbitView {
       this.button = e.button
       this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, at: performance.now() } : null
       begin()
-      if (this.pointers.size === 1) {
-        this.grab(...spot(e))
-        // Turning around ground far beyond the middle of the view would throw it about.
-        if (turning(e) && this.held && Math.hypot(...[0, 1, 2].map((i) => this.held!.spot[i] - this.position[i])) > this.view.range * 2.5) this.held = null
+      this.tapped = false
+      if (this.carry === 'does') this.onDrop(false)
+      this.carry = null
+      if (this.pointers.size === 1 && !turning(e)) {
+        if (e.button === 0 && this.onHold(...spot(e), e.target)) this.carry = 'may'
+        else this.grab(...spot(e))
       }
       if (this.pointers.size === 2) between()
     }
@@ -290,6 +304,14 @@ export class OrbitView {
       if (!el.hasPointerCapture(e.pointerId)) {
         if (this.press) return
         el.setPointerCapture(e.pointerId)
+      }
+      if (this.carry) {
+        if (this.press) return
+        this.carry = 'does'
+        p.x = e.clientX; p.y = e.clientY
+        this.onCarry(...spot(e))
+        this.onChange()
+        return
       }
       const dx = e.clientX - p.x, dy = e.clientY - p.y
       const v = this.view, was = { ...v }
@@ -314,6 +336,15 @@ export class OrbitView {
     }
     const lift = (e: PointerEvent) => {
       if (!this.pointers.delete(e.pointerId)) return
+      this.tapped = !!this.press && e.type === 'pointerup' && performance.now() - this.press.at < 600
+      if (this.carry) {
+        const does = this.carry === 'does'
+        this.carry = null
+        if (does) this.onDrop(e.type === 'pointerup')
+        if (e.type === 'pointercancel') this.press = null
+        this.onChange()
+        return
+      }
       const s = this.speed, turned = turning(e)
       if (!turned) this.held = null
       if (!this.pointers.size && !this.press && e.type === 'pointerup' && performance.now() - s.at < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -338,6 +369,15 @@ export class OrbitView {
       const b = el.getBoundingClientRect()
       this.onTap(p.x - b.left, p.y - b.top)
     }
+    /** Runs after the tap itself, for the map and for labels on it. */
+    const twice = (e: MouseEvent) => {
+      if (!this.tapped) return
+      this.tapped = false
+      const [x, y] = spot(e), at = performance.now(), b = this.before
+      const again = b && at - b.at < 400 && Math.hypot(b.x - x, b.y - y) < 20
+      this.before = again ? null : { x, y, at }
+      if (again) this.onDouble(x, y, e.target)
+    }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       this.onUser()
@@ -361,12 +401,12 @@ export class OrbitView {
     map.addEventListener('pointerdown', down); map.addEventListener('pointermove', move)
     map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift)
     map.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('keydown', key)
-    el.addEventListener('contextmenu', menu); el.addEventListener('click', click)
+    el.addEventListener('contextmenu', menu); el.addEventListener('click', click); map.addEventListener('click', twice)
     return () => {
       map.removeEventListener('pointerdown', down); map.removeEventListener('pointermove', move)
       map.removeEventListener('pointerup', lift); map.removeEventListener('pointercancel', lift)
       map.removeEventListener('wheel', wheel); el.removeEventListener('keydown', key)
-      el.removeEventListener('contextmenu', menu); el.removeEventListener('click', click)
+      el.removeEventListener('contextmenu', menu); el.removeEventListener('click', click); map.removeEventListener('click', twice)
     }
   }
 }
