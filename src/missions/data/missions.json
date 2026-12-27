@@ -14,7 +14,15 @@
   "other": false,
   "named": 153,
   "stops": 1400,
-  "pictures": 3209
+  "pictures": 3209,
+  "refs": [
+   "https://science.nasa.gov/mission/msl-curiosity/",
+   "https://mars.nasa.gov/maps/location/?mission=Curiosity"
+  ],
+  "lessonRefs": [
+   "https://www.nasa.gov/solar-system/curiositys-sam-instrument-finds-water-and-more-in-surface-sample/",
+   "https://science.nasa.gov/blog/sol-2204-curiosity-science-is-baaaack/"
+  ]
  },
  {
   "id": "perseverance",
@@ -27,11 +35,19 @@
   "lat": 18.44462715,
   "km": 45.28,
   "summary": "Perseverance landed in Jezero Crater in February 2021 and has crossed the crater floor, the old river delta and the western rim. It collects rock cores and now explores very old ground west of the crater.",
-  "lesson": "Its stops show which ground was easy or hard to drive, from flat crater floor to sandy 10 degree slopes on the rim. NASA also photographed flat ground near the delta as a possible landing place for a sample return craft.",
+  "lesson": "Its stops show which ground was easy or hard to drive, from flat crater floor to sandy 10 degree slopes on the rim. NASA also photographed ground near the delta that was proposed as a landing place for a sample return craft.",
   "other": false,
   "named": 80,
   "stops": 712,
-  "pictures": 996
+  "pictures": 996,
+  "refs": [
+   "https://science.nasa.gov/mission/mars-2020-perseverance/",
+   "https://mars.nasa.gov/maps/location/?mission=M20"
+  ],
+  "lessonRefs": [
+   "https://science.nasa.gov/photojournal/perseverance-views-slippery-terrain/",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA25406"
+  ]
  },
  {
   "id": "ingenuity",
@@ -48,7 +64,14 @@
   "other": false,
   "named": 47,
   "stops": 73,
-  "pictures": 28
+  "pictures": 28,
+  "refs": [
+   "https://science.nasa.gov/mission/mars-2020-perseverance/ingenuity-mars-helicopter/",
+   "https://mars.nasa.gov/maps/location/?mission=M20"
+  ],
+  "lessonRefs": [
+   "https://mars.nasa.gov/maps/location/?mission=M20"
+  ]
  },
  {
   "id": "opportunity",
@@ -65,7 +88,17 @@
   "other": false,
   "named": 91,
   "stops": 1245,
-  "pictures": 2500
+  "pictures": 2500,
+  "refs": [
+   "https://science.nasa.gov/mission/mer-opportunity/",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA23178"
+  ],
+  "lessonRefs": [
+   "https://photojournal.jpl.nasa.gov/catalog/PIA07216",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA22929",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA15033",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA16703"
+  ]
  },
  {
   "id": "spirit",
@@ -82,7 +115,16 @@
   "other": false,
   "named": 46,
   "stops": 383,
-  "pictures": 779
+  "pictures": 779,
+  "refs": [
+   "https://science.nasa.gov/mission/mer-spirit/",
+   "https://an.rsl.wustl.edu/mera/AN/meri/MER/traverse/MERA_traverse.csv"
+  ],
+  "lessonRefs": [
+   "https://photojournal.jpl.nasa.gov/catalog/PIA09491",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA12473",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA16440"
+  ]
  },
  {
   "id": "insight",
@@ -95,11 +137,20 @@
   "lat": 4.50238417,
   "km": null,
   "summary": "InSight listened to the inside of Mars from one spot in Elysium Planitia for four years and recorded 1,319 marsquakes. It also heard space rocks strike the planet, including one that dug up water ice 299 km from the planned base.",
-  "lesson": "Dust alone cut InSight's solar power from about 5,000 to 500 watt-hours a day in three and a half years, about 0.2% a day at first, so a base needs panel cleaning or another power source. The ground does shake and rocks do fall, and the December 2021 crater shows nearly pure ice only 2 to 5 m down at 35 N, south of the base.",
+  "lesson": "Dust alone cut InSight's solar power from about 5,000 to 500 watt-hours a day in three and a half years, so a base needs panel cleaning or another power source. The ground does shake and rocks do fall, and the December 2021 crater shows nearly pure ice only 2 to 5 m down at 35 N, south of the base.",
   "other": false,
   "named": 12,
   "stops": 12,
-  "pictures": 36
+  "pictures": 36,
+  "refs": [
+   "https://www.nasa.gov/missions/insight/nasa-retires-insight-mars-lander-mission-after-years-of-science/",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC7583488/"
+  ],
+  "lessonRefs": [
+   "https://science.nasa.gov/resource/insights-power-generation-after-landing-and-spring-2022",
+   "https://doi.org/10.1029/2022GL100747",
+   "https://doi.org/10.1126/science.abq7704"
+  ]
  },
  {
   "id": "phoenix",
@@ -116,7 +167,16 @@
   "other": false,
   "named": 7,
   "stops": 7,
-  "pictures": 27
+  "pictures": 27,
+  "refs": [
+   "https://www.uahirise.org/PSP_008591_2485",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA13158",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA11200"
+  ],
+  "lessonRefs": [
+   "https://doi.org/10.1029/2009JE003417",
+   "https://www-robotics.jpl.nasa.gov/media/documents/2009JE003408.pdf"
+  ]
  },
  {
   "id": "pathfinder",
@@ -133,7 +193,14 @@
   "other": false,
   "named": 17,
   "stops": 141,
-  "pictures": 80
+  "pictures": 80,
+  "refs": [
+   "https://science.nasa.gov/mission/mars-pathfinder/",
+   "https://trek.nasa.gov/mars/jpl/assets/features/sojourner/rover.html"
+  ],
+  "lessonRefs": [
+   "https://planetarydata.jpl.nasa.gov/img/data/mpf/rover/mprv_0001/document/rovevent.asc"
+  ]
  },
  {
   "id": "viking1",
@@ -150,7 +217,15 @@
   "other": false,
   "named": 4,
   "stops": 4,
-  "pictures": 14
+  "pictures": 14,
+  "refs": [
+   "https://science.nasa.gov/mission/viking-1/",
+   "https://www.uahirise.org/PSP_001521_2025"
+  ],
+  "lessonRefs": [
+   "https://photojournal.jpl.nasa.gov/catalog/PIA00390",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA00529"
+  ]
  },
  {
   "id": "viking2",
@@ -167,7 +242,15 @@
   "other": false,
   "named": 3,
   "stops": 3,
-  "pictures": 14
+  "pictures": 14,
+  "refs": [
+   "https://science.nasa.gov/mission/viking-2/",
+   "https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1975-083C"
+  ],
+  "lessonRefs": [
+   "https://photojournal.jpl.nasa.gov/catalog/PIA00571",
+   "https://science.nasa.gov/mission/viking-2/"
+  ]
  },
  {
   "id": "mars2",
@@ -179,12 +262,17 @@
   "lon": 47.0,
   "lat": -45.0,
   "km": null,
-  "summary": "The landing system of the Soviet Mars 2 lander failed, possibly because it came in too steeply, and it crashed on 27 November 1971. It was the first human-made object to reach the surface of Mars.",
+  "summary": "The landing system of the Soviet Mars 2 lander failed, possibly because it came in too steeply, and it crashed on 27 November 1971. It was the first human-made object to reach the surface of Mars. Nobody knows the exact spot: some sources say 45° S, 47° E, which is shown here, and NASA’s archive says near 4° N, 47° W.",
   "lesson": null,
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 0
+  "pictures": 0,
+  "refs": [
+   "https://web.archive.org/web/2023/https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1971-045D",
+   "https://en.wikipedia.org/wiki/Mars_2"
+  ],
+  "lessonRefs": []
  },
  {
   "id": "mars3",
@@ -201,7 +289,14 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 1
+  "pictures": 1,
+  "refs": [
+   "https://web.archive.org/web/2023/https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1971-049F",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA16920"
+  ],
+  "lessonRefs": [
+   "https://web.archive.org/web/2023/https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1971-049F"
+  ]
  },
  {
   "id": "mars6",
@@ -218,7 +313,11 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 0
+  "pictures": 0,
+  "refs": [
+   "https://web.archive.org/web/2023/https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1973-052A"
+  ],
+  "lessonRefs": []
  },
  {
   "id": "mars-polar-lander",
@@ -235,7 +334,12 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 1
+  "pictures": 1,
+  "refs": [
+   "https://photojournal.jpl.nasa.gov/catalog/PIA02349",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA04016"
+  ],
+  "lessonRefs": []
  },
  {
   "id": "beagle2",
@@ -252,7 +356,14 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 2
+  "pictures": 2,
+  "refs": [
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC5666264/",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA19106"
+  ],
+  "lessonRefs": [
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC5666264/"
+  ]
  },
  {
   "id": "schiaparelli",
@@ -269,7 +380,12 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 2
+  "pictures": 2,
+  "refs": [
+   "https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Exploration/ExoMars/Mars_Reconnaissance_Orbiter_views_Schiaparelli_landing_site",
+   "https://photojournal.jpl.nasa.gov/catalog/PIA21131"
+  ],
+  "lessonRefs": []
  },
  {
   "id": "zhurong",
@@ -286,6 +402,14 @@
   "other": true,
   "named": 1,
   "stops": 1,
-  "pictures": 1
+  "pictures": 1,
+  "refs": [
+   "https://doi.org/10.1038/s41561-022-00905-6",
+   "https://www.eurekalert.org/multimedia/985986",
+   "https://en.wikipedia.org/wiki/Zhurong_(rover)"
+  ],
+  "lessonRefs": [
+   "https://en.wikipedia.org/wiki/Zhurong_(rover)"
+  ]
  }
 ]
