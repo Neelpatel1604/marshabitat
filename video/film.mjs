@@ -37,7 +37,7 @@ const SHOTS = {
   // Using the app. Each step presses a button, or a place on the ground, at a picture number.
   place: {
     frames: 135, view: glide({ ...at(0, 0), range: tall ? 190 : 118, heading: 14, tilt: 60 }, { ...at(0, 0), range: tall ? 165 : 100, heading: 24, tilt: 62 }, soft),
-    steps: [[28, 'Living'], [58, 'Habitat'], [92, at(tall ? 0 : 8, tall ? 8 : 4)]],
+    steps: [[28, 'Living'], [58, 'Habitat'], [92, at(tall ? 10 : 8, tall ? 34 : 4)]],
   },
   years: { frames: 165, base: true, view: glide({ ...at(70, 30), range: tall ? 620 : 430, heading: -8, tilt: 62 }, { ...at(70, 30), range: tall ? 580 : 390, heading: 8, tilt: 64 }, soft), steps: [[24, 'Later'], [44, 'Later'], [64, 'Later'], [84, 'Later'], [104, 'Later'], [124, 'Later'], [142, 'Later']] },
   safe: { frames: 150, base: true, view: glide({ ...at(70, 30), range: tall ? 580 : 390, heading: 8, tilt: 64 }, { ...at(70, 30), range: tall ? 540 : 360, heading: 16, tilt: 65 }, soft), steps: [[24, 'Supply check'], [78, 'Close supply check'], [96, 'Safe to send people?']] },

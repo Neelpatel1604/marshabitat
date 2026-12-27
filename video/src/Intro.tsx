@@ -47,7 +47,7 @@ const Model = ({ shot }: { shot: Shot }) => {
   return (
     <AbsoluteFill style={{ background: '#000' }}>
       {tall
-        ? <div style={{ position: 'absolute', left: 0, right: 0, top: 250, height: 1020, maskImage: fade, WebkitMaskImage: fade }}><Clip name={`studio-${shot.clip}`} /></div>
+        ? <div style={{ position: 'absolute', left: 0, right: 0, top: 330, height: 850, overflow: 'hidden', maskImage: fade, WebkitMaskImage: fade }}><Clip name={`studio-${shot.clip}`} style={{ position: 'absolute', width: 1511, height: 850, left: (1080 - 1511) / 2, maxWidth: 'none' }} /></div>
         : <Clip name={`studio-${shot.clip}`} />}
       <AbsoluteFill style={{ justifyContent: 'flex-end', padding: tall ? '0 80px 400px' : '0 110px 92px', background: tall ? undefined : 'linear-gradient(to top right, #000c, #0000 42%)' }}>{text}</AbsoluteFill>
     </AbsoluteFill>
@@ -60,7 +60,7 @@ const App = ({ shot, children }: { shot: Shot; children: ReactNode }) => {
   return (
     <AbsoluteFill>
       {children}
-      <div style={{ position: 'absolute', left: tall ? 60 : '50%', right: tall ? 60 : undefined, top: tall ? 560 : 54, translate: `${tall ? '0px' : '-50%'} ${interpolate(frame, [5, 24], [-60, 0], { ...hold, easing: out })}px`, opacity: interpolate(frame, [5, 14, shot.length - 8, shot.length], [0, 1, 1, 0], hold), padding: tall ? '26px 34px 20px' : '22px 44px 16px', borderRadius: 22, background: INK, color: DARK, fontSize: tall ? 60 : 56, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1, whiteSpace: tall ? 'normal' : 'nowrap', textAlign: 'center', boxShadow: '0 12px 50px #0009' }}>{shot.app}</div>
+      <div style={{ position: 'absolute', left: tall ? 30 : '50%', right: tall ? 190 : undefined, top: tall ? 275 : 54, translate: `${tall ? '0px' : '-50%'} ${interpolate(frame, [5, 24], [-60, 0], { ...hold, easing: out })}px`, opacity: interpolate(frame, [5, 14, shot.length - 8, shot.length], [0, 1, 1, 0], hold), padding: tall ? '26px 34px 20px' : '22px 44px 16px', borderRadius: 22, background: INK, color: DARK, fontSize: tall ? 56 : 56, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1, whiteSpace: tall ? 'normal' : 'nowrap', textAlign: 'center', boxShadow: '0 12px 50px #0009' }}>{shot.app}</div>
     </AbsoluteFill>
   )
 }
