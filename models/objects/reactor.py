@@ -14,25 +14,29 @@ STEP = (HIGH - LOW) / N
 G = .2          # the ground around it is levelled, this high
 
 
-def skin(x, w, long, mat):
-    """One flat plate. It is divided near the folds, where the soft shadow changes quickly."""
+def skin(x, w, long, mat, m=7):
+    """One plate with m heat pipes pressed into it as low ridges on both faces. Loose thin pipes flicker from far away."""
     if Q.level:
         return box("Radiator skin", (x, 0, 0), (w, .026, long), mat, 0)
-    xs = [x + w * (i / 4 - .5) for i in range(5)]
-    zs = [long * q for q in (-.5, -.44, -.34, -.18, 0, .18, .34, .44, .5)]
+    row = [(-w / 2, 0)]
+    for j in range(m):
+        p = (j - (m - 1) / 2) * w / m
+        row += [(p - .032, 0), (p - .013, .011), (p + .013, .011), (p + .032, 0)]
+    row.append((w / 2, 0))
+    zs = [long * q for q in (-.5, -.42, -.25, 0, .25, .42, .5)]
     n, v, f = len(zs), [], []
-    for y in (-.013, .013):
-        v += [(a, y, b) for a in xs for b in zs]
-    for i in range(4):
+    for s in (-1, 1):
+        v += [(x + a, s * (.013 + h), b) for a, h in row for b in zs]
+    k = len(row) * n
+    for i in range(len(row) - 1):
         for j in range(n - 1):
             a, b = i * n + j, (i + 1) * n + j
-            k = 5 * n
             f += [(a, b, b + 1, a + 1), (k + a, k + a + 1, k + b + 1, k + b)]
-    mesh("Radiator skin", v, f, [mat], smooth=False)
+    mesh("Radiator skin", v, f, [mat], angle=60)
 
 
 def radiator():
-    """Panels folded like a fan. Each has three skins over heat pipes, joined by hinges and bendy coolant hoses."""
+    """Panels folded like a fan. Each has three skins with heat pipes, joined by hinges and bendy coolant hoses."""
     paints = [look("Radiator white", (.74, .735, .715), "shell"), look("Radiator white 2", (.70, .695, .675), "shell"), look("Radiator white 3", (.76, .75, .73), "shell")]
     rnd = random.Random(9)
     ang = math.atan2(2 * LEAN, STEP)
@@ -44,13 +48,7 @@ def radiator():
             for i in range(n):
                 w = WIDE / n
                 x = (i - (n - 1) / 2) * w
-                skin(x, w - .012, long, rnd.choice(paints))
-                m = (7, 3, 0)[Q.level]
-                for j in range(m):          # heat pipes show as ridges on both faces
-                    p = x + (j - (m - 1) / 2) * w / m
-                    for f in (-1, 1):
-                        q = long - .06
-                        along((p, f * .012, -q / 2), (p, f * .012, q / 2), [(0, .013), (q * .12, .013), (q * .5, .013), (q * .88, .013), (q, .013)] if Q.level == 0 else [(0, .013), (q, .013)], [paints[0]], 6)
+                skin(x, w - .005, long, rnd.choice(paints))
                 if Q.level == 0:
                     for f in (-1, 1):
                         for z in (-1, 1):
