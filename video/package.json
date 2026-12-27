@@ -1,0 +1,22 @@
+{
+  "name": "mars-intro-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "wide": "remotion render src/index.ts Wide out/intro-16x9.mp4",
+    "tall": "remotion render src/index.ts Tall out/intro-9x16.mp4"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^6.0.0",
+    "@remotion/cli": "^4.0.551",
+    "@remotion/media": "^4.0.551",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  }
+}
