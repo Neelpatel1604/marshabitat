@@ -22,7 +22,7 @@ export type CheckName = 'Landing works' | 'The base ran empty' | 'The way home i
 export interface Check { name: CheckName; ok: boolean; text: string; fix?: string }
 
 const VITAL = ['Room', 'Oxygen', 'Power', 'Water']
-const n0 = (v: number) => Math.round(v).toLocaleString('en')
+const plain = new Intl.NumberFormat('en'), n0 = (v: number) => plain.format(Math.round(v))
 const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '')
 const some = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 
@@ -40,24 +40,22 @@ function filling(b: { items: Placed[]; links: Link[] }, done: Map<string, number
   const docked = new Set(b.items.flatMap((p) => { const pad = padUnder(p, b.items); return pad && done.get(pad.id)! <= done.get(p.id)! ? [pad.id] : [] }))
   return networks('gas', b.items, b.links).some((l) => l.some((p) => p.kind === 'fuel') && l.some((p) => p.kind === 'tanks') && l.some((p) => docked.has(p.id)))
 }
-/** Fuel made a day, from each day that something is finished. Every set of finish days is worked out once. */
-const known = new WeakMap<Map<string, number>, { from: number; perDay: number }[]>()
-function making(plan: Plan, done: Map<string, number>) {
-  let list = known.get(done)
-  if (!list) {
-    list = [...new Set(done.values())].sort((a, b) => a - b).map((from) => {
-      const b = by(from, plan, done)
-      if (!b.items.some((p) => p.kind === 'fuel') || !filling(b, done)) return { from, perDay: 0 }
-      return { from, perDay: supplies(b.items, b.links, { ...plan.s, crew: people(plan.ships, Math.floor(from / WINDOW)) }).fuel.perDay }
-    })
-    known.set(done, list)
-  }
-  return list
+/** Fuel made a day, from each day that something is finished. Each day is worked out once, and only when it is asked for. */
+const known = new WeakMap<Map<string, number>, { from: number; perDay?: number }[]>()
+function made(from: number, plan: Plan, done: Map<string, number>) {
+  const b = by(from, plan, done)
+  if (!b.items.some((p) => p.kind === 'fuel') || !filling(b, done)) return 0
+  return supplies(b.items, b.links, { ...plan.s, crew: people(plan.ships, Math.floor(from / WINDOW)) }).fuel.perDay
 }
 /** Tonnes of fuel made for the trip home by a certain day. */
 function fuelBy(day: number, plan: Plan, done: Map<string, number>) {
-  const list = making(plan, done)
-  return list.reduce((a, r, i) => a + r.perDay * Math.max(0, Math.min(day, list[i + 1]?.from ?? day) - r.from), 0) / 1000
+  let list = known.get(done), sum = 0
+  if (!list) known.set(done, (list = [...new Set(done.values())].sort((a, b) => a - b).map((from) => ({ from }))))
+  for (const [i, r] of list.entries()) {
+    if (r.from >= day) break
+    sum += (r.perDay ??= made(r.from, plan, done)) * (Math.min(day, list[i + 1]?.from ?? day) - r.from)
+  }
+  return sum / 1000
 }
 
 const BREAKS: Kind[] = ['reactor', 'solar', 'habitat', 'well']
