@@ -204,7 +204,7 @@ const WHEN: Record<Weather, string> = { year: 'On an average day', winter: 'In m
 export function report(s: Supply): Line[] {
   const out: Line[] = []
   const add = (name: string, ok: boolean, have: number, need: number, text: string, fix?: string) => out.push({ name, state: ok ? 'ok' : 'short', have, need, text, fix: ok ? undefined : fix })
-  add('Room', s.beds >= s.crew, s.beds, s.crew, `Space for ${s.beds} of ${s.crew} people.`, `Add ${many(Math.ceil((s.crew - s.beds) / BEDS), 'habitat')}.`)
+  add('Room', s.beds >= s.crew, s.beds, s.crew, `Beds for ${s.beds}. The crew is ${s.crew}.`, `Add ${many(Math.ceil((s.crew - s.beds) / BEDS), 'habitat')}.`)
 
   const o = s.oxygen
   add('Oxygen', o.ok, o.people, s.crew, `Made from water in the habitats, for ${Math.floor(o.people + 1e-6)} of ${s.crew} people. They breathe ${o.need.toFixed(1)} kg a day.`,

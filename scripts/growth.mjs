@@ -40,7 +40,7 @@ check('the ship shows its cargo', /Ship 1 \| 56 of 100 tonnes/.test(t), t.match(
 await send('Habitat 1', 'New ship in 2031'); 
 check('moving the habitat to a later ship is saved', (await saved()).ships.length === 3)
 await press('2031'); t = await text()
-check('people landing with their home get a warning', /Not safe for 4 people to land/.test(t) && /Room\. Space for 0 of 4/.test(t), t.slice(0, 300))
+check('people landing with their home get a warning', /Not safe for 4 people to land/.test(t) && /Room\. Beds for 0\. The crew is 4/.test(t), t.slice(0, 300))
 await press('2028'); await press('Close growth'); await calm()
 check('the plan card counts what has landed', /2028 ships.*7 of 8 objects are there/.test(await text()))
 check('what comes later is a faint name with its year', (await page.$$eval('.pins .later', (l) => l.map((e) => e.textContent).join())) === 'Habitat 1 · 2031')
