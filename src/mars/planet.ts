@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Sky } from './light'
 import {
-  ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileMetres, toXYZ, uvInAncestor,
+  ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileKey, tileMetres, toXYZ, uvInAncestor,
   type TileId, type Uv, type Vec3,
 } from './geo'
 import { alike, CELLS, decodeHeights, resample, SIDE } from './heights'
@@ -20,46 +20,63 @@ interface Tile {
   /** Level the heights really came from. */
   heightLevel: number
   layers: Partial<Record<Images, Layer>>
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial | THREE.ShaderMaterial[]> | null
+  material: THREE.ShaderMaterial | null
+  /** Quarters of the mesh being drawn, as bits. The other quarters are covered by finer tiles or out of view. */
+  parts: number
   centre: Vec3
-  /** Average ground height in metres. */
+  /** Average, lowest and highest ground in metres. */
   level0: number
+  low: number
+  high: number
   radius: number
   maxLevel: number
   used: number
   priority: number
   retryAt: number
+  /** Points around the ground of this tile, to tell whether it is in view. */
+  block: Vec3[] | null
 }
+
+export interface Spot { lon: number; lat: number }
+/** The view at the end of a flight. */
+export interface Ahead { camera: THREE.PerspectiveCamera; eye: Vec3; focus: Spot }
+interface Look { cam: Vec3; focal: number; horizon: number; show: boolean; want: Tile[]; spots: Spot[] }
 
 const MAX_REQUESTS = 10
 /** A tile is divided once it covers more than this many screen pixels. */
 const SPLIT = 560
 const N = CELLS + 1
 
+const ALL = 15, HALF = CELLS / 2, MID = N * N
+/** Vertices along the edges and the two middle lines are repeated lower down, for the skirts. */
+const EDGE: number[] = []
+const lower = new Map<number, number>()
+for (let i = 0; i < N * N; i++) {
+  const r = Math.floor(i / N), c = i % N
+  if (r % HALF && c % HALF) continue
+  lower.set(i, MID + EDGE.length)
+  EDGE.push(i)
+}
+/** Triangles in four equal runs, one for each quarter, so that a tile can be drawn without the quarters that finer tiles cover. */
 function sharedIndex() {
   const out: number[] = []
-  for (let r = 0; r < CELLS; r++) for (let c = 0; c < CELLS; c++) {
-    const a = r * N + c, b = a + 1, d = a + N, e = d + 1
-    out.push(a, d, b, b, d, e)
-  }
-  // Skirts hang below each edge so neighbouring detail levels never show a gap.
-  const edge = rim()
-  for (let i = 0; i < edge.length; i++) {
-    const j = (i + 1) % edge.length, s = N * N
-    out.push(edge[i], s + i, edge[j], edge[j], s + i, s + j)
+  for (let q = 0; q < 4; q++) {
+    const c0 = (q & 1) * HALF, r0 = (q >> 1) * HALF, c1 = c0 + HALF, r1 = r0 + HALF
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+      const a = r * N + c, b = a + 1, d = a + N, e = d + 1
+      out.push(a, d, b, b, d, e)
+    }
+    // Skirts hang below each edge so neighbouring detail levels never show a gap. Anticlockwise as seen from above.
+    const edge: number[] = []
+    for (let r = r0; r < r1; r++) edge.push(r * N + c0)
+    for (let c = c0; c < c1; c++) edge.push(r1 * N + c)
+    for (let r = r1; r > r0; r--) edge.push(r * N + c1)
+    for (let c = c1; c > c0; c--) edge.push(r0 * N + c)
+    edge.forEach((v, i) => { const w = edge[(i + 1) % edge.length], s = lower.get(v)!, u = lower.get(w)!; out.push(v, s, w, w, s, u) })
   }
   return new THREE.BufferAttribute(new Uint16Array(out), 1)
 }
-/** Edge vertices, anticlockwise as seen from above. */
-function rim() {
-  const e: number[] = []
-  for (let r = 0; r < CELLS; r++) e.push(r * N)
-  for (let c = 0; c < CELLS; c++) e.push(CELLS * N + c)
-  for (let r = CELLS; r > 0; r--) e.push(r * N + CELLS)
-  for (let c = CELLS; c > 0; c--) e.push(c)
-  return e
-}
-const RIM = rim()
 
 export class Planet {
   readonly group = new THREE.Group()
@@ -70,6 +87,9 @@ export class Planet {
   private queue: Tile[] = []
   private active = 0
   private frame = 0
+  /** Tiles in view that aren't there yet. */
+  private pending = 0
+  private warmed = ''
   private live = new Set<Tile>()
   private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
   readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 }, uReal: { value: 0 }, uDust: { value: 1 }, uBeam: { value: 1 }, uGlow: { value: 1 } }
@@ -114,10 +134,10 @@ export class Planet {
     // Start from the parent's average height, since the ground can be 8 km below or 21 km above datum.
     const centre = toXYZ((b.west + b.east) / 2, (b.south + b.north) / 2, parent?.level0 ?? 0)
     return {
-      id, parent, centre, level0: parent?.level0 ?? 0, children: null, state: 'idle', heights: null, heightLevel: 0, layers: {}, mesh: null,
+      id, parent, centre, level0: parent?.level0 ?? 0, children: null, state: 'idle', heights: null, heightLevel: 0, layers: {}, mesh: null, material: null, parts: 0, low: parent?.low ?? -8200, high: parent?.high ?? 21300,
       radius: id.z === 0 ? RADIUS * 1.5 : tileMetres(id.z) * 0.75 + 3000 / 2 ** Math.max(0, id.z - 7),
       maxLevel: Math.max(deepest, overlaps(id, siteBox) ? levels.site : overlaps(id, ctxBox) ? levels.region : 0),
-      used: 0, priority: 0, retryAt: 0,
+      used: 0, priority: 0, retryAt: 0, block: null,
     }
   }
 
@@ -126,7 +146,7 @@ export class Planet {
   get tileCount() { return this.live.size }
 
   /** cam is the camera position in the planet frame; the camera itself stays at the origin. */
-  update(camera: THREE.PerspectiveCamera, cam: Vec3, sun: Vec3, pixelHeight: number, sky: Sky | null = null) {
+  update(camera: THREE.PerspectiveCamera, cam: Vec3, sun: Vec3, pixelHeight: number, sky: Sky | null, focus: Spot, ahead: Ahead | null = null) {
     this.shared.uReal.value = sky ? 1 : 0
     this.shared.uDust.value = sky?.dust ?? 1
     this.shared.uBeam.value = sky?.beam ?? 1
@@ -134,60 +154,102 @@ export class Planet {
     this.frame++
     this.shared.uCentre.value.set(-cam[0], -cam[1], -cam[2])
     this.shared.uSun.value.set(...sun)
-    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    this.frustum.setFromProjectionMatrix(this.m)
     const focal = pixelHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
     // Below the first level with photos there is only the planet map. That is drawn beyond about this distance.
     this.shared.uFade.value = (tileMetres(this.src.gray.minLevel - 1) * focal) / SPLIT
-    const r = Math.hypot(...cam)
-    // Ground beyond this distance is hidden by the curve of the planet, allowing for tall mountains.
-    const horizon = Math.sqrt(Math.max(0, r * r - (RADIUS - 8200) ** 2)) + 420000
-    this.queue = []
-    for (const t of this.live) if (t.mesh) t.mesh.visible = false
-    for (const t of this.roots) this.visit(t, cam, focal, horizon)
-    this.queue.sort((a, b) => a.priority - b.priority)
+    for (const t of this.live) { t.mesh!.visible = false; t.parts = 0 }
+    let queue = this.look(camera, cam, focal, focus, true)
+    // During a flight only the ground at its end is fetched, until all of that is there.
+    if (ahead) {
+      const there = this.look(ahead.camera, ahead.eye, focal, ahead.focus, false)
+      if (this.pending) queue = there
+    }
+    const goal = ahead ?? { eye: cam, focus }
+    this.warm(goal.focus, goal.eye, focal)
+    this.queue = queue.sort((a, b) => a.priority - b.priority)
     while (this.active < MAX_REQUESTS && this.queue.length) this.load(this.queue.shift()!)
     if (this.frame % 40 === 0) this.prune()
+  }
+
+  /** Goes through the tiles in view of a camera. Gives those still to be fetched, and shows the others if asked. */
+  private look(camera: THREE.PerspectiveCamera, cam: Vec3, focal: number, focus: Spot, show: boolean) {
+    const r = Math.hypot(...cam), under = fromXYZ(cam), want: Tile[] = []
+    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.m)
+    // Ground beyond this distance is hidden by the curve of the planet, allowing for tall mountains.
+    const horizon = Math.sqrt(Math.max(0, r * r - (RADIUS - 8200) ** 2)) + 420000
+    this.pending = 0
+    for (const t of this.roots) this.visit(t, { cam, focal, horizon, show, want, spots: [under, focus] })
+    return want
+  }
+
+  /** Starts fetching our own files for the middle of the view at every level at once, instead of one level after another. */
+  private warm({ lon, lat }: Spot, cam: Vec3, focal: number) {
+    const p = toXYZ(lon, lat, this.groundAt(lon, lat)?.height ?? 0), d = Math.max(1, Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]))
+    const z = Math.floor(Math.log2((tileMetres(0) * focal) / d / SPLIT)) + 1
+    const t = lonLatToTile(lon, lat, Math.min(17, Math.max(0, z))), key = tileKey(t)
+    if (key === this.warmed) return
+    this.warmed = key
+    for (let k = 3; k <= t.z; k++) this.src.warm?.(ancestor(t, k))
   }
 
   private distance(t: Tile, cam: Vec3) {
     return Math.hypot(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
   }
 
-  private seen(t: Tile, cam: Vec3, horizon: number) {
+  private seen(t: Tile, { cam, horizon, spots }: Look) {
     if (t.id.z === 0) return true
+    // The height of the ground is needed under the camera and in the middle of the view, whatever is in sight.
+    const b = tileBox(t.id)
+    if (spots.some((s) => s.lon >= b.west && s.lon < b.east && s.lat >= b.south && s.lat < b.north)) return true
     if (this.distance(t, cam) - t.radius > horizon) return false
     this.sphere.center.set(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
     this.sphere.radius = t.radius
-    return this.frustum.intersectsSphere(this.sphere)
+    if (!this.frustum.intersectsSphere(this.sphere)) return false
+    if (t.id.z < 5) return true
+    // A ball around a wide tile reaches far above and below the ground, so look at the ground's own block too.
+    // Finer ground may stick out a little. The top is raised for the curve of the planet between the points.
+    const spare = 30 + tileMetres(t.id.z) * 0.015, half = tileMetres(t.id.z) / 2
+    if (!t.block) {
+      t.block = []
+      for (const h of [t.low - spare, t.high + spare + (half * half) / RADIUS / 4]) for (let i = 0; i < 9; i++) t.block.push(toXYZ(b.west + ((b.east - b.west) * (i % 3)) / 2, b.south + ((b.north - b.south) * Math.floor(i / 3)) / 2, h))
+    }
+    return this.frustum.planes.every(({ normal: n, constant }) => t.block!.some((p) => n.x * (p[0] - cam[0]) + n.y * (p[1] - cam[1]) + n.z * (p[2] - cam[2]) + constant >= 0))
   }
 
-  private want(t: Tile, d: number) {
-    if (t.state !== 'idle' || t.retryAt > performance.now()) return
-    t.priority = t.id.z * 4 + d / tileMetres(t.id.z)
-    this.queue.push(t)
-  }
-
-  private visit(t: Tile, cam: Vec3, focal: number, horizon: number) {
-    if (!this.seen(t, cam, horizon)) return
+  private visit(t: Tile, look: Look) {
+    const { cam, focal } = look
     t.used = this.frame
     const d = Math.max(1, this.distance(t, cam) - t.radius * 0.72)
-    if (t.state !== 'ready') { this.want(t, d); return }
+    if (t.state !== 'ready') {
+      this.pending++
+      if (t.state !== 'idle' || t.retryAt > performance.now()) return
+      t.priority = t.id.z * 4 + d / tileMetres(t.id.z)
+      look.want.push(t)
+      return
+    }
+    let parts = ALL
     if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > SPLIT) {
       if (!t.children) {
         const { z, x, y } = t.id
         t.children = [0, 1, 2, 3].map((i) => this.make({ z: z + 1, x: x * 2 + (i & 1), y: y * 2 + (i >> 1) }, t))
       }
-      for (const c of t.children) c.used = this.frame
-      if (t.children.every((c) => c.state === 'ready')) {
-        for (const c of t.children) this.visit(c, cam, focal, horizon)
-        return
-      }
-      for (const c of t.children) this.want(c, d)
+      t.children.forEach((c, i) => {
+        c.used = this.frame
+        const seen = this.seen(c, look)
+        if (seen) this.visit(c, look)
+        // This tile fills in for finer ones that aren't there yet.
+        if (!seen || c.state === 'ready') parts &= ~(1 << i)
+      })
     }
+    if (!look.show || !parts) return
     const m = t.mesh!
+    t.parts = parts
     m.visible = true
     m.position.set(t.centre[0] - cam[0], t.centre[1] - cam[1], t.centre[2] - cam[2])
+    m.geometry.clearGroups()
+    m.material = parts === ALL ? t.material! : [t.material!]
+    if (parts !== ALL) for (let q = 0; q < 4; q++) if (parts & (1 << q)) m.geometry.addGroup((q * this.index.count) / 4, this.index.count / 4, 0)
   }
 
   private async load(t: Tile) {
@@ -256,6 +318,8 @@ export class Planet {
     const b = tileBox(t.id), h = t.heights!
     if (t.id.z > 0) {
       t.level0 = h.reduce((a, v) => a + v, 0) / h.length
+      t.low = Infinity; t.high = -Infinity; t.block = null
+      for (const v of h) { t.low = Math.min(t.low, v); t.high = Math.max(t.high, v) }
       t.centre = toXYZ((b.west + b.east) / 2, (b.south + b.north) / 2, t.level0)
     }
     const p = new Float64Array(SIDE * SIDE * 3)
@@ -269,7 +333,7 @@ export class Planet {
         p[i * 3] = v[0] - t.centre[0]; p[i * 3 + 1] = v[1] - t.centre[1]; p[i * 3 + 2] = v[2] - t.centre[2]
       }
     }
-    const count = N * N + RIM.length
+    const count = N * N + EDGE.length
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2)
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const i = r * N + c, k = ((r + 1) * SIDE + c + 1) * 3
@@ -285,7 +349,7 @@ export class Planet {
       peak = Math.max(peak, Math.hypot(p[k], p[k + 1], p[k + 2]))
     }
     const drop = 1 - Math.max(3, tileMetres(t.id.z) * 0.02) / RADIUS
-    RIM.forEach((v, j) => {
+    EDGE.forEach((v, j) => {
       const i = N * N + j
       for (let a = 0; a < 3; a++) {
         pos[i * 3 + a] = (pos[v * 3 + a] + t.centre[a]) * drop - t.centre[a]
@@ -317,7 +381,8 @@ export class Planet {
         uGrayMean: { value: this.src.grayMean }, uDetailMean: { value: this.src.detailMean },
       },
     })
-    t.mesh = new THREE.Mesh(g, mat)
+    t.material = mat
+    t.mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial | THREE.ShaderMaterial[]>(g, mat)
     t.mesh.frustumCulled = false
     t.mesh.visible = false
     this.group.add(t.mesh)
@@ -328,7 +393,7 @@ export class Planet {
       this.group.remove(t.mesh)
       t.mesh.geometry.setIndex(null) // shared by every tile, so keep it
       t.mesh.geometry.dispose()
-      t.mesh.material.dispose()
+      t.material!.dispose()
     }
     for (const l of Object.values(t.layers)) {
       if (l.own) { l.tex.dispose(); (l.tex.image as ImageBitmap).close?.() }
@@ -384,6 +449,7 @@ export class Planet {
       if (!t.mesh?.visible) continue
       const b = tileBox(t.id)
       if (lon < b.west || lon >= b.east || lat < b.south || lat >= b.north) continue
+      if (!(t.parts & (1 << ((lon * 2 >= b.west + b.east ? 1 : 0) + (lat * 2 < b.south + b.north ? 2 : 0))))) continue
       return { tile: t.id.z, colour: t.layers.colour?.z, gray: t.layers.gray?.z, detail: t.layers.detail?.z, height: t.heightLevel }
     }
     return null

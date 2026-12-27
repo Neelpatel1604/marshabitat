@@ -38,6 +38,8 @@ export interface Sources {
   /** Deepest tile level inside the detailed site, the region around it, and elsewhere. */
   levels: { site: number; region: number; planet: number }
   streaming: boolean
+  /** Starts fetching our own files for a tile, before the tile itself is asked for. */
+  warm?(t: TileId): void
 }
 
 const decode = (b: Blob) => createImageBitmap(b, { colorSpaceConversion: 'none' })
@@ -278,32 +280,40 @@ const ESRI = 'https://astro.arcgis.com/arcgis/rest/services/OnMars'
 
 /** Bundled builds carry their own smaller map and never contact another server. */
 export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1', base = TILES): Promise<Sources> {
-  const [h, d, g] = await Promise.all([json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`)])
-  // The map still works without the mission sites, only with softer ground there.
-  const m = await json<SitesManifest>(`${base}/sites.json`).catch(() => null)
-  // The other places for a base, which only the full version has.
-  const p = bundled ? null : await json<SitesManifest>(`${base}/close.json`).catch(() => null)
+  const [h, d, g, m, p, c, first] = await Promise.all([
+    json<HeightManifest>(`${base}/height.json`), json<ImageManifest>(`${base}/detail.json`), json<ImageManifest>(`${base}/gray.json`),
+    // The map still works without the mission sites, only with softer ground there.
+    json<SitesManifest>(`${base}/sites.json`).catch(() => null),
+    // The other places for a base, which only the full version has.
+    bundled ? null : json<SitesManifest>(`${base}/close.json`).catch(() => null),
+    json<ImageManifest>(`${base}/colour.json`).catch(() => null),
+    // Smaller copies of the first heights, see pipeline/build_start.py.
+    bundled ? null : json<PackManifest>(`${base}/start.json`).catch(() => null),
+  ])
   const store = (from: SitesManifest | null, folder: string, kind: 'height' | 'gray' | 'detail', limit: number) => (from?.[kind] ? new PackStore(`${base}/${folder}/${kind}`, from[kind], limit) : null)
   const site = (kind: 'height' | 'gray' | 'detail', limit: number) => store(m, 'sites', kind, limit)
   const main = new PackStore(`${base}/height`, h, 48)
-  const heights = both(main, site('height', 16), store(p, 'close', 'height', 16))
-  const detail = packed(both(new PackStore(`${base}/detail`, d, 12), site('detail', 14), store(p, 'close', 'detail', 14)))
+  const heights = both(first && new PackStore(`${base}/start`, first, 48), main, site('height', 16), store(p, 'close', 'height', 16))
+  const close = both(new PackStore(`${base}/detail`, d, 12), site('detail', 14), store(p, 'close', 'detail', 14)), detail = packed(close)
   const near = both(new PackStore(`${base}/gray`, g, 16), site('gray', 10))
-  const common = { heights, detail, zones: [...(m?.zones ?? []), ...(p?.zones ?? []), ...(d.box ? [{ id: 'base', box: d.box, max: Math.min(15, detail.maxLevel), place: true }] : [])], ctxBox: h.ctxBox, siteBox: h.siteBox, 
+  const warm = (t: TileId) => { for (const s of [heights, near, close]) void s.get(t) }
+  const common = { heights, detail, warm, zones: [...(m?.zones ?? []), ...(p?.zones ?? []), ...(d.box ? [{ id: 'base', box: d.box, max: Math.min(15, detail.maxLevel), place: true }] : [])], ctxBox: h.ctxBox, siteBox: h.siteBox, 
     // The regional photos are brighter than average here, so the site photo is matched to them.
     detailMean: d.mean * 0.8 }
   if (!bundled) {
-    const c = await json<PackManifest>(`${base}/colour.json`).catch(() => null)
+    const planet = c && new PackStore(`${base}/colour`, c, 40)
+    // The whole planet comes first on every visit, so don't wait for the map to be set up.
+    for (const x of [0, 1]) { void planet?.get({ z: 0, x, y: 0 }); void heights.get({ z: 0, x, y: 0 }) }
     const online = remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`)
     return {
       ...common, streaming: true, grayMean: g.mean,
-      colour: c ? firstOf(packed(new PackStore(`${base}/colour`, c, 40)), online) : online,
+      colour: planet ? firstOf(packed(planet), online) : online,
       gray: layered(near, ctxPhotos((t) => `${ESRI}/CTX1/MapServer/tile/${t.z}/${t.y}/${t.x}`, (t) => `${ESRI}/CTX/MapServer/tile/${t.z}/${t.y}/${t.x}`)),
       relief: planetHeights((t) => `${ESRI}/MDEM200M/ImageServer/tile/${t.z}/${t.y}/${t.x}`),
       levels: { site: 17, region: 13, planet: 12 },
     }
   }
-  const c = await json<ImageManifest>(`${base}/colour.json`)
+  if (!c) throw new Error('Couldn\'t load the planet map')
   const colour = packed(new PackStore(`${base}/colour`, c, 40))
   return {
     ...common, streaming: false, relief: null, colour, grayMean: g.mean,
