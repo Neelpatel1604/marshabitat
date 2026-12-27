@@ -5,15 +5,15 @@ relief valves, a cooling coil near the top, a caged ladder and a railed platform
 to a manifold, pumps and coolers in the middle, and filling hoses end on a stand at the north side.
 """
 from kit import *
-from objects.works import band, beacon, beam, bollard, cooler, exchanger, foot, lagged, manway, motor, nozzle, pump, sensor, shoe, tray
+from objects.works import band, beacon, beam, bollard, cooler, exchanger, foot, lagged, manway, motor, nozzle, pump, sensor, shoe, tray, lean, trim
 
 VIEWS = [("whole", (0, 0, 5), (.4, 1, .32), 42), ("top", (6, 4.4, 12), (-.5, 1, .45), 13), ("foot", (6, 4.4, 1.6), (-.6, 1, .25), 12), ("middle", (0, -1, 1.4), (.0, 1, .5), 14), ("fill", (0, 8.4, 1.2), (.5, 1, .35), 8), ("back", (0, 0, 5), (-.4, -1, .3), 42), ("between", (0, -3.6, 1.6), (.5, -1, .5), 11)]
 BUTTON = ("", (0, 0, 5.2), (.4, 1, .3), 46)
 G, R, LOW, TOP = .25, 2.7, 1.15, 12.15
 
 
-def clad(): return look("Cladding", (.72, .72, .71), "foil")
-def cold(): return look("Cold jacket", (.80, .80, .80), "foil")
+def clad(): return look("Cladding", (.72, .72, .71), "metal")
+def cold(): return look("Cold jacket", (.80, .80, .80), "metal")
 
 
 def tank(x, y, m, tag, sign, number_):
@@ -245,6 +245,7 @@ def filling():
 
 
 def tanks():
+    lean()
     mound(25, 21, .25, 17, tracks=[(-3, 10.2, 3, 10.2)])
     for x, y, m, tag, sign, k in ((-6, -4.4, blue(), "LO2", "oxygen", "1"), (6, -4.4, red(), "LCH4", "fire", "2"), (-6, 4.4, blue(), "LO2", "oxygen", "3"), (6, 4.4, red(), "LCH4", "fire", "4")):
         tank(x, y, m, tag, sign, k)
@@ -254,3 +255,4 @@ def tanks():
         crate((x, y, G), (1.0, .8, .7), look("Tool box", (.40, .06, .03)) if x > 0 else sand(), .1, "TOOLS")
     light_mast((0, 7.0, G), 7, (0, 1))
     light_mast((0, -8.6, G), 7, (0, 1))
+    trim()
