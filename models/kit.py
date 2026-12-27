@@ -1101,7 +1101,11 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0, tracks=(), stones=46)
     for i in range(stones if Q.level == 0 else stones // 4 if Q.level == 1 else 0):   # loose stones pushed to the edge
         x, y = rnd.choice(pts)
         r, out = math.hypot(x, y), rnd.uniform(-.8, 2.2)
-        rock((x + x / r * out * spread, y + y / r * out * spread, top - max(0, out) * .62 - .04), rnd.choice((.05, .07, .08, .11, .16, .26)), seed * 100 + i)
+        soft = max(0, min(1, out / 1.5))        # the same shape as the slope, so that no stone floats
+        q = out * spread + (hill(x * .8 + 40, y * .8) * .9 + hill(x * 2.1 + 40, y * 2.1) * .3) * soft
+        z = float(np.interp(out, [0] + [a for a, _ in levels], [top] + [b for _, b in levels])) + hill(x * 1.6, y * 1.6 + 9) * .2 * soft
+        size = rnd.choice((.05, .07, .08, .11, .16, .26))
+        rock((x + x / r * q, y + y / r * q, z - .04 - size * .15), size, seed * 100 + i)
 
 
 # ------------------------------------------------------------ Finishing
