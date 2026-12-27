@@ -17,3 +17,4 @@ data/raw/
 # Terrain pipeline working files and generated map tiles
 /data/
 public/tiles/
+__pycache__/
