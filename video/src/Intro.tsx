@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { AbsoluteFill, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import { END, SHOTS, SITE, type Line, type Shot } from './script'
 
-const INK = '#f8ece0', SOFT = '#d9bfa9', RUST = '#e2683f', DARK = '#1a100c'
+const INK = '#f8ece0', SOFT = '#d9bfa9', RUST = '#e2683f'
 const hold = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 const out = Easing.bezier(0.16, 1, 0.3, 1)
 const FONT = "'Overpass Variable', system-ui, sans-serif"
@@ -60,7 +60,7 @@ const App = ({ shot, children }: { shot: Shot; children: ReactNode }) => {
   return (
     <AbsoluteFill>
       {children}
-      <div style={{ position: 'absolute', left: tall ? 30 : '50%', right: tall ? 190 : undefined, top: tall ? 275 : 54, translate: `${tall ? '0px' : '-50%'} ${interpolate(frame, [5, 24], [-60, 0], { ...hold, easing: out })}px`, opacity: interpolate(frame, [5, 14, shot.length - 8, shot.length], [0, 1, 1, 0], hold), padding: tall ? '26px 34px 20px' : '22px 44px 16px', borderRadius: 22, background: INK, color: DARK, fontSize: tall ? 56 : 56, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1, whiteSpace: tall ? 'normal' : 'nowrap', textAlign: 'center', boxShadow: '0 12px 50px #0009' }}>{shot.app}</div>
+      <div style={{ position: 'absolute', left: tall ? 30 : '50%', right: tall ? 190 : undefined, top: tall ? 262 : 54, translate: `${tall ? '0px' : '-50%'} ${interpolate(frame, [5, 24], [-60, 0], { ...hold, easing: out })}px`, opacity: interpolate(frame, [5, 14, shot.length - 8, shot.length], [0, 1, 1, 0], hold), padding: tall ? '20px 28px 13px' : '22px 44px 16px', borderRadius: 22, background: '#a9482a', color: '#fff', fontSize: tall ? 54 : 56, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1, whiteSpace: tall ? 'normal' : 'nowrap', textAlign: 'center', boxShadow: '0 12px 50px #0009' }}>{shot.app}</div>
     </AbsoluteFill>
   )
 }
