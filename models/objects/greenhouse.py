@@ -39,20 +39,19 @@ def tunnel(cx, crop, rnd):
     for k in range(bays + 1):           # hoops: a pair of tubes with spacers at both ends of the tunnel
         y = Y0 + step * k
         r = .06 if k in (0, bays) else .042
-        sweep([(cx + x * .985, y, BASE + (z - BASE) * .985) for x, z in arc], r, alu(), 10)
+        sweep([(cx + x * .985, y, BASE + (z - BASE) * .985) for x, z in arc], r, alu(), 8)
         if Q.level == 0:
-            sweep([(cx + x * .93, y, BASE + (z - BASE) * .93) for x, z in arc[2:-2]], .02, alu(), 6)
+            sweep([(cx + x * .93, y, BASE + (z - BASE) * .93) for x, z in arc[2:-2]], .02, alu(), 5)
             for i in range(3, n - 2, 3):
                 x, z = arc[i]
                 tube("Spacer", (cx + x * .985, y, BASE + (z - BASE) * .985), (cx + x * .93, y, BASE + (z - BASE) * .93), .012, alu(), 5, caps=False)
             for s in (-1, 1):
-                box("Hoop shoe", (cx + s * R * .985, y, .58), (.16, .20, .34), iron(), .012)
-                for z in (.48, .68):
-                    bolt((cx + s * (R * .985 + .08), y, z), (s, 0, 0), .016)
-            sweep([(cx + x * 1.012, y, BASE + (z - BASE) * 1.012) for x, z in arc], .016, look("Rope", (.42, .20, .05), "cloth"), 6)
+                box("Hoop shoe", (cx + s * R * .985, y, .58), (.16, .20, .34), iron(), 0)
+                bolt((cx + s * (R * .985 + .08), y, .62), (s, 0, 0), .020)
+            sweep([(cx + x * 1.012, y, BASE + (z - BASE) * 1.012) for x, z in arc], .016, look("Rope", (.42, .20, .05), "cloth"), 4)
     for i in ([3, 7, 12, 17, 21] if Q.level == 0 else [round(n * q) for q in (.2, .5, .8)]):
         x, z = arc[i]
-        tube("Runner", (cx + x * .985, Y0, BASE + (z - BASE) * .985), (cx + x * .985, Y1, BASE + (z - BASE) * .985), .024, alu(), 6, caps=False)
+        tube("Runner", (cx + x * .985, Y0, BASE + (z - BASE) * .985), (cx + x * .985, Y1, BASE + (z - BASE) * .985), .024, alu(), 5, caps=False)
     for s in (-1, 1):
         box("Kerb", (cx + s * R, (Y0 + Y1) / 2, .36), (.34, Y1 - Y0, .46), pale(), .03)
         if Q.level == 0:
@@ -69,32 +68,33 @@ def tunnel(cx, crop, rnd):
         w = 1.12
         kind = crop[b % len(crop)]
         # A tray with raised walls, on legs, with roots growing in dark pads.
-        box("Tray", (cx + x, mid, .74), (w, L, .05), white(), .008)
+        box("Tray", (cx + x, mid, .74), (w, L, .05), white(), 0)
         for s in (-1, 1):
-            box("Tray wall", (cx + x + s * (w / 2 - .015), mid, .83), (.03, L, .18), white(), .006)
+            box("Tray wall", (cx + x + s * (w / 2 - .015), mid, .83), (.03, L, .18), white(), 0)
             box("Tray end", (cx + x, mid + s * (L / 2 - .015), .83), (w, .03, .18), white(), .006)
         box("Root pad", (cx + x, mid, .83), (w - .08, L - .08, .10), look("Root pad", (.055, .040, .030), "knit"), 0)
         for k in range(12 if Q.level == 0 else 5):
             y = Y0 + 1.1 + k * (L - .8) / (11 if Q.level == 0 else 4)
             for s in (-1, 1):
-                tube("Tray leg", (cx + x + s * .46, y, .27), (cx + x + s * .46, y, .73), .018, alu(), 6, caps=False)
-            box("Tray beam", (cx + x, y, .69), (w - .06, .04, .05), alu(), 0)
-        for s in (-1, 1):               # drip lines
-            tube("Water line", (cx + x + s * .20, Y0 + .8, .905), (cx + x + s * .20, Y1 - .8, .905), .010, dark(), 5, caps=False)
-        tube("Drain", (cx + x, Y0 + .6, .60), (cx + x, Y1 - .6, .57), .035, pale(), 8, caps=False)
+                tube("Tray leg", (cx + x + s * .46, y, .27), (cx + x + s * .46, y, .73), .018, alu(), 4, caps=False)
+            if Q.level == 0:
+                box("Tray beam", (cx + x, y, .69), (w - .06, .04, .05), alu(), 0)
+        for s in (-1, 1) if Q.level == 0 else ():      # drip lines
+            tube("Water line", (cx + x + s * .20, Y0 + .8, .905), (cx + x + s * .20, Y1 - .8, .905), .010, dark(), 4, caps=False)
+        tube("Drain", (cx + x, Y0 + .6, .60), (cx + x, Y1 - .6, .57), .035, pale(), 4, caps=False)
         high = {0: .34, 1: 1.05, 2: .52, 3: .62}[kind] * (.62 if side and kind == 1 else 1)
         gap = {0: .36, 1: .50, 2: .34, 3: .27}[kind] * (1, 1.7, 3.2)[Q.level]
         for row in (-.28, .28) if kind != 3 or Q.level else (-.36, -.12, .12, .36):
             for k in range(int((L - .5) / gap)):
                 y = Y0 + 1.0 + (k + rnd.uniform(.1, .9)) * gap
-                leafy((cx + x + row + rnd.uniform(-.05, .05), y, .87), high * rnd.uniform(.78, 1.12) * (1, 1.2, 1.5)[Q.level], kind, rnd, 5 if kind != 3 else 3, {0: 1.0, 1: .45, 2: .7, 3: .28}[kind])
+                leafy((cx + x + row + rnd.uniform(-.05, .05), y, .87), high * rnd.uniform(.78, 1.12) * (1, 1.2, 1.5)[Q.level], kind, rnd, 4 if kind in (0, 2) else 5 if kind == 1 else 3, {0: 1.0, 1: .45, 2: .7, 3: .28}[kind])
         if kind == 1 and Q.level == 0:  # strings and red fruit for the tall plants
             for k in range(20):
                 y = Y0 + 1.1 + k * (L - .9) / 19
                 for row in (-.28, .28):
                     tube("String", (cx + x + row, y, .9), (cx + x + row * .9, y, 2.5 if not side else 1.75), .003, white(), 4, caps=False)
-                for _ in range(3):
-                    ball((cx + x + rnd.uniform(-.4, .4), y + rnd.uniform(-.3, .3), .95 + rnd.uniform(.1, .7) * high), .032, look("Tomato", (.55, .035, .012), "gloss"), 8)
+                for _ in range(2):
+                    ball((cx + x + rnd.uniform(-.4, .4), y + rnd.uniform(-.3, .3), .95 + rnd.uniform(.1, .7) * high), .032, look("Tomato", (.55, .035, .012), "gloss"), 6)
     pink, day = look("Grow light", (1.0, .45, .78), glow=1.7), look("Grow light white", (1.0, .88, .76), glow=1.7)
     for x in (-2.35, -.95, .95, 2.35):  # light bars, hung on wires
         z = 2.75 if abs(x) < 2 else 2.0
@@ -135,12 +135,20 @@ def greenhouse():
     vessel((-13.6, 11.8, z), (13.6, 11.8, z), 1.95, [white(), rust()], 48, [(.17, .185), (.815, .83)], .3)
     for x in (-10.4, -7.0, -3.4, 3.4, 7.0, 10.4):
         along((x - .05, 11.8, z), (x + .05, 11.8, z), [(-.02, 1.94), (0, 2.02), (.10, 2.02), (.12, 1.94)], [pale()], 48)
-        bolts((x, 11.8, z), (1, 0, 0), 1.985, 40, .013, .07)
-    for x in (-12, -8.7, -5.2, 5.2, 8.7, 12):
-        porthole((x, 11.8 + 1.93, z + .30), (0, 1, .15), .40)
+        bolts((x, 11.8, z), (1, 0, 0), 1.985, 20, .015, .07)
+    for x in (-12, -9.45, -5.2, 5.2, 9.45, 12):
+        # The room behind the pane is drawn just outside the hull, so the window sits in a deep collar.
+        out = Vector((0, 1, .155)).normalized()
+        c = Vector((x, 11.8, z)) + out * (1.95 + .085)
+        along(c - out * .22, c, [(0, .50), (.10, .50), (.16, .56), (.23, .56), (.23, .50)], [pale()], 32)
+        porthole(c, out, .40)
     for s in (-1, 1):
         for i in range(2 if Q.level < 2 else 0):
             tube("Handrail", (s * 2.6, 11.8 + 1.45 * (1 if i else -1), z + 1.45), (s * 13, 11.8 + 1.45 * (1 if i else -1), z + 1.45), .022, yellow(), 8)
+            y = 1.45 * (1 if i else -1)
+            for k in range(8 if Q.level == 0 else 0):       # feet that hold the rail off the hull
+                x = s * (2.8 + k * 10 / 7)
+                tube("Rail foot", (x, 11.8 + y * .92, z + 1.33), (x, 11.8 + y, z + 1.45), .016, yellow(), 6, caps=False)
         for x in (4.6, 9.4, 12.2):
             saddle(s * x, 11.8, 1.3, z, 1.95, along_x=True)
         cable_run([(s * 2.0, 13.55, 1.2), (s * 13.0, 13.55, 1.2)], 3, .022)
@@ -156,7 +164,7 @@ def greenhouse():
     # Water and plant food behind: tanks with level glasses, pumps, valves and pipes to every tunnel.
     for s in (-1, 1):
         x = s * 4.7
-        vessel((x, -15.6, .55), (x, -15.6, 3.6), .85, [white(), blue()], 36, [(.42, .62)], .4)
+        vessel((x, -15.6, .55), (x, -15.6, 3.6), .85, [white(), blue()], 32, [(.42, .62)], .4)
         for i in range(4):
             a = TAU * (i + .5) / 4
             tube("Tank leg", (x + .72 * math.cos(a), -15.6 + .72 * math.sin(a), .2), (x + .72 * math.cos(a), -15.6 + .72 * math.sin(a), 1.0), .05, grey(), 10)
