@@ -1,6 +1,8 @@
 // Copies public/tiles to the Cloudflare R2 bucket. See docs/r2.md.
 //   node scripts/upload-tiles.mjs                 says what would be sent, and sends nothing
 //   node scripts/upload-tiles.mjs --go            sends it. Run it again to carry on after a stop
+// A changed file is sent under a new name, so the website keeps working with the old one. The new names go in
+// src/tile-names.json: commit that file, and the next version of the app uses the new files.
 //   node scripts/upload-tiles.mjs --check <url>   compares the website with this computer. The address ends in /tiles
 // Other options: --from <folder>, --bucket <name>.
 // Log in first with `npx wrangler login`. This script never sees or asks for a key.
@@ -12,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const NAMES = path.join(ROOT, 'src', 'tile-names.json')
 /** How each kind of file is sent. The lists go last, so the app never sees a list of files that aren't there yet. */
 export const KINDS = [
   { end: '.bin', type: 'application/octet-stream', cache: 'public, max-age=86400' },
@@ -31,9 +34,19 @@ export function pause(sent, n, now) {
   return WINDOW
 }
 
+/** The start of a file's fingerprint, as used in its name. */
+const short = (f) => f.md5.slice(0, 10)
+const renamed = (f) => ({ ...f, name: f.key.replace(/\.(\w+)$/, `.${short(f)}.$1`) })
+
+/** Gives each file its name in the bucket: its own if the bucket has exactly that file, else one with its fingerprint. Nothing is ever overwritten. */
+export const named = (files, sent) => files.map((f) => (sent[f.key] === f.md5 ? { ...f, name: f.key } : renamed(f)))
+
+/** The new names, for the app. See src/tiles.ts. */
+export const newNames = (files) => Object.fromEntries(files.filter((f) => f.name !== f.key).map((f) => [f.key, short(f)]))
+
 /** Files that aren't in the record of what was sent, in batches of one kind. */
 export function batches(files, sent) {
-  const todo = files.filter((f) => sent[f.key] !== f.md5)
+  const todo = files.filter((f) => sent[f.name] !== f.md5)
   return KINDS.flatMap((kind) => {
     const own = todo.filter((f) => f.key.endsWith(kind.end)), out = []
     for (let i = 0; i < own.length; i += BATCH) out.push({ kind, files: own.slice(i, i + BATCH) })
@@ -90,7 +103,7 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
   let done = 0
   try {
     for (const { kind, files } of todo) {
-      fs.writeFileSync(listFile, JSON.stringify(files.map((f) => ({ key: f.key, file: f.file }))))
+      fs.writeFileSync(listFile, JSON.stringify(files.map((f) => ({ key: f.name, file: f.file }))))
       for (let turn = 1; ; turn++) {
         const ms = pause(past, files.length, Date.now())
         if (ms) { console.log(`  waiting ${Math.ceil(ms / 1000)} s, to stay under Cloudflare's limit`); await sleep(ms) }
@@ -108,7 +121,7 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
         console.log(`  ${lost ? 'the connection broke' : 'that batch failed'}, trying again in ${rest / 1000} s`)
         await sleep(rest)
       }
-      for (const f of files) sent[f.key] = f.md5
+      for (const f of files) sent[f.name] = f.md5
       save()
       done += files.length
       console.log(`  ${done} of ${total} files sent, ${((Date.now() - began) / 60_000).toFixed(1)} min`)
@@ -123,13 +136,16 @@ export async function compare(files, url, sent) {
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let f; (f = queue.shift()); ) {
       const kind = KINDS.find((k) => f.key.endsWith(k.end))
-      const r = await fetch(`${base}/${f.key}`, { method: 'HEAD', headers: { Origin: 'http://localhost:5173' } }).catch((e) => ({ ok: false, status: e.cause?.code ?? e.message }))
+      const r = await fetch(`${base}/${f.name}`, { method: 'HEAD', headers: { Origin: 'http://localhost:5173' } }).catch((e) => ({ ok: false, status: e.cause?.code ?? e.message }))
       if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: `npm run dev` will not be able to read the files. Look at DEV in cloudflare/worker.js.')
       if (r.ok && !r.headers.get('content-type')?.startsWith(kind.type)) odd.add(`${kind.end} files have the type ${r.headers.get('content-type')}, not ${kind.type}.`)
       if (r.ok && r.headers.get('cache-control') !== kind.cache) odd.add(`${kind.end} files have the cache time "${r.headers.get('cache-control')}", not "${kind.cache}".`)
       // R2's ETag is the MD5 of the file, for files sent in one piece like these.
-      if (r.ok && r.headers.get('etag')?.replace(/^W\/|"/g, '') === f.md5) sent[f.key] = f.md5
-      else { delete sent[f.key]; wrong.push(`${f.key} (${r.ok ? 'different' : r.status})`) }
+      const there = r.ok && r.headers.get('etag')?.replace(/^W\/|"/g, '')
+      if (there) sent[f.name] = there
+      // A broken connection says nothing about the file, so the record stays.
+      else if (r.status === 404) delete sent[f.name]
+      if (there !== f.md5) { wrong.push(`${f.key} (${r.ok ? 'different' : r.status})`) }
     }
   }))
   return { wrong, odd: [...odd] }
@@ -146,11 +162,13 @@ async function main(args) {
   const save = () => { fs.mkdirSync(path.dirname(record), { recursive: true }); fs.writeFileSync(`${record}.part`, JSON.stringify(sent)); fs.renameSync(`${record}.part`, record) }
 
   const { files, odd } = await list(dir)
+  const own = bucket === 'mars-tiles' && dir === path.join(ROOT, 'public', 'tiles')
+  const names = own ? JSON.parse(fs.readFileSync(NAMES, 'utf8')) : {}
   console.log(`${dir}: ${files.length} files, ${mb(sum(files))}`)
   if (odd.length) console.log(`Left out, not map files: ${odd.slice(0, 5).join(', ')}${odd.length > 5 ? ` and ${odd.length - 5} more` : ''}`)
 
   if (url) {
-    const r = await compare(files, url, sent)
+    const r = await compare(files.map((f) => (names[f.key] ? renamed(f) : { ...f, name: f.key })), url, sent)
     save()
     for (const o of r.odd) console.log(o)
     if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, Cloudflare may still hold old copies for up to a day.`)
@@ -158,15 +176,21 @@ async function main(args) {
     return !r.wrong.length && !r.odd.length
   }
 
-  const todo = batches(files, sent), due = todo.flatMap((b) => b.files)
+  const all = named(files, sent), todo = batches(all, sent), due = todo.flatMap((b) => b.files)
   console.log(`To send to ${bucket}: ${due.length} files, ${mb(sum(due))}. Already sent: ${files.length - due.length}.`)
   table(due)
-  const here = new Set(files.map((f) => f.key)), old = Object.keys(sent).filter((k) => !here.has(k))
-  if (old.length) console.log(`${old.length} files were sent before and are no longer here. They stay in the bucket and do no harm.`)
-  if (!due.length) return true
+  const here = new Set(all.map((f) => f.name)), old = Object.keys(sent).filter((k) => !here.has(k))
+  if (old.length) console.log(`${old.length} files were sent before and are not used by the new map. They stay in the bucket, for the version of the app that is online now.`)
+  // Written only once every file is there, so the app is never told about a file that isn't.
+  const text = `${JSON.stringify(newNames(all), null, 1)}\n`, note = () => {
+    if (!own || text === `${JSON.stringify(names, null, 1)}\n`) return
+    fs.writeFileSync(NAMES, text)
+    console.log('The new names are in src/tile-names.json. Commit it: the website uses the new files once that is merged.')
+  }
+  if (!due.length) { if (args.includes('--go')) note(); return true }
   if (!args.includes('--go')) { console.log('Nothing was sent. Add --go to send.'); return true }
   const ok = await upload(todo, bucket, sent, save)
-  if (ok) console.log('Done.')
+  if (ok) { console.log('Done.'); note() }
   return ok
 }
 

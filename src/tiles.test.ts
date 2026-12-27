@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openSources } from './mars/sources'
-import { tilesUrl } from './tiles'
+import { onlineName, tilesUrl } from './tiles'
 
 describe('tile address', () => {
   const VITE_TILES = 'cloud'
@@ -19,6 +19,15 @@ describe('tile address', () => {
   })
   it('never sends the phone version to another server', () => {
     expect(tilesUrl({ VITE_BUNDLED: '1', VITE_TILES, VITE_TILES_URL: 'https://tiles.example.com' })).toBe('./tiles')
+  })
+})
+
+describe('names of changed map files', () => {
+  const names = { 'detail.json': 'abc', 'sites/height/1-2-3.bin': 'def' }
+  it('puts the fingerprint in the name of a changed file only', () => {
+    expect(onlineName('./tiles/detail.json', './tiles', names)).toBe('./tiles/detail.abc.json')
+    expect(onlineName('https://a.b/tiles/sites/height/1-2-3.bin', 'https://a.b/tiles', names)).toBe('https://a.b/tiles/sites/height/1-2-3.def.bin')
+    expect(onlineName('./tiles/height/1-2-3.bin', './tiles', names)).toBe('./tiles/height/1-2-3.bin')
   })
 })
 

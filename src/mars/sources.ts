@@ -1,5 +1,5 @@
 import type { Box, TileId } from './geo'
-import { TILES } from '../tiles'
+import { TILES, tileFile } from '../tiles'
 import { tileKey } from './geo'
 import { CELLS, SIDE } from './heights'
 import { decodeLerc } from './lerc'
@@ -270,7 +270,7 @@ type ImageManifest = PackManifest & { mean: number; box?: Box }
 type SitesManifest = { zones: Zone[]; height: PackManifest; gray?: PackManifest; detail: PackManifest }
 
 async function json<T>(url: string): Promise<T> {
-  const r = await fetch(url)
+  const r = await fetch(tileFile(url))
   if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`)
   return r.json()
 }

@@ -31,11 +31,17 @@ node scripts/upload-tiles.mjs --check https://marshabitat.YOUR-NAME.workers.dev/
 ## Update it
 
 - **The app changed:** `npm run deploy` again.
-- **Map tiles changed:** `node scripts/upload-tiles.mjs --go`. No deploy needed. Visitors can see the old tiles for up to a day.
+- **Map tiles changed:** in this order:
+  1. Finish building the tiles.
+  2. `node scripts/upload-tiles.mjs --go`. It sends only what changed, and the site that is online doesn't change yet.
+  3. Commit `src/tile-names.json`, which step 2 wrote.
+  4. Merge or deploy. The new app and the new tiles go online together.
+
+A changed file is sent under a new name, such as `detail/11-68-285.1a2b3c4d5e.bin`, and the old one stays. So visitors never get a mix of old and new tiles, although browsers keep each tile for a day. If you forget step 3, the site keeps showing the old map.
 
 ## Undo
 
-- **Go back to the version before:** `npx wrangler rollback`. This doesn't bring back old map tiles.
+- **Go back to the version before:** `npx wrangler rollback`. It brings its own map tiles back too.
 - **Take the site offline:** `npx wrangler delete`. The bucket and its tiles stay.
 
 ## Work on your laptop: local or cloud
@@ -68,6 +74,7 @@ Cloudflare says `workers.dev` addresses are for hobby projects, and [recommends 
 - **Files:** `cloudflare/worker.js` and `wrangler.jsonc`. Only `/tiles/*` runs the Worker.
 - **Try it locally:** `npm run build:hosted`, then `npx wrangler dev --local`. That uses an empty local bucket, so fill it first with `npx wrangler r2 object put mars-tiles/height.json --local --file public/tiles/height.json`, and so on for each tile you need.
 - **Check without sending:** `npx wrangler deploy --dry-run`.
+- **Names of changed tiles:** `src/tiles.ts` reads `src/tile-names.json` in every online build and with `VITE_TILES=cloud`. `npm run dev` with local tiles and the phone version use the plain names.
 - **Build settings:** `.env.hosted` sets `VITE_TILES=local` and wins over `.env.local`.
 - **Other websites** can't read the tiles from their pages. Only `localhost:5173` and `127.0.0.1:5173` get a CORS header, added after the cache.
 - **Cloudflare's cache:** its [Cache API page](https://developers.cloudflare.com/workers/runtime-apis/cache/) promises a working cache on custom domains and doesn't say so for `workers.dev`. Assume every tile there is a bucket read. A cached tile still counts as a Worker request.

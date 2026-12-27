@@ -1,4 +1,5 @@
 import type { TileId } from './geo'
+import { tileFile } from '../tiles'
 import { tileKey } from './geo'
 
 export type Band = [lowest: number, highest: number, key: number]
@@ -39,7 +40,7 @@ export class PackStore {
     if (!name || !this.names.has(name)) return null
     let p = this.cache.get(name)
     if (!p) {
-      p = fetch(`${this.base}/${name}.bin`)
+      p = fetch(tileFile(`${this.base}/${name}.bin`))
         .then((r) => {
           if (!r.ok) throw new Error(`Map file ${name}: ${r.status}`)
           return r.arrayBuffer()
