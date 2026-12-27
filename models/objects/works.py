@@ -1,4 +1,6 @@
 """Plant fittings that the power and supply objects share: beams, lagged pipes, pumps, nozzles, sensors and cable trays."""
+import time
+
 from kit import *
 
 
@@ -7,6 +9,8 @@ def beam(a, b, w, h, mat, bevel=None):
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
     s = frame(d)[0]
+    if bevel is None and min(w, h) < .10:
+        bevel = 0
     o = box("Beam", (0, 0, 0), (w, (b - a).length, h), mat, bevel)
     o.matrix_world = Matrix.Translation((a + b) / 2) @ Matrix((s, d, s.cross(d))).transposed().to_4x4()
     return o
@@ -28,13 +32,14 @@ def girder(a, b, w, h, mat, t=.014):
 def foot(x, y, z, mat=None, size=.36, gusset=True):
     """A base plate with four anchor bolts, nuts and grout below it."""
     m = mat or grey()
-    box("Grout", (x, y, z + .01), (size + .10, size + .10, .05), pale(), .01)
-    box("Base plate", (x, y, z + .045), (size, size, .025), m, .003)
+    box("Grout", (x, y, z + .01), (size + .10, size + .10, .05), pale(), 0)
+    box("Base plate", (x, y, z + .045), (size, size, .025), m, 0)
     for a in (-1, 1):
         for b in (-1, 1):
             q = Vector((x + a * size * .38, y + b * size * .38, z + .055))
             if not small(.12):
-                along(q, q + Vector((0, 0, .07)), [(0, .024), (.022, .024), (.024, .012), (.07, .012), (.07, 0)], [steel()], 6, angle=20)
+                along(q, q + Vector((0, 0, 1)), [(0, .024), (.022, .024), (.022, 0)], [steel()], 6, angle=20)
+                along(q, q + Vector((0, 0, 1)), [(.02, .012), (.07, .012), (.07, 0)], [steel()], 4)
     if gusset and Q.level == 0:
         for a in range(4):
             u = Vector((math.cos(a * TAU / 4), math.sin(a * TAU / 4), 0))
@@ -54,12 +59,13 @@ def band(c, d, r, wide=.04, high=.008, mat=None, seg=20):
     if Q.level and high < .015:
         return
     c, d = Vector(c), Vector(d).normalized()
-    along(c - d * wide / 2, c + d * wide / 2, [(0, r - .002), (.003, r + high), (wide - .003, r + high), (wide, r - .002)], [mat or steel()], seg)
+    thin = high <= .008                 # a thin strap is only a low ridge
+    along(c - d * wide / 2, c + d * wide / 2, [(0, r - .002), (wide / 2, r + high), (wide, r - .002)] if thin else [(0, r - .002), (.003, r + high), (wide - .003, r + high), (wide, r - .002)], [mat or steel()], seg)
 
 
 def lagged(points, r, mat=None, bend=None, step=.95, bands=True):
     """A pipe wrapped in insulation and thin metal cladding, with a strap at every joint."""
-    m = mat or look("Cladding", (.70, .70, .69), "foil")
+    m = mat or look("Cladding", (.70, .70, .69), "metal")
     pipe(points, r, m, 14, bend or r * 3)
     if not bands or Q.level:
         return
@@ -213,7 +219,7 @@ def tray(a, b, wide=.4, n=7, seed=1, posts=None, z0=.25):
     for i in range(n):
         o = (i - (n - 1) / 2) * wide * .86 / max(n, 1)
         r = rnd.uniform(.010, .024) if Q.level == 0 else wide * .16
-        k = max(2, round(L / .9))
+        k = max(2, round(L / 1.4))
         pts = [a + d * L * j / k + s * (o + rnd.uniform(-.012, .012)) + Vector((0, 0, r - .028)) for j in range(k + 1)]
         sweep(pts, r, mats[rnd.randrange(5)], 6)
     for q in posts or ():
@@ -270,3 +276,127 @@ def cooler(c, size, n, turn=0.0, mat=None):
                 along((q * (w / 2 + .3), s * d * .44, -.36), (q * (w / 2 + .4), s * d * .44, -.36), [(0, .13), (.03, .13), (.03, 0)], [iron()], 16)
             beam((-w / 2 - .1, s * d * .30, -.03), (w / 2 + .1, s * d * .30, -.03), .08, .06, grey())
     place(g.objs, c, turn)
+
+
+# ------------------------------------------------------------ Saving triangles
+CLEAR = {"glass", "film", "grate", "decal", "leaf"}     # what lies behind these can be seen
+
+
+def flat_caps(part):
+    """Round parts close their flat ends with a ring of quads to a tiny hole. One flat face looks the same."""
+    v, f = part.v, part.f
+    if part.name.startswith(("Hose", "Shelter")) or len(f) < 6 or len(f[0]) != 4:
+        return
+    n = f[0][3]                         # corners in each ring
+    if n < 3 or len(v) % n or f[0] != (0, 1, n + 1, n) or len(f) != len(v) - n:
+        return
+    rows, drop, more = len(v) // n, set(), []
+    for tip, rim, k in ((0, 1, 0), (rows - 1, rows - 2, rows - 2)):
+        a, b = v[tip * n:tip * n + n], v[rim * n:rim * n + n]
+        if rows < 3 or np.ptp(a, 0).max() > .004 or abs(b[:, 2] - a[0, 2]).max() > 1e-6:
+            continue
+        ring = list(range(rim * n, rim * n + n))
+        ids = range(k * n, k * n + n)
+        if part.m and len({part.m[i] for i in ids}) > 1:
+            continue
+        drop.update(ids)
+        more.append((tuple(ring[::-1] if k == 0 else ring), k * n))
+    if not more:
+        return
+    keep = [i for i in range(len(f)) if i not in drop]
+    part.f = [f[i] for i in keep] + [q for q, _ in more]
+    for key in ("m", "wear"):
+        old = getattr(part, key)
+        if old:
+            setattr(part, key, [old[i] for i in keep] + [old[i] for _, i in more])
+    if part.uv:
+        part.uv = [part.uv[i] for i in keep] + [[tuple(v[j][:2]) for j in q] for q, _ in more]
+
+
+def seen_from():
+    """Directions spread evenly over a ball."""
+    n, g = 44, math.pi * (3 - math.sqrt(5))
+    return [Vector((math.sqrt(1 - z * z) * math.cos(g * i), math.sqrt(1 - z * z) * math.sin(g * i), z)) for i, z in ((i, 1 - (2 * i + 1) / n) for i in range(n))]
+
+
+def trim(near=.25):
+    """Leaves out faces that nobody can see: buried ends, backs of plates and undersides that rest on something.
+
+    From many spots on each face it looks in all directions. A face stays when one look gets out into the open,
+    or reaches the front of something at least near metres away.
+    """
+    from mathutils.bvhtree import BVHTree
+    for p in PARTS:
+        flat_caps(p)
+    V, F, base, world = [], [], 0, []
+    for p in PARTS:
+        q = p.points()
+        world.append(q)
+        for i, face in enumerate(p.f):
+            if p.mats[p.m[i] if p.m else 0].kind not in CLEAR:
+                k = [base + j for j in face]
+                F.append(k[::-1] if p.flip else k)
+        V += q.tolist()
+        base += len(q)
+    tree, looks = BVHTree.FromPolygons(V, F), seen_from()
+    gone = total = 0
+    ray, start = tree.ray_cast, time.time()
+
+    def open_(c, n):
+        c = c + n * .002
+        low = -.4 if c.z < 3 else -.95  # nobody looks up from under the ground
+        for d in (n, *looks):
+            if d.z < low or d.dot(n) < .05:
+                continue
+            _, m, _, far = ray(c, d, 3)
+            if far is None or (far > near and m.dot(d) < 0):
+                return True
+        return False
+
+    for p, q in zip(PARTS, world):
+        keep, area = [], np.zeros((len(p.f), 3))
+        for k in {len(face) for face in p.f}:       # the direction of every face, all of one size at a time
+            ids = [i for i, face in enumerate(p.f) if len(face) == k]
+            a = q[np.array([p.f[i] for i in ids])]
+            area[ids] = np.cross(a, np.roll(a, -1, 1)).sum(1)
+        for i, face in enumerate(p.f):
+            total += 1
+            a = q[list(face)]
+            n = area[i]
+            size = math.sqrt(n @ n)
+            if size < 1e-12 or p.mats[p.m[i] if p.m else 0].kind in ("soil", *CLEAR):
+                keep.append(i)
+                continue
+            n = Vector(n / size * (-1 if p.flip else 1))
+            mid = a.mean(0)
+            if open_(Vector(mid), n):
+                keep.append(i)
+                continue
+            wide = np.linalg.norm(a - mid, axis=1).max()
+            if len(a) == 4:
+                k, h = (min(24, 2 + int(math.dist(a[0], e) / .15)) for e in (a[1], a[3]))
+                s, r = np.meshgrid((np.arange(k) + .5) / k, (np.arange(h) + .5) / h)
+                s, r = s.reshape(-1, 1), r.reshape(-1, 1)
+                spots = (a[0] * (1 - s) + a[1] * s) * (1 - r) + (a[3] * (1 - s) + a[2] * s) * r
+            elif wide < .5:
+                spots = np.concatenate([mid + (a - mid) * r for r in (.45, .92)])
+            else:
+                keep.append(i)          # a large odd shape: leave it alone
+                continue
+            if any(open_(Vector(s), n) for s in spots.tolist()):
+                keep.append(i)
+        if len(keep) < len(p.f):
+            gone += len(p.f) - len(keep)
+            p.m = [p.m[i] for i in keep] if p.m else p.m
+            p.uv = [p.uv[i] for i in keep] if p.uv else p.uv
+            p.wear = [p.wear[i] for i in keep] if p.wear else p.wear
+            p.f = [p.f[i] for i in keep]
+    PARTS[:] = [p for p in PARTS if len(p.f)]
+    print(f"TRIM {gone} of {total} faces hidden, {sum(len(f) - 2 for p in PARTS for f in p.f)} triangles left, {time.time() - start:.0f} s", flush=True)
+
+
+def lean(off=.003):
+    """Call this first in a large object: thin round parts get no more sides than the eye can tell apart."""
+    Q.off = off * (1, 3.5, 10)[Q.level]
+    if Q.level == 0:
+        Q.size = 1.6                    # long pipes and beams are cut into fewer lengths for the baked light
