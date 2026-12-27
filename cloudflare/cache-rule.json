@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "description": "Mars tiles: follow the cache times set on each file",
+      "expression": "(http.host eq \"tiles.example.com\")",
+      "action": "set_cache_settings",
+      "action_parameters": {
+        "cache": true,
+        "edge_ttl": { "mode": "respect_origin" },
+        "browser_ttl": { "mode": "respect_origin" }
+      }
+    }
+  ]
+}
