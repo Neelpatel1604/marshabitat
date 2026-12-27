@@ -75,7 +75,7 @@ def cloth_cover():
         y = Y0 + BAY * k
 
         def panel(u, v, y=y, k=k): return arch(math.pi * u, y + BAY * v, dip(u, v, k))
-        sheet("Shelter cloth", panel, 56, 12, mats[k % 2], .014, 70).flip = True
+        sheet("Shelter cloth", panel, 56, 12, mats[k % 2], .014, 70)
     for k in range(BAYS + 1):
         y = Y0 + BAY * k
         n = 44
