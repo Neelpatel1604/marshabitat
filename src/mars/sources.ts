@@ -164,7 +164,7 @@ function planetHeights(url: (t: TileId) => string): Relief {
     const n = 2 ** (z + 1), id = { z, x: ((x % n) + n) % n, y }, key = tileKey(id)
     let p = kept.get(key)
     if (!p) {
-      p = fetch(url(id), { signal: AbortSignal.timeout(20000) }).then(async (r) => {
+      p = fetch(url(id), { signal: AbortSignal.timeout(20000), priority: 'high' }).then(async (r) => {
         if (!r.ok) throw new Error(`Heights ${r.status}`)
         const b = await r.arrayBuffer()
         // A few of these files are damaged on the server. The level above is used there.
@@ -246,6 +246,11 @@ function packed(store: Store): ImageSource {
   }
 }
 
+/** Our own copy where there is one, else the online map. */
+function firstOf(own: ImageSource, online: ImageSource): ImageSource {
+  return { minLevel: online.minLevel, maxLevel: online.maxLevel, load: async (t) => (await own.load(t)) ?? online.load(t) }
+}
+
 type HeightManifest = PackManifest & { ctxBox: Box; siteBox: Box }
 type ImageManifest = PackManifest & { mean: number; box?: Box }
 type SitesManifest = { zones: Zone[]; height: PackManifest; gray?: PackManifest; detail: PackManifest }
@@ -276,9 +281,11 @@ export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1'
     // The regional photos are brighter than average here, so the site photo is matched to them.
     detailMean: d.mean * 0.8 }
   if (!bundled) {
+    const c = await json<PackManifest>(`${base}/colour.json`).catch(() => null)
+    const online = remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`)
     return {
       ...common, streaming: true, grayMean: g.mean,
-      colour: remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`),
+      colour: c ? firstOf(packed(new PackStore(`${base}/colour`, c, 40)), online) : online,
       gray: layered(near, ctxPhotos((t) => `${ESRI}/CTX1/MapServer/tile/${t.z}/${t.y}/${t.x}`, (t) => `${ESRI}/CTX/MapServer/tile/${t.z}/${t.y}/${t.x}`)),
       relief: planetHeights((t) => `${ESRI}/MDEM200M/ImageServer/tile/${t.z}/${t.y}/${t.x}`),
       levels: { site: 17, region: 13, planet: 12 },
