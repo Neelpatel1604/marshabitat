@@ -1,0 +1,169 @@
+// Copies public/tiles to the Cloudflare R2 bucket. See docs/r2.md.
+//   node scripts/upload-tiles.mjs                 says what would be sent, and sends nothing
+//   node scripts/upload-tiles.mjs --go            sends it. Run it again to carry on after a stop
+//   node scripts/upload-tiles.mjs --check <url>   compares the public address with this computer
+// Other options: --from <folder>, --bucket <name>.
+// Log in first with `npx wrangler login`. This script never sees or asks for a key.
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+/** How each kind of file is sent. The lists go last, so the app never sees a list of files that aren't there yet. */
+export const KINDS = [
+  { end: '.bin', type: 'application/octet-stream', cache: 'public, max-age=86400' },
+  { end: '.json', type: 'application/json', cache: 'public, max-age=300' },
+]
+export const BATCH = 100
+// Cloudflare blocks an account for five minutes after 1,200 requests in five minutes. This leaves room for the dashboard.
+export const LIMIT = 1000, WINDOW = 5 * 60_000
+
+/** Milliseconds to wait before sending `n` more files, given earlier batches as [time, files]. */
+export function pause(sent, n, now) {
+  let free = LIMIT - sent.filter(([t]) => t > now - WINDOW).reduce((a, [, k]) => a + k, 0)
+  if (free >= n) return 0
+  for (const [t, k] of sent) if (t > now - WINDOW && (free += k) >= n) return t + WINDOW - now
+  return WINDOW
+}
+
+/** Files that aren't in the record of what was sent, in batches of one kind. */
+export function batches(files, sent) {
+  const todo = files.filter((f) => sent[f.key] !== f.md5)
+  return KINDS.flatMap((kind) => {
+    const own = todo.filter((f) => f.key.endsWith(kind.end)), out = []
+    for (let i = 0; i < own.length; i += BATCH) out.push({ kind, files: own.slice(i, i + BATCH) })
+    return out
+  })
+}
+
+const md5 = async (file) => {
+  const h = createHash('md5')
+  for await (const part of fs.createReadStream(file)) h.update(part)
+  return h.digest('hex')
+}
+
+/** Every tile file with its size and fingerprint. Folders ending in .new are half-built, so they are left out. */
+export async function list(dir) {
+  const files = [], odd = []
+  for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue
+    const file = path.join(e.parentPath, e.name), key = path.relative(dir, file).split(path.sep).join('/')
+    if (/\.new\//.test(key)) continue
+    if (!KINDS.some((k) => key.endsWith(k.end)) || !/^[\w./-]+$/.test(key)) { odd.push(key); continue }
+    files.push({ key, file, size: fs.statSync(file).size, md5: await md5(file) })
+  }
+  return { files: files.sort((a, b) => (a.key < b.key ? -1 : 1)), odd }
+}
+
+const sum = (files) => files.reduce((a, f) => a + f.size, 0)
+const mb = (n) => (n < 1e6 ? `${(n / 1e3).toFixed(1)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`)
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function table(files) {
+  const by = new Map()
+  for (const f of files) { const d = f.key.includes('/') ? path.posix.dirname(f.key) : '(lists)'; by.set(d, [...(by.get(d) ?? []), f]) }
+  for (const [d, fs] of by) console.log(`  ${d.padEnd(16)} ${String(fs.length).padStart(6)} files  ${mb(sum(fs)).padStart(9)}`)
+}
+
+/** Runs wrangler, shows what it says, and gives back whether it worked. */
+function wrangler(args) {
+  return new Promise((done) => {
+    const p = spawn(['npx', '--yes', 'wrangler', ...args].map((a) => `"${a}"`).join(' '), { shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+    let text = ''
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text = (text + d).slice(-20000) })
+    p.on('error', (e) => done({ ok: false, text: e.message }))
+    p.on('close', (code) => done({ ok: code === 0, text }))
+  })
+}
+
+/** Sends each batch, and notes it as sent only once it worked. `run` is wrangler, except in the tests. */
+export async function upload(todo, bucket, sent, save, run = wrangler, sleep = wait) {
+  const total = todo.reduce((a, b) => a + b.files.length, 0), began = Date.now(), past = []
+  const listFile = path.join(os.tmpdir(), `r2-batch-${process.pid}.json`)
+  let done = 0
+  try {
+    for (const { kind, files } of todo) {
+      fs.writeFileSync(listFile, JSON.stringify(files.map((f) => ({ key: f.key, file: f.file }))))
+      for (let turn = 1; ; turn++) {
+        const ms = pause(past, files.length, Date.now())
+        if (ms) { console.log(`  waiting ${Math.ceil(ms / 1000)} s, to stay under Cloudflare's limit`); await sleep(ms) }
+        const r = await run(['r2', 'bulk', 'put', bucket, '--filename', listFile, '--content-type', kind.type, '--cache-control', kind.cache, '--concurrency', '6', '--remote', '--force'])
+        past.push([Date.now(), files.length])
+        if (r.ok) break
+        console.log(r.text.trim().split('\n').slice(-12).join('\n'))
+        if (turn === 3 || /not (logged in|authenticated)|wrangler login|does not exist|more than one account|CLOUDFLARE_ACCOUNT_ID/i.test(r.text)) {
+          console.log(`\nStopped after ${done} of ${total} files. Fix what it says above, then run the same command to carry on.`)
+          return false
+        }
+        const busy = /\b429\b|too many requests/i.test(r.text)
+        console.log(`  that batch failed, trying again in ${busy ? '5 minutes' : '15 seconds'}`)
+        await sleep(busy ? WINDOW : 15_000)
+      }
+      for (const f of files) sent[f.key] = f.md5
+      save()
+      done += files.length
+      console.log(`  ${done} of ${total} files sent, ${((Date.now() - began) / 60_000).toFixed(1)} min`)
+    }
+  } finally { fs.rmSync(listFile, { force: true }) }
+  return true
+}
+
+/** Asks the public address about every file, without downloading it. */
+export async function compare(files, url, sent) {
+  const base = url.replace(/\/+$/, ''), wrong = [], odd = new Set(), queue = [...files]
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let f; (f = queue.shift()); ) {
+      const kind = KINDS.find((k) => f.key.endsWith(k.end))
+      const r = await fetch(`${base}/${f.key}`, { method: 'HEAD', headers: { Origin: 'http://localhost:5173' } }).catch((e) => ({ ok: false, status: e.cause?.code ?? e.message }))
+      if (r.ok && !r.headers.get('access-control-allow-origin')) odd.add('No CORS header: the app will not be able to read the files. Set cloudflare/cors.json.')
+      if (r.ok && !r.headers.get('content-type')?.startsWith(kind.type)) odd.add(`${kind.end} files have the type ${r.headers.get('content-type')}, not ${kind.type}.`)
+      if (r.ok && r.headers.get('cache-control') !== kind.cache) odd.add(`${kind.end} files have the cache time "${r.headers.get('cache-control')}", not "${kind.cache}".`)
+      // R2's ETag is the MD5 of the file, for files sent in one piece like these.
+      if (r.ok && r.headers.get('etag')?.replace(/^W\/|"/g, '') === f.md5) sent[f.key] = f.md5
+      else { delete sent[f.key]; wrong.push(`${f.key} (${r.ok ? 'different' : r.status})`) }
+    }
+  }))
+  return { wrong, odd: [...odd] }
+}
+
+async function main(args) {
+  const option = (name, or) => { const i = args.indexOf(name); if (i < 0) return or; if (!args[i + 1]) throw new Error(`${name} needs a value`); return args[i + 1] }
+  const dir = path.resolve(option('--from', path.join(ROOT, 'public', 'tiles'))), bucket = option('--bucket', 'mars-tiles'), url = option('--check')
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error(`"${bucket}" can't be a bucket name`)
+  if (!fs.existsSync(dir)) throw new Error(`There is no folder ${dir}`)
+  // The record is only a note on this computer. --check puts it right from the bucket itself.
+  const record = path.join(ROOT, 'data', `r2-sent-${bucket}.json`)
+  const sent = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, 'utf8')) : {}
+  const save = () => { fs.mkdirSync(path.dirname(record), { recursive: true }); fs.writeFileSync(`${record}.part`, JSON.stringify(sent)); fs.renameSync(`${record}.part`, record) }
+
+  const { files, odd } = await list(dir)
+  console.log(`${dir}: ${files.length} files, ${mb(sum(files))}`)
+  if (odd.length) console.log(`Left out, not map files: ${odd.slice(0, 5).join(', ')}${odd.length > 5 ? ` and ${odd.length - 5} more` : ''}`)
+
+  if (url) {
+    const r = await compare(files, url, sent)
+    save()
+    for (const o of r.odd) console.log(o)
+    if (r.wrong.length) console.log(`${r.wrong.length} files are missing or different, such as ${r.wrong.slice(0, 5).join(', ')}.\nRun with --go to send them. If you just did, the network may still hold old copies: purge the cache.`)
+    else console.log(`All ${files.length} files are there and the same as here.`)
+    return !r.wrong.length && !r.odd.length
+  }
+
+  const todo = batches(files, sent), due = todo.flatMap((b) => b.files)
+  console.log(`To send to ${bucket}: ${due.length} files, ${mb(sum(due))}. Already sent: ${files.length - due.length}.`)
+  table(due)
+  const here = new Set(files.map((f) => f.key)), old = Object.keys(sent).filter((k) => !here.has(k))
+  if (old.length) console.log(`${old.length} files were sent before and are no longer here. They stay in the bucket and do no harm.`)
+  if (!due.length) return true
+  if (!args.includes('--go')) { console.log('Nothing was sent. Add --go to send.'); return true }
+  const ok = await upload(todo, bucket, sent, save)
+  if (ok) console.log('Done.')
+  return ok
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then((ok) => { process.exitCode = ok ? 0 : 1 }, (e) => { console.error(e.message); process.exitCode = 1 })
+}
