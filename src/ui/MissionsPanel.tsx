@@ -18,7 +18,7 @@ export const focus = (e: HTMLElement | null) => e?.focus({ preventScroll: true }
 /** One mission, or one of its stops with the pictures taken there. */
 export function MissionsPanel({ online, onStop, onClose }: Props) {
   const { mission, trip, stop, failed, choose } = useMissions(), cover = useExplore((s) => mission && s.places?.covers[mission.id])
-  if (stop !== null && trip) return <StopCard key={stop} online={online} onStop={onStop} onClose={onClose} />
+  if (stop !== null && trip) return <StopCard online={online} onStop={onStop} onClose={onClose} />
   if (mission) {
     const named = trip?.stops.map((s, i) => [s, i] as const).filter(([s]) => s.name) ?? []
     return (
@@ -46,7 +46,10 @@ export function MissionsPanel({ online, onStop, onClose }: Props) {
 function StopCard({ online, onStop, onClose }: Props) {
   const { mission, trip, stop, every, setEvery, goStop } = useMissions()
   const [at, setAt] = useState(0), [full, setFull] = useState(false), [copied, setCopied] = useState('')
-  const opener = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLButtonElement>(null), title = useRef<HTMLHeadingElement>(null), [last, setLast] = useState(stop)
+  // The card stays when the stop changes, so that the keyboard stays on Next.
+  if (last !== stop) { setLast(stop); setAt(0); setFull(false); setCopied('') }
+  useEffect(() => { const e = document.activeElement; if (e === document.body || (e instanceof HTMLButtonElement && e.disabled)) focus(title.current) }, [stop])
   const stops = trip!.stops, i = stop!, s: Stop = stops[i], p = s.pictures[at]
   const only = !every, before = step(stops, i, -1, only), after = step(stops, i, 1, only)
   const named = stops.filter((x) => x.name), place = s.name ? named.indexOf(s) + 1 : 0
@@ -59,7 +62,7 @@ function StopCard({ online, onStop, onClose }: Props) {
   return (
     <section className="card missions stop" aria-label={s.name ?? 'Stop'}>
       <div className="top"><button className="back" onClick={() => goStop(null)} aria-label={`Back to ${mission!.name}`}><Icon name="back" /></button>
-        <h2>{s.name ?? `Stop on Mars day ${num(s.sol ?? 0)}`}<small>{mission!.name}, {place && only ? `place ${place} of ${named.length}` : `stop ${num(i + 1)} of ${num(stops.length)}`}</small></h2>
+        <h2 tabIndex={-1} ref={title}>{s.name ?? `Stop on Mars day ${num(s.sol ?? 0)}`}<small>{mission!.name}, {place && only ? `place ${place} of ${named.length}` : `stop ${num(i + 1)} of ${num(stops.length)}`}</small></h2>
         <button className="x" onClick={onClose} aria-label="Close Explore"><Icon name="close" /></button></div>
       {p ? (
         <>

@@ -87,7 +87,7 @@ export function ExplorePanel(p: Props) {
   return (
     <section className={ex.small ? 'explore small' : 'explore'} aria-label="Explore Mars">
       <button className="fold" onClick={() => ex.set({ small: !ex.small })} aria-expanded={!ex.small}><Icon name={ex.small ? 'up' : 'down'} />{ex.small ? 'Show the list' : 'Show more map'}</button>
-      <div className="scroll" ref={box} key={shown} onScroll={(e) => { kept.current[depth] = e.currentTarget.scrollTop }}>{body}</div>
+      <div className="scroll" ref={box} key={`${ex.pages.length} ${chosen?.id} ${stop !== null} ${ex.tab}`} onScroll={(e) => { kept.current[depth] = e.currentTarget.scrollTop }}>{body}</div>
     </section>
   )
 }
