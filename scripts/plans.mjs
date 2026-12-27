@@ -34,6 +34,7 @@ for (let i = 0; i < 80 && !made().length; i++) await wait(100)
 const names = made()
 check('saves a named file', names.join() === 'mars-plan-first-idea.json', names.join())
 const before = await saved(), disk = names[0] ? JSON.parse(readFileSync(join(dir, names[0]), 'utf8')) : {}
+check('each object and connection is on its own line', names[0] && readFileSync(join(dir, names[0]), 'utf8').split('\n').length > before.items.length + before.links.length + before.ships.length)
 check('the file holds the whole plan', JSON.stringify(disk) === JSON.stringify(before))
 await press('Keep a copy to compare')
 let t = await text()
