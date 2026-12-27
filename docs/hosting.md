@@ -1,6 +1,6 @@
 # Putting the app online with Cloudflare
 
-The app goes on a free Cloudflare address, such as `https://mars-habitat.YOUR-NAME.workers.dev`. The map tiles stay in your private bucket `mars-tiles` ([r2.md](r2.md)). A small program, a "Worker", hands them out. You don't need a domain or a key.
+The app goes on a free Cloudflare address, such as `https://marshabitat.YOUR-NAME.workers.dev`. The map tiles stay in your private bucket `mars-tiles` ([r2.md](r2.md)). A small program, a "Worker", hands them out. You don't need a domain or a key.
 
 Cloudflare's pages were read on 27 December 2026. Nothing is online until you do step 2.
 
@@ -25,7 +25,7 @@ It builds the app, sends it and prints the address. A new address can take a few
 **3. Check the map files.** Use the printed address, with `/tiles` at the end:
 
 ```
-node scripts/upload-tiles.mjs --check https://mars-habitat.YOUR-NAME.workers.dev/tiles
+node scripts/upload-tiles.mjs --check https://marshabitat.YOUR-NAME.workers.dev/tiles
 ```
 
 ## Update it
