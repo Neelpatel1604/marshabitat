@@ -307,7 +307,7 @@ export class LinkView {
     if (draft) {
       const { marks } = planet, ring = (s: Spot, r: number) => {
         const i = marks.uRings.value
-        if (i >= 8) return
+        if (i >= 32) return
         const p = toXYZ(s.lon, s.lat, height(s))
         marks.uRing.value[i].set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2], r)
         marks.uRings.value = i + 1

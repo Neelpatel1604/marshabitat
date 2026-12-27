@@ -104,7 +104,7 @@ export const tileFragment = /* glsl */ `
   uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade, uBroad;
   // Things placed on the ground: rounded bars that cast shadows, and distance rings.
   uniform int uRings;
-  uniform vec4 uRing[8];
+  uniform vec4 uRing[32];
   // Signs of buried ice, as sharp squares: which depth to show (0 to 2), or -1 for none.
   uniform sampler2D uIce;
   uniform int uIceDepth;
@@ -189,11 +189,18 @@ export const tileFragment = /* glsl */ `
     lit = mix(lit, air(normalize(vP)) * day, f * 0.86);
     // Pixel size has to be read outside the loop.
     vec3 stepX = dFdx(vP), stepY = dFdy(vP);
-    for (int i = 0; i < 8; i++) {
+    // Circles that overlap share one outline.
+    float off = 1e9;
+    vec3 out1 = vec3(0.0);
+    for (int i = 0; i < 32; i++) {
       if (i >= uRings) break;
-      vec3 out1 = normalize(vP - uRing[i].xyz);
-      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max((abs(dot(stepX, out1)) + abs(dot(stepY, out1))) * 1.3, 0.5);
-      lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, off)));
+      vec3 from = vP - uRing[i].xyz;
+      float d = length(from) - uRing[i].w;
+      if (d < off) { off = d; out1 = normalize(from); }
+    }
+    if (uRings > 0) {
+      float w = max((abs(dot(stepX, out1)) + abs(dot(stepY, out1))) * 1.3, 0.5);
+      lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, abs(off))));
     }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
