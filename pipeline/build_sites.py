@@ -344,8 +344,10 @@ def heights(site, pts, k, box):
             real = np.pad(real, 1, mode="edge")[::2, ::2][:g.v.shape[0], :g.v.shape[1]]
         a, b = (g.y0 - part.y0) * CELLS, (g.x0 - part.x0) * CELLS
         part.v[a + 1:a + g.v.shape[0] - 1, b + 1:b + g.v.shape[1] - 1] = g.v[1:-1, 1:-1]
-    # Fade back to the planet map at the edge of the part, so that no step shows.
-    fr, fc = (np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / 60, 0, 1) for n in part.v.shape)
+    # Fade back to the planet map at the edge of the tiles that are kept, so that no step shows.
+    x0, y0, x1, y1 = tile_range(13, *box)
+    fr, fc = (np.clip(np.minimum(np.arange(n) - 2 - (lo - o) * CELLS, (hi - o) * CELLS - np.arange(n)) / 60, 0, 1)
+              for n, lo, hi, o in zip(part.v.shape, (y0, x0), (y1, x1), (part.y0, part.x0)))
     f = np.minimum.outer(fr, fc)
     reg.v[view] += (part.v - reg.v[view]) * (f * f * (3 - 2 * f))
     g = reg
