@@ -127,8 +127,9 @@ def sides(n, least=5):
     return n if Q.level == 0 else max(min(least, n), round(n * (.5 if Q.level == 1 else .3)))
 
 
-def enough(n, r, least=6):
+def enough(n, r):
     """Fewer sides for a thin round part, as long as it stays within Q.off of the true circle."""
+    least = 5 if r < .015 else 6
     return n if not Q.off or n <= least else min(n, max(least, math.ceil(math.pi / math.acos(max(0, 1 - Q.off / max(r, Q.off))))))
 
 
@@ -288,7 +289,7 @@ def rounded(points, bend):
     """The same path with rounded corners."""
     p = [Vector(q) for q in points]
     out = [p[0]]
-    n = 6 if Q.level == 0 else 3 if Q.level == 1 else 1
+    n = (4 if Q.off else 6) if Q.level == 0 else 3 if Q.level == 1 else 1
     for i in range(1, len(p) - 1):
         a, b = p[i - 1] - p[i], p[i + 1] - p[i]
         la, lb = a.length, b.length
