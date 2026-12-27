@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { wrapLon } from '../mars/geo'
 import { CATALOG, KINDS, title, type Kind, type Placed } from './catalog'
-import { berth, FIRST_CARGO, firstCargo, load, MAX_CREW, moveCrew, newShip, WINDOWS, type Ship } from './growth'
+import { FIRST_CARGO, firstCargo, hasStarship, load, loadingShip, MAX_CREW, MAX_PAYLOAD, MIN_PAYLOAD, moveCrew, newShip, standing, tonnes, WINDOWS, type Ship } from './growth'
 import { example } from './example'
 import { metresApart } from './checks'
 import { canJoin, LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from './links'
@@ -12,6 +12,9 @@ const KEY = 'mars-plan', OTHER = 'mars-plan-other'
 /** Ids are used to find things on the page, so an opened file may only have plain ones. */
 const plain = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{1,80}$/.test(id)
 const VERSION = 1
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+/** Shown when someone starts with anything else. */
+export const LAND_FIRST = 'Land a Starship first. It brings your cargo.'
 
 /** Reads a saved plan, dropping anything that is not valid. */
 export function parsePlan(text: string | null): Placed[] {
@@ -64,7 +67,7 @@ export function parseShips(text: string | null): Ship[] {
           const ok = s && plain(s.id) && !seen.has(s.id) && Number.isInteger(s.window) && s.window >= 0 && s.window < WINDOWS.length && Number.isInteger(s.crew) && s.crew >= 0 && s.crew <= MAX_CREW
           if (ok) seen.add(s.id)
           return ok
-        })
+        }).map(({ payload, ...s }: Ship) => (Number.isFinite(payload) ? { ...s, payload: clamp(payload!, MIN_PAYLOAD, MAX_PAYLOAD) } : s))
       }
       const crew = d.settings?.crew
       if (Number.isInteger(crew) && crew > 0) return [newShip(1, Math.min(crew, MAX_CREW))]
@@ -142,7 +145,9 @@ export interface PlanState {
   /** An object, or a road, cable or pipe. */
   selected: string | null
   /** What the next tap on the ground does. */
-  tool: { place: Kind } | { move: string } | Drawing | null
+  tool: { place: Kind; /** For a Starship: the ship it is, if that is not on the map yet. */ ship?: string } | { move: string } | Drawing | null
+  /** The ship that new things go on. It may be gone after an undo, so read it with loadingShip. Not saved. */
+  loading: string | null
   /** Why the last tap did nothing, if it needs saying. */
   note: string
   /** False when the browser refuses to store the plan. */
@@ -156,6 +161,12 @@ export interface PlanState {
   /** Finishes a road on open ground. */
   finish(): void
   turn(id: string, by: number): void
+  /** Moves an object, in one step to undo. */
+  moveTo(id: string, at: { lon: number; lat: number }): void
+  /** Chooses the ship that new things go on. */
+  loadOn(ship: string): void
+  /** Changes a ship. Moving the same slider again is one step to undo. */
+  plan(ship: string, patch: { window?: number; crew?: number; payload?: number }): void
   remove(id: string): void
   /** Changes one number. Moving the same slider again is one step to undo. */
   adjust(key: SettingKey, value: number): void
@@ -183,13 +194,14 @@ export interface PlanState {
 export const usePlan = create<PlanState>((set, get) => {
   const first = read()
   /** The number being changed now, if that was the last thing done. */
-  let sliding: SettingKey | 'name' | null = null
+  let sliding: string | null = null
+  /** A ship with nothing on it does not fly. */
+  const flying = (ships: Ship[], items: Placed[]) => ships.filter((s) => s.crew || items.some((p) => p.ship === s.id))
   const change = (next: Partial<Doc>, extra: Partial<PlanState> = {}) => {
     const { past } = get(), before = docOf(get()), doc = { ...before, ...next }
-    // A ship with nothing on it does not fly.
-    const flying = doc.ships.filter((s) => s.crew || doc.items.some((p) => p.ship === s.id))
     // The same list is kept if it can be, so that nothing is worked out again for it.
-    if (flying.length < doc.ships.length) doc.ships = flying
+    const used = flying(doc.ships, doc.items)
+    if (used.length < doc.ships.length) doc.ships = used
     sliding = null
     set({ ...doc, past: [...past.slice(-99), before], future: [], kept: keep(doc), note: '', ...extra })
   }
@@ -211,7 +223,7 @@ export const usePlan = create<PlanState>((set, get) => {
     } as Partial<PlanState>)
   }
   return {
-    ...first, view: null, past: [], future: [], selected: null, tool: null, note: '', kept: keep(first),
+    ...first, view: null, past: [], future: [], selected: null, tool: null, loading: null, note: '', kept: keep(first),
     pick: (tool) => set(tool && !('move' in tool) ? { tool, selected: null, note: '' } : { tool, note: '' }),
     select: (selected) => set({ selected, tool: null, note: '' }),
     tapGround(at, heading = 0) {
@@ -231,19 +243,27 @@ export const usePlan = create<PlanState>((set, get) => {
         return
       }
       if ('move' in tool) {
-        const p = items.find((o) => o.id === tool.move)
-        if (!p) { set({ tool: null }); return }
-        // A Starship standing on a pad moves with it.
-        const riders = p.kind === 'pad' ? items.filter((o) => o.kind === 'starship' && metresApart(o, p) < 1).map((o) => o.id) : []
-        const to = snap(p.kind, at, items, p.id)
-        change({ items: items.map((o) => (o === p || riders.includes(o.id) ? { ...o, lon: wrapLon(to.lon), lat: to.lat } : o)) }, { tool: null, selected: p.id })
+        get().moveTo(tool.move, at)
         return
       }
-      const kind = tool.place, to = snap(kind, at, items)
+      const kind = tool.place
+      if (kind !== 'starship' && !hasStarship(items)) { set({ note: LAND_FIRST }); return }
+      const to = snap(kind, at, items)
       const n = Math.max(0, ...items.filter((o) => o.kind === kind).map((o) => o.n)) + 1
       const id = `${kind}-${Date.now().toString(36)}-${n}`
-      const { view, settings } = get(), b = berth(kind, view ?? firstCargo(items, get().ships) ?? FIRST_CARGO, items, get().ships, { ...START, ...settings })
-      change({ ships: b.ships, items: [...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: kind === 'solar' ? 0 : heading, ship: b.ship }] }, { tool: null, selected: id })
+      const { view, ships, settings, loading } = get(), s = { ...START, ...settings }
+      const put = (ship: Ship, all: Ship[], extra: Partial<PlanState> = {}) => change(
+        { ships: all, items: [...items, { id, kind, n, lon: wrapLon(to.lon), lat: to.lat, heading: kind === 'solar' ? 0 : heading, ship: ship.id }] },
+        // Looking at an earlier year would hide what was just placed.
+        { tool: null, selected: id, view: view === null ? null : Math.max(view, ship.window), ...extra })
+      if (kind === 'starship') {
+        const waiting = ships.find((o) => o.id === tool.ship && !standing(o.id, items))
+        const ship = waiting ?? newShip(ships.find((o) => o.id === loading)?.window ?? view ?? FIRST_CARGO)
+        put(ship, waiting ? ships : [...ships, ship], { loading: ship.id })
+        return
+      }
+      const ship = loadingShip(loading, tonnes(kind, s), items, ships, s)
+      if (ship) put(ship, ships)
     },
     tapObject(id) {
       const { tool, items, links } = get()
@@ -262,6 +282,28 @@ export const usePlan = create<PlanState>((set, get) => {
     },
     finish() { const { tool } = get(); if (tool && 'draw' in tool && tool.draw === 'road') save(tool, null) },
     turn: (id, by) => change({ items: get().items.map((p) => (p.id === id ? { ...p, heading: (((p.heading + by) % 360) + 360) % 360 } : p)) }),
+    moveTo(id, at) {
+      const { items } = get(), p = items.find((o) => o.id === id)
+      if (!p) { set({ tool: null }); return }
+      // A Starship standing on a pad moves with it.
+      const riders = p.kind === 'pad' ? items.filter((o) => o.kind === 'starship' && metresApart(o, p) < 1) : []
+      const to = snap(p.kind, at, items, id)
+      change({ items: items.map((o) => (o === p || riders.includes(o) ? { ...o, lon: wrapLon(to.lon), lat: to.lat } : o)) }, { tool: null, selected: id })
+    },
+    loadOn: (loading) => set({ loading }),
+    plan(id, patch) {
+      const { ships, items, view } = get(), old = ships.find((s) => s.id === id)
+      if (!old) return
+      const next: Ship = { ...old }
+      if (Number.isFinite(patch.window)) next.window = clamp(Math.round(patch.window!), 0, WINDOWS.length - 1)
+      if (Number.isFinite(patch.crew)) next.crew = clamp(Math.round(patch.crew!), 0, MAX_CREW)
+      if (Number.isFinite(patch.payload)) next.payload = clamp(patch.payload!, MIN_PAYLOAD, MAX_PAYLOAD)
+      if (next.window === old.window && next.crew === old.crew && next.payload === old.payload) return
+      const all = flying(ships.map((s) => (s === old ? next : s)), items), seen = { view: view === null ? null : Math.max(view, next.window) }, key = `${id} ${Object.keys(patch).sort()}`
+      if (sliding === key) { set({ ships: all, ...seen, kept: keep({ ...docOf(get()), ships: all }) }); return }
+      change({ ships: all }, seen)
+      sliding = key
+    },
     remove(id) {
       const { items, links } = get(), next = items.filter((p) => p.id !== id)
       const kept = links.flatMap((l) => {
@@ -283,7 +325,8 @@ export const usePlan = create<PlanState>((set, get) => {
     look: (view) => set({ view, tool: null, note: '' }),
     carry(id, to) {
       const { items, ships } = get(), fresh = typeof to === 'number' ? newShip(to) : null, ship = fresh?.id ?? (to as string)
-      if (!items.some((p) => p.id === id && p.ship !== ship) || (!fresh && !ships.some((s) => s.id === ship))) return
+      // A Starship is its own ship, so it cannot travel on another.
+      if (!items.some((p) => p.id === id && p.ship !== ship && p.kind !== 'starship') || (!fresh && !ships.some((s) => s.id === ship))) return
       change({ ships: fresh ? [...ships, fresh] : ships, items: items.map((p) => (p.id === id ? { ...p, ship } : p)) })
     },
     board(to, crew) {

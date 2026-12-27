@@ -7,10 +7,13 @@ export interface Ground {
   slope: number
   /** Highest ground under the footprint, in metres. */
   top: number
+  /** Metres between the heights, when there is no detailed ground and the slope is only a guess. */
+  rough?: number
 }
-/** null means there is no detailed ground there. undefined means it has not been measured yet. */
+/** null means there are no heights there. undefined means it has not been measured yet. */
 export type GroundOf = (p: Placed) => Ground | null | undefined
 
+/** unknown is information about missing data, and never a problem. */
 export interface Warning { type: 'slope' | 'distance' | 'overlap' | 'unknown' | 'link'; text: string }
 
 const RAD = Math.PI / 180
@@ -43,7 +46,8 @@ export function check(p: Placed, all: Placed[], ground: GroundOf): Warning[] {
   const pad = padUnder(p, all)
   if (!pad && info.slope) {
     const g = ground(p)
-    if (g === null) out.push({ type: 'unknown', text: 'No detailed ground data here, so the slope is unknown.' })
+    if (g === null) out.push({ type: 'unknown', text: 'We don’t have slope data here.' })
+    else if (g?.rough) out.push({ type: 'unknown', text: g.slope > info.slope.limit ? `Looks steep: roughly ${Math.round(g.slope)}°. A rough guess, heights here are ${g.rough} m apart.` : `No detailed slope data here. A rough guess is ${Math.round(g.slope)}°.` })
     else if (g && g.slope > info.slope.limit) {
       out.push({ type: 'slope', text: `Too steep: about ${g.slope.toFixed(1)}°, and the limit is ${info.slope.limit}°. ${info.slope.why}` })
     }

@@ -4,15 +4,40 @@ import { course, lengthOf } from './route'
 import { START, type Settings } from './settings'
 import { lampPower, report, supplies, TENDING, BEDS, BEDS_AREA, OXYGEN, PACKED, PLANT_FUEL, REACTOR, WATER_FOR_OXYGEN, WELL, WELL_KW, WINDOW, CROP_WATER, type Line } from './supply'
 
+export interface LaunchWindow { year: number; leaves: string; /** Counted on from the last date in the handbook. */ guess?: true }
 /** Lowest-energy launch dates from NASA's handbook. The 2026 one has passed. */
-export const WINDOWS = [
+const HANDBOOK: LaunchWindow[] = [
   { year: 2028, leaves: '2 December 2028' }, { year: 2031, leaves: '23 February 2031' }, { year: 2033, leaves: '28 April 2033' },
   { year: 2035, leaves: '21 April 2035' }, { year: 2037, leaves: '18 June 2037' }, { year: 2039, leaves: '15 July 2039' },
   { year: 2041, leaves: '19 October 2041' }, { year: 2043, leaves: '15 November 2043' }, { year: 2046, leaves: '22 January 2046' },
 ]
-/** One Starship flight. window is its place in WINDOWS, and crew is how many people it brings. */
-export interface Ship { id: string; window: number; crew: number }
-export const MAX_CREW = 100
+/** Days until Earth and Mars line up again, on average. Real gaps are up to about 50 days shorter or longer. */
+const LINE_UP = 779.94, LAST_YEAR = 3028
+const dated = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** Every launch window for about 1,000 years. */
+export const WINDOWS: LaunchWindow[] = [...HANDBOOK]
+for (let t = Date.UTC(2046, 0, 22) + LINE_UP * 864e5; new Date(t).getUTCFullYear() <= LAST_YEAR; t += LINE_UP * 864e5) {
+  WINDOWS.push({ year: new Date(t).getUTCFullYear(), leaves: dated.format(t), guess: true })
+}
+/** The window nearest to a year. */
+export function windowNear(year: number): number {
+  let best = 0
+  WINDOWS.forEach((w, i) => { if (Math.abs(w.year - year) < Math.abs(WINDOWS[best].year - year)) best = i })
+  return best
+}
+/** One Starship flight. window is its place in WINDOWS, and crew is how many people it brings. payload is what it can carry, if not the usual. */
+export interface Ship { id: string; window: number; crew: number; payload?: number }
+export const MAX_CREW = 100, MIN_PAYLOAD = 20, MAX_PAYLOAD = 200
+/** Tonnes this ship can carry. */
+export const payloadOf = (ship: Ship | undefined, s: Pick<Settings, 'payload'>) => ship?.payload ?? s.payload
+/** The Starship on the map that is this ship. Ships without one are not on the map yet. */
+export const standing = (ship: string, items: Placed[]) => items.find((p) => p.kind === 'starship' && p.ship === ship)
+/** Nothing can be built before a Starship has brought it. */
+export const hasStarship = (items: Placed[]) => items.some((p) => p.kind === 'starship')
+/** The ship that new things go on: the chosen one, else the first with room, else the last. */
+export function loadingShip(chosen: string | null, need: number, items: Placed[], ships: Ship[], s: Pick<Settings, 'packed' | 'payload'>): Ship | undefined {
+  return ships.find((o) => o.id === chosen) ?? ships.find((o) => cargo(o.id, items, s) + need <= payloadOf(o, s) + 1e-6) ?? ships.at(-1)
+}
 
 const SHELF = 5, PERSON = 4, LINE_HOURS = 0.1, SOIL = 1.5, LEVEL = 0.3, ROAD_SOIL = 8 * 0.1 * SOIL
 
@@ -64,7 +89,8 @@ export function moveCrew(items: Placed[], ships: Ship[], to: number, first: numb
   const from = Math.min(...crewed.map((s) => s.window))
   return ships.flatMap((s) => {
     if (!s.crew || s.window === to || !(s.window === from || s.window < to)) return [s]
-    return items.some((p) => p.ship === s.id) ? [{ ...s, crew: 0 }, newShip(to, s.crew)] : [{ ...s, window: to }]
+    // A Starship with only people on board is simply sent later.
+    return items.some((p) => p.ship === s.id && p.kind !== 'starship') ? [{ ...s, crew: 0 }, newShip(to, s.crew)] : [{ ...s, window: to }]
   })
 }
 
@@ -73,7 +99,7 @@ export const newShip = (window: number, crew = 0): Ship => ({ id: `ship-${Date.n
 
 /** The first ship in this window with room, or a new one. */
 export function berth(kind: Kind, window: number, items: Placed[], ships: Ship[], s: Pick<Settings, 'packed' | 'payload'>): { ship: string; ships: Ship[] } {
-  const need = tonnes(kind, s), fits = ships.find((o) => o.window === window && cargo(o.id, items, s) + need <= s.payload + 1e-6)
+  const need = tonnes(kind, s), fits = ships.find((o) => o.window === window && cargo(o.id, items, s) + need <= payloadOf(o, s) + 1e-6)
   if (fits) return { ship: fits.id, ships }
   const fresh = newShip(window)
   return { ship: fresh.id, ships: [...ships, fresh] }
@@ -139,8 +165,17 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
   const last = Math.max(upTo, ...ships.map((o) => o.window), ...links.map((l) => linkWindow(l, items, ships)))
   const when = new Map(items.map((p) => [p.id, windowOf(p, ships)])), out: Stage[] = [], ready = new Set<string>(), done = new Map<string, number>()
   const working = () => ({ items: items.filter((p) => ready.has(p.id)), links: links.filter((l) => ready.has(l.id)) })
+  const due = new Map(links.map((l) => [l.id, linkWindow(l, items, ships)])), busy = new Set([...ships.map((o) => o.window), ...when.values(), ...due.values()])
   let todo: Job[] = [], eaten = 0
+  /** The set that a stage keeps, made again only when something was finished. */
+  let kept = new Set<string>(), fed = { size: -1, crew: 0, day: 0 }
   for (let w = 0; w <= last; w++) {
+    const before = out.at(-1)
+    // Between deliveries a base with no work left stays as it is. Plans can span a thousand years, so those windows are skipped.
+    if (before && !busy.has(w) && !todo.length && !before.landing && !before.ships && !before.days) {
+      out.push({ ...before, window: w, refill: eaten, extra: Math.max(0, Math.ceil(eaten / s.payload - 1e-6)) })
+      continue
+    }
     const landed = items.filter((p) => when.get(p.id) === w), here = fleet(ships, w), crew = people(ships, w), landing = here.reduce((a, o) => a + o.crew, 0)
     let missing: Line[] | null = null
     if (landing) {
@@ -156,7 +191,7 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
       if (CATALOG[p.kind].mobile || p.kind === 'starship') { ready.add(p.id); done.set(p.id, w * WINDOW) }
       else todo.push({ id: p.id, name: title(p), hours, soil: soil(p.kind, s), rank: ORDER.indexOf(p.kind) })
     }
-    for (const l of links) if (linkWindow(l, items, ships) === w) {
+    for (const l of links) if (due.get(l.id) === w) {
       const long = lengthOfLink(l, items), ends = [l.from, l.to].map((id) => ORDER.indexOf(items.find((p) => p.id === id)?.kind as Kind))
       todo.push(l.kind === 'road' ? { id: l.id, name: linkTitle(l), hours: 0, soil: long * ROAD_SOIL, rank: 20 }
         : { id: l.id, name: linkTitle(l), hours: long * LINE_HOURS, soil: 0, rank: Math.max(...ends) + 0.5 })
@@ -180,15 +215,17 @@ export function stages(items: Placed[], links: Link[], ships: Ship[], s: Setting
     }
     todo = left
     const load = here.reduce((a, o) => a + cargo(o.id, items, s), 0)
-    const room = here.reduce((a, o) => a + Math.max(0, s.payload - cargo(o.id, items, s)), 0)
+    const room = here.reduce((a, o) => a + Math.max(0, payloadOf(o, s) - cargo(o.id, items, s)), 0)
+    if (kept.size !== ready.size) kept = new Set(ready)
     out.push({
-      window: w, people: crew, landing, ships: here.length, heavy: here.filter((o) => cargo(o.id, items, s) > s.payload + 1e-6).length, cargo: load, refill, extra: Math.max(0, Math.ceil((refill - room) / s.payload - 1e-6)),
-      hours, dig, days: Math.max(h ? h / hours : 0, d ? d / dig : 0), late, ready: new Set(ready), done, missing,
+      window: w, people: crew, landing, ships: here.length, heavy: here.filter((o) => cargo(o.id, items, s) > payloadOf(o, s) + 1e-6).length, cargo: load, refill, extra: Math.max(0, Math.ceil((refill - room) / s.payload - 1e-6)),
+      hours, dig, days: Math.max(h ? h / hours : 0, d ? d / dig : 0), late, ready: kept, done, missing,
     })
     // What they eat until the next ships come has to be brought again.
     if (crew) {
-      const b = working(), fed = supplies(b.items, b.links, { ...s, crew }).food.fed, held = items.filter((p) => p.kind === 'storage' && when.get(p.id)! <= w).length * s.packed
-      eaten = Math.min(held, ((crew - fed) * PACKED * WINDOW) / 1000)
+      if (fed.size !== ready.size || fed.crew !== crew) { const b = working(); fed = { size: ready.size, crew, day: supplies(b.items, b.links, { ...s, crew }).food.fed } }
+      const held = items.filter((p) => p.kind === 'storage' && when.get(p.id)! <= w).length * s.packed
+      eaten = Math.min(held, ((crew - fed.day) * PACKED * WINDOW) / 1000)
     }
   }
   return out

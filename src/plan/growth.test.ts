@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Kind, Placed } from './catalog'
-import { berth, linkWindow, load, people, soil, stages, tonnes, town, WINDOWS, type Ship } from './growth'
+import { berth, linkWindow, load, people, payloadOf, soil, stages, tonnes, town, windowNear, WINDOWS, type Ship } from './growth'
 import type { Link, LinkKind } from './links'
 import { shift } from './route'
 import { START } from './settings'
@@ -102,5 +102,24 @@ describe('a town', () => {
     expect(a.shipped.food).toBeCloseTo(1864, 0)
     expect(a.ships).toBeGreaterThan(a.shipped.ships)
     expect(town(10000, 39.85, S).ships / a.ships).toBeCloseTo(10, 0)
+  })
+})
+
+describe('a thousand years', () => {
+  it('has a launch window about every 26 months until 3028, estimated after 2046', () => {
+    expect(WINDOWS.at(-1)!.year).toBeGreaterThan(3025); expect(WINDOWS.findIndex((w) => w.guess)).toBe(9); expect(WINDOWS[9].year).toBe(2048)
+    expect(WINDOWS[windowNear(2500)].year).toBeGreaterThan(2497); expect(windowNear(1900)).toBe(0); expect(windowNear(9999)).toBe(WINDOWS.length - 1)
+    expect(new Set(WINDOWS.map((w) => w.year)).size).toBe(WINDOWS.length)
+  })
+  it('gives the same answer in an idle window as working it out would', () => {
+    const late: Ship = { id: 'z', window: 60, crew: 0 }, items = [...starter(), ...helpers(), ...add('z', 'habitat')], links = wire(items.slice(0, -1))
+    const all = stages(items, links, [A, B, late], S)
+    expect(all).toHaveLength(61); expect(all.map((x) => x.window)).toEqual(all.map((_, i) => i))
+    expect(all[59].people).toBe(12); expect(all[59].ready.size).toBe(all[20].ready.size); expect(all[60].cargo).toBeCloseTo(19.3); expect(all[59].cargo).toBe(0)
+  })
+  it('uses what each ship can carry', () => {
+    const big: Ship = { ...A, payload: 150 }
+    expect(payloadOf(big, S)).toBe(150); expect(payloadOf(A, S)).toBe(100)
+    expect(stages(add('a', 'fuel', 2), [], [big], S)[0].heavy).toBe(0)
   })
 })

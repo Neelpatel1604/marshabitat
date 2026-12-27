@@ -110,6 +110,6 @@ describe('moving a plan', () => {
   it('starts in 2031, and can take a crew from 2039', () => {
     const b = example()
     expect(WINDOWS[firstCargo(b.items, b.ships)!].year).toBe(2031); expect(firstCargo(b.items, b.ships)).toBe(FIRST_CARGO)
-    expect(WINDOWS[run(b).earliest!].year).toBe(2039); expect(WINDOWS).toHaveLength(9); expect(WINDOW).toBe(780)
+    expect(WINDOWS[run(b).earliest!].year).toBe(2039); expect(WINDOW).toBe(780)
   })
 })

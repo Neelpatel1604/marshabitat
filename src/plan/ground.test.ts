@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { RADIUS } from '../mars/geo'
-import { measure } from './ground'
+import { SIDE } from '../mars/heights'
+import { measure, SiteGround } from './ground'
 
 const PER_DEG = (Math.PI / 180) * RADIUS
 const lat0 = 39.8, lon0 = -167.95
@@ -27,4 +28,12 @@ test('missing ground anywhere underneath means unknown', () =>
 
 test('tiny objects still get a height and slope', () => {
   for (const r of [0.5, 1, 3]) expect(measure(() => 7, lon0, lat0, r, 10)).toEqual({ slope: 0, top: 7 })
+})
+
+test('coarser heights give a guess that says so, and no heights give nothing', async () => {
+  const none = { maxLevel: 17, get: async () => null }, p = { kind: 'starship' as const, lon: 20, lat: 5 }
+  const relief = { minLevel: 7, maxLevel: 10, get: async () => new Float32Array(SIDE * SIDE).map((_, i) => (i % SIDE) * 40) }
+  const g = (await new SiteGround(none, relief).under(p))!
+  expect(g.rough).toBe(160); expect(g.slope).toBeGreaterThan(10); expect(g.slope).toBeLessThan(18)
+  expect(await new SiteGround(none).under(p)).toBe(null)
 })
