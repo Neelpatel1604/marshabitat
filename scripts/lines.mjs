@@ -26,7 +26,7 @@ const items = [['h', 'habitat', 0, 120], ['g', 'greenhouse', 0, 200], ['w', 'wel
 await page.goto(url)
 await page.evaluate((s) => localStorage.setItem('mars-plan', s), JSON.stringify({ version: 1, items }))
 await page.reload(); await calm()
-check('a plan from before connections still opens, and says what to connect', /6 objects.*no warnings.*6 still to connect/.test(await card()), await card())
+check('a plan from before connections still opens, and says what to connect', /6 objects.*Placement: no problems.*6 still to connect/.test(await card()), await card())
 const top = { ...at(0, phone ? 130 : 150), range: phone ? 760 : 520, heading: 0, tilt: 0 }
 await fly(top)
 
@@ -81,8 +81,8 @@ if (!phone) { await fly(top); await tap(-90, 60); await page.keyboard.press('Del
 // A hill at this place is steeper than a road should be.
 await page.evaluate((s) => localStorage.setItem('mars-plan', s), JSON.stringify({ version: 1, items: [], links: [{ id: 'r', kind: 'road', n: 1, from: null, to: null, pts: [at(-1700, 1500), at(1200, 900)] }] }))
 await page.reload(); await calm(); await wait(500)
-await press('Your plan: 0 objects, 1 connection1 with warnings').catch(() => {}); await wait(100)
-check('a road over steep ground gets a warning', /1 with warnings/.test(await card()), await card())
+await press('Your plan: 0 objects, 1 connectionPlacement: 1 with problems').catch(() => {}); await wait(100)
+check('a road over steep ground gets a warning', /1 with problems/.test(await card()), await card())
 
 await fly({ lon: -167.952, lat: 39.858, range: 60000, heading: 0, tilt: 0 }); await press('Map layers'); await wait(200); await press('Buried ice'); await wait(200); await press('Close Explore')
 await page.waitForFunction(() => /Middle of the map/.test(document.querySelector('.ice')?.innerText ?? ''), { timeout: 15000 })
