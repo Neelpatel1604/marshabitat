@@ -5,7 +5,7 @@ a pool in the ice, and a pump brings water up to an insulated tank. The hose ree
 Robotics. A box holds heaters, filters and controls, and pipes, pumps, valves and a cuttings bin stand around it.
 """
 from kit import *
-from objects.shared import frame_tower, saddle
+from objects.shared import bottles, frame_tower, saddle
 from objects.works import band, beacon, beam, bollard, exchanger, foot, lagged, motor, manway, nozzle, pump, sensor, shoe, tray
 
 VIEWS = [("whole", (0, 0, 3.4), (.4, 1, .38), 32), ("drill", (-4.4, 0, 2), (.3, 1, .22), 10), ("reel", (-4.4, -4.6, 2), (-.9, -.7, .3), 10), ("tank", (5, -4.2, 2.2), (.35, -1, .25), 13), ("plant", (3, 5, 1.4), (-.3, 1, .35), 11), ("crown", (-4.4, 0, 9.6), (.8, 1, .3), 8), ("pipes", (-1.2, -1, .9), (.2, 1, .5), 8)]
@@ -20,7 +20,8 @@ def drill():
         frame_tower(3.4, 10.4, 7, y, 1.3)
         # Working floor with a hole in the middle, 1.35 m up.
         for s in (-1, 1):
-            walkway((s * 1.02, 0, 1.40), (1.0, 2.7), 0, "e" if s > 0 else "w", grey())
+            walkway((s * 1.02, 0, 1.40), (1.0, 2.7), 0, "" if s > 0 else "w", grey())
+            railing([(1.52, s * 1.35, 1.42), (1.52, s * .42, 1.42)])      # the gap is for the stairs
         walkway((0, .98, 1.40), (1.04, .74), 0, "", grey())     # the back stays open for the hose
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -33,7 +34,7 @@ def drill():
         for x in (-.28, .28):
             along((x - .07, 0, 10.88), (x + .07, 0, 10.88), [(0, 0), (0, .40), (.03, .40), (.05, .33), (.09, .33), (.11, .40), (.14, .40), (.14, 0)], [iron()], 32)
         tube("Wheel shaft", (-.52, 0, 10.88), (.52, 0, 10.88), .05, steel(), 14)
-        railing([(-.74, .74, 10.52), (.74, .74, 10.52), (.74, -.74, 10.52), (-.74, -.74, 10.52), (-.74, .74, 10.52)], .55, toe=False) if Q.level < 2 else None
+        railing([(.40, .74, 10.52), (.74, .74, 10.52), (.74, -.74, 10.52), (-.74, -.74, 10.52), (-.74, .74, 10.52), (-.40, .74, 10.52)], .9, toe=False) if Q.level < 2 else None
         # Travelling block, hook and turning motor on two guide rails.
         for x in (-.28, .28):
             for d in (-.33, .33):
@@ -77,6 +78,7 @@ def drill():
         for a, z, m in ((.0, .45, grey()), (math.pi, .45, grey()), (math.pi / 2, .82, red())):
             o = Vector((math.cos(a), math.sin(a), 0))
             valve(*(o * .52 + Vector((0, 0, z))), .055, m, o)
+            tube("Well stub", o * .18 + Vector((0, 0, z)), o * .41 + Vector((0, 0, z)), .058, m, 16)
         gauge((.18, .34, 1.02), (0, 1, 0), .07)
         # Winch.
         with Group() as w:
@@ -91,7 +93,10 @@ def drill():
         beacon((.62, .62, 10.52))
         cable_run([(1.46, -1.62, .5), (.62, -.70, 10.2)], 3, .013)
     place(t.objs, (X, 0, G))
-    ladder((X, 1.74, G + .05), 9.9, (0, 1), cage=False)
+    walkway((X, 1.19, G + 10.50), (.80, .84), 0, "ew", grey())
+    for s in (-1, 1):
+        beam((X + s * .38, 1.56, G + 10.42), (X + s * .38, .70, G + 9.5), .05, .05, yellow())
+    ladder((X, 1.74, G + .05), 10.5, (0, 1), cage=True)
     n = len(PARTS)                          # the tower leans in, so stand-offs tie the ladder to it
     for z in (3, 4.5, 6, 7.5, 9):
         q = (3.4 + (1.3 - 3.4) * z / 10.4) / 2
@@ -105,7 +110,7 @@ def reel():
     y, orange = yellow(), look("Well hose", (.52, .15, .02), "rubber")
     for s in (-1, 1):
         x = c.x + s * .92
-        along((x - .03, c.y, c.z), (x + .03, c.y, c.z), [(0, 1.16), (0, 1.28), (.06, 1.28), (.06, 1.16)], [y], 48)
+        along((x - .03, c.y, c.z), (x + .03, c.y, c.z), [(0, 1.16), (0, 1.28), (.06, 1.28), (.06, 1.16), (0, 1.16)], [y], 48)
         along((x - .03, c.y, c.z), (x + .03, c.y, c.z), [(0, .001), (0, .24), (.06, .24), (.06, .001)], [iron()], 28)
         for i in range(10):
             a = TAU * i / 10
@@ -127,6 +132,11 @@ def reel():
             prof.append((.89 + (i - (wind - 1) / 2) * .108 - r * math.cos(t), 1.0 + r * math.sin(t)))
     along((c.x - .89, c.y, c.z), (c.x + .89, c.y, c.z), [(0, .5)] + prof + [(1.78, .5)], [orange], 56, angle=70)
     along((c.x - .5, c.y, c.z), (c.x + .1, c.y, c.z), [(0, 1.05 - .05)] + [(.05 + i * .054 / 1, 1.05 + (.05 if i % 2 else .0)) for i in range(10 if Q.level == 0 else 0)] + [(.6, 1.0)], [orange], 56, angle=70)
+    tube("Drum", (c.x - .88, c.y, c.z), (c.x + .88, c.y, c.z), .52, grey(), 40)
+    for s in (-1, 1):                       # the plates that keep the hose on the drum
+        x = c.x + s * .885
+        along((x - .008, c.y, c.z), (x + .008, c.y, c.z), [(0, .30), (0, 1.17), (.016, 1.17), (.016, .30), (0, .30)], [pale()], 48)
+        bolts((x, c.y, c.z), (1, 0, 0), .60, 16, .014, .02)
     motor((c.x + 1.28, c.y - .1, c.z - .0), (c.x + 1.9, c.y - .1, c.z), .21, grey())
     box("Gearbox", (c.x + 1.2, c.y - .05, c.z), (.18, .42, .46), iron(), .03)
     box("Reel controls", (c.x - 1.28, c.y + .9, 1.45), (.20, .36, .48), white(), .015)
@@ -163,6 +173,7 @@ def tank():
                 box("Strap lock", (x, s * r * 1.004, z - .25), (.09, .06, .14), iron(), .008)
         for x in (-2.0, 2.0):
             saddle(x, 0, 1.12, z, r)
+            box("Footing", (x, 0, .07), (.80, 2.6, .25), pale(), .02)
         for s in (0, math.pi):
             n = len(PARTS)
             decal_round((0, 0, z), r, .28, 0, "WATER", .62, axis="x")
@@ -176,8 +187,8 @@ def tank():
                 beam((s * x, -.42, z + r * .955), (s * x, -.42, z + r + .06), .05, .05, grey())
                 beam((s * x, .42, z + r * .955), (s * x, .42, z + r + .06), .05, .05, grey())
         nozzle((-2.95, 0, z + r * .985), (0, 0, 1), .07, .30, cover=True)
-        lathe("Vent hood", [(.05, 0), (.05, .26), (.15, .28), (.15, .33), (.04, .42), (.001, .42)], [steel()], 18).location = (2.95, 0, z + r * .985)
-        sensor((2.7, .3, z + r * .97), (0, .2, 1), .18, cable=(2.7, 1.2, z + .98))
+        lathe("Vent hood", [(.05, 0), (.05, .26), (.15, .28), (.15, .33), (.04, .42), (.001, .42)], [steel()], 18).location = (-3.2, 0, z + r * .85)
+        sensor((-2.7, .3, z + r * .97), (0, .2, 1), .18, cable=(-2.7, 1.2, z + .98))
         # Sight glass with cocks at the east end.
         x = 3.62
         for h in (-.75, .75):
@@ -190,10 +201,15 @@ def tank():
         for h in (-.55, 0):
             nozzle((-3.52, -.4, z + h), (-1, 0, 0), .13, .16)
             tube("Heater head", (-3.70, -.4, z + h), (-3.95, -.4, z + h), .17, grey(), 20)
-            hose((-3.90, -.4, z + h + .15), (-4.0, .5, .45), .018, look("Orange cable", (.55, .16, .02), "rubber"), .1, 12, 6, out=(-.2, 0, 1), into=(0, .1, 1))
+            hose((-3.90, -.4, z + h + .15), (-4.42 + h * .1, -1.2, 1.32), .018, look("Orange cable", (.55, .16, .02), "rubber"), .1, 12, 6, out=(-.2, 0, 1), into=(0, 0, 1))
+        cabinet((-4.4, -1.2, 0), (.7, .42, 1.15), white(), math.pi / 2, "volts")     # switches the heaters
     place(g.objs, (5, -4.2, G))
-    ladder((9.0, -4.2, G + .03), 3.55, (1, 0))
-    beam((8.84, -4.2, 3.3), (7.56, -4.2, 3.76), .05, .05, grey())
+    walkway((8.15, -4.2, G + 3.54), (1.2, .8), 0, "ns", grey())
+    for q in (-.36, .36):                   # posts carry the end of the walkway, past the round end of the tank
+        beam((8.70, -4.2 + q, G), (8.70, -4.2 + q, G + 3.46), .08, .08, grey())
+        foot(8.70, -4.2 + q, G, grey(), .22, False)
+    beam((8.70, -4.56, G + 1.2), (8.70, -3.84, G + 2.6), .04, .04, grey())
+    ladder((8.93, -4.2, G + .03), 3.55, (1, 0), cage=True)
 
 
 def plant():
@@ -201,13 +217,13 @@ def plant():
     container((5.0, 2.4, G + .02), (2.6, 6.4, 2.6), white(), math.pi / 2, blue(), "WATER", "plate2")
     # Personnel door, step and lamp on the front.
     y = 3.71
-    box("Door frame", (6.9, y, 1.36), (1.06, .06, 2.10), pale(), .01)
-    box("Door", (6.9, y + .035, 1.36), (.92, .04, 1.96), blue(), .01)
-    handle((7.22, y + .06, 1.36), (0, 1, 0), .24, (0, 0, 1), steel(), .012, .06)
-    box("Door window", (6.9, y + .058, 1.9), (.34, .01, .34), look("Room", (.46, .30, .17), glow=.55), .01)
-    box("Door sill", (6.9, y + .3, .33), (1.0, .55, .06), grate() if Q.level == 0 else grey(), 0)
-    box("Door lamp", (6.9, y + .08, 2.56), (.34, .12, .10), warm(), .01)
-    louvre((3.0, y + .01, 2.2), (1.1, .5), 8, (0, 1, 0), white())
+    box("Door frame", (7.5, y, 1.36), (1.06, .06, 2.10), pale(), .01)
+    box("Door", (7.5, y + .035, 1.36), (.92, .04, 1.96), blue(), .01)
+    handle((7.82, y + .06, 1.36), (0, 1, 0), .24, (0, 0, 1), steel(), .012, .06)
+    box("Door window", (7.5, y + .058, 1.9), (.34, .01, .34), look("Room", (.46, .30, .17), glow=.55), .01)
+    box("Door sill", (7.5, y + .3, .33), (1.0, .55, .06), grate() if Q.level == 0 else grey(), 0)
+    box("Door lamp", (7.5, y + .08, 2.56), (.34, .12, .10), warm(), .01)
+    louvre((2.40, y + .01, 2.2), (.76, .5), 8, (0, 1, 0), white())
     cabinet((4.6, 4.05, G), (.95, .5, 1.55), white(), 0, "volts")
     # Cooling unit and aerial on the roof.
     box("Cooler base", (3.5, 2.4, 2.92), (2.5, 1.5, .08), grey(), .01)
@@ -233,7 +249,9 @@ def plant():
         gauge((x, 5.7, 1.78), (0, 1, 0), .06)
     tube("Header", (.05, 6.18, .52), (3.0, 6.18, .52), .05, steel(), 14)
     tube("Header", (.05, 6.3, 1.35), (2.1, 6.3, 1.35), .045, steel(), 14)
-    lagged([(2.1, 6.3, 1.35), (2.45, 6.3, 1.35), (2.45, 5.7, 1.35)], .05)
+    lagged([(2.05, 6.3, 1.35), (2.55, 6.3, 1.35), (2.55, 6.3, 1.66), (2.55, 5.55, 1.66), (2.55, 5.55, 1.26)], .05)
+    nozzle((2.98, 6.18, .52), (1, 0, 0), .05, .08, cover=True)
+    nozzle((.07, 6.3, 1.35), (-1, 0, 0), .045, .08, cover=True)
     exchanger((2.15, 5.55, .92), (4.2, 5.55, .92), .22, blue(), G + .12)
     for x, z in ((2.55, 1), (3.8, 1)):
         nozzle((x, 5.55, .92 + .2), (0, 0, z), .045, .16)
@@ -244,25 +262,29 @@ def plant():
 
 def ground_pipes():
     """Hot water out to the well, water back to the tank, the pump set, and the cables."""
-    lagged([(X + .85, .0, .70), (-2.7, 0, .70), (-2.7, -1.2, .70), (.2, -1.2, .70), (.2, -3.4, .70), (.2, -3.4, 1.4), (1.42, -3.9, 1.4)], .075)
-    lagged([(-1.2, 1.02, .62), (.75, 1.02, .62), (.75, 2.0, .62), (1.8, 2.0, .62)], .075, gold())
+    lagged([(X + .64, .0, .70), (-3.3, 0, .70), (-3.3, -1.0, .70), (.2, -1.0, .70), (.2, -3.9, .70), (.2, -3.9, 1.4), (1.56, -3.9, 1.4)], .075)
+    lagged([(-.05, 1.5, .78), (.9, 1.5, .78), (.9, 2.0, .78), (1.85, 2.0, .78)], .085, gold())
     pump((-1.6, 3.6, G), 0, 1.15)
     pump((-.35, 3.6, G), 0, 1.15)
     for x in (-1.6, -.35):
-        pipe([(x + .22, 3.0, 1.32), (x + .22, 3.0, 1.62), (x + .22, 2.35, 1.62)], .065, steel(), 14, .14)
-        valve(x + .22, 2.65, 1.62, .06, blue(), (0, 1, 0))
-        pipe([(x, 2.62, .78), (x, 1.5, .78)], .065, steel(), 14)
+        pipe([(x + .23, 3.0, 1.17), (x + .23, 3.0, 1.62), (x + .23, 2.35, 1.62)], .065, steel(), 14, .14)
+        valve(x + .23, 2.65, 1.62, .06, blue(), (0, 1, 0))
+        pipe([(x, 2.70, .78), (x, 1.5, .78)], .065, steel(), 14)
         shoe(x, 1.85, .78, .065)
     pipe([(-1.7, 2.35, 1.62), (1.0, 2.35, 1.62), (1.85, 2.35, 1.62)], .085, steel(), 16, flanges=True)
     pipe([(-1.9, 1.5, .78), (.0, 1.5, .78)], .085, steel(), 16)
-    pipe([(-1.75, 1.5, .78), (-2.2, 1.5, .78), (-2.2, .45, .78), (X + .45, .45, .78), (X + .1, .55, 1.07)], .06, steel(), 14)
+    pipe([(-1.75, 1.5, .78), (-2.6, 1.5, .78), (-2.6, .95, .78), (X, .95, .78), (X, .95, 1.07), (X, .64, 1.07)], .06, steel(), 14)
+    nozzle((-1.68, 2.35, 1.62), (-1, 0, 0), .085, .10, cover=True)
+    nozzle((-1.88, 1.5, .78), (0, 0, 1), .06, .14, cover=True)
     for x in (.6,):
         beam((x, 2.35, G), (x, 2.35, 1.52), .09, .09, grey())
         foot(x, 2.35, G, grey(), .28)
-    for x, y in ((-2.0, -1.2), (-.7, -1.2), (.2, -2.4), (.2, 1.02)):
-        shoe(x, y, .70 if y < 0 else .62, .085)
-    valve(-1.35, -1.2, .70, .07, red(), (1, 0, 0))
+    for x, y in ((-2.0, -1.0), (-.7, -1.0), (.2, -2.4), (.4, 1.5)):
+        shoe(x, y, .70 if y < 0 else .78, .085)
+    valve(-1.35, -1.0, .70, .07, red(), (1, 0, 0))
     tray((-2.4, -2.0, .62), (3.0, -2.0, .62), .34, 6, 5, (.3, 1.9, 3.5, 5.0))
+    for i in range(3):                      # on from the tray to the drill
+        hose((-2.36, -2.1 + i * .08, .63), (-2.92 + i * .04, -1.62, .80), .014, (rubber(), look("Blue cable", (.02, .07, .22), "rubber"), rubber())[i], .1, 10, 6, out=(-1, 0, .1), into=(.6, -.3, -.5))
     cable_run([(3.0, -2.0, .55), (3.0, -1.2, .30), (3.0, 1.05, .30)], 3, .02)
     # Connection point for the water line at the front edge.
     box("Outlet frame", (-1.0, 6.9, .62), (1.3, .10, .72), blue(), .015)
@@ -294,7 +316,7 @@ def yard():
             band((0, 0, z), (0, 0, 1), .15, .05, .035, iron(), 20)
         motor((0, 0, 3.05), (0, 0, 3.6), .15, grey(), (0, 1, 0))
         box("Conveyor inlet", (0, .1, .12), (.5, .5, .34), pale(), .02)
-    place(g.objs, (-5.35, 1.55, .72), -.62, math.radians(-62))
+    place(g.objs, (-5.35, 1.55, .72), .62, math.radians(-62))
     beam((-6.35, 3.05, G), (-6.35, 3.05, 1.72), .08, .08, grey())
     beam((-6.75, 3.45, G), (-6.75, 3.45, 1.98), .08, .08, grey())
     with Group() as g:                      # the bin
@@ -323,6 +345,7 @@ def yard():
             a = TAU * k / 6
             ball(c + Vector((.11 * math.cos(a), .11 * math.sin(a), .015)), .026, brass(), 8)
     box("Bit stand", (-5.18, 6.3, G + .04), (1.4, .5, .05), grey(), .006)
+    bottles((8.62, 2.3, G), 5, -math.pi / 2, None, "gas")   # gas that blows cuttings out of the hole
     light_mast((9.0, 6.9, G), 6, (-.7, -.7))
     light_mast((-9.0, 6.6, G), 6, (.7, -.7))
 
