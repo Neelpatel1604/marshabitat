@@ -194,9 +194,10 @@ export class Planet {
     t.state = 'loading'
     this.active++
     try {
-      const [h] = await Promise.all([
-        this.loadHeights(t), this.loadImage(t, 'colour'), this.loadImage(t, 'gray'), this.loadImage(t, 'detail'),
-      ])
+      const photo = this.loadImage(t, 'gray')
+      // Under a photo only the broad colour of the planet map shows, and level 6 holds that already.
+      const colour = t.id.z === 7 ? photo.then(() => (this.src.gray.whole?.(t.id) ? this.inherit(t, 'colour') : this.loadImage(t, 'colour'))) : this.loadImage(t, 'colour')
+      const [h] = await Promise.all([this.loadHeights(t), colour, photo, this.loadImage(t, 'detail')])
       t.heights = h.data
       t.heightLevel = h.level
       if (!t.layers.colour) throw new Error('No colour image')
@@ -231,12 +232,14 @@ export class Planet {
     throw new Error('No height data')
   }
 
+  /** Uses the tile above's picture. */
+  private inherit(t: Tile, kind: Images) {
+    const p = t.parent?.layers[kind]
+    if (p) t.layers[kind] = { tex: p.tex, z: p.z, own: false }
+  }
+
   private async loadImage(t: Tile, kind: Images) {
-    const s: ImageSource = this.src[kind]
-    const inherit = () => {
-      const p = t.parent?.layers[kind]
-      if (p) t.layers[kind] = { tex: p.tex, z: p.z, own: false }
-    }
+    const s: ImageSource = this.src[kind], inherit = () => this.inherit(t, kind)
     if (t.id.z < s.minLevel) return
     if (t.id.z > s.maxLevel || (kind === 'detail' && !overlaps(t.id, this.src.siteBox) && !this.src.zones.some((z) => overlaps(t.id, z.box)))) return inherit()
     const bmp = await s.load(t.id)
@@ -305,7 +308,7 @@ export class Planet {
       vertexShader: tileVertex, fragmentShader: tileFragment,
       uniforms: {
         ...this.shared, ...this.marks,
-        uColor: { value: colour!.tex }, uColorUv: at(colour),
+        uColor: { value: colour!.tex }, uColorUv: at(colour), uBroad: { value: 4 - Math.min(t.id.z, 7) + Math.min(colour!.z, 7) },
         uGray: { value: gray?.tex ?? this.blank }, uGrayUv: at(gray),
         uDetail: { value: detail?.tex ?? this.blank }, uDetailUv: at(detail),
         uGrayMix: { value: gray ? 1 : 0 },

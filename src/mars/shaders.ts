@@ -101,7 +101,7 @@ export const tileFragment = /* glsl */ `
   ${shadows}
   uniform sampler2D uColor, uGray, uDetail;
   uniform vec3 uColorUv, uGrayUv, uDetailUv;
-  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
+  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade, uBroad;
   // Things placed on the ground: rounded bars that cast shadows, and distance rings.
   uniform int uRings;
   uniform vec4 uRing[8];
@@ -168,7 +168,7 @@ export const tileFragment = /* glsl */ `
     float close = 1.0 - smoothstep(uFade * 0.5, uFade * 6.0, dist);
     float lum = max(dot(albedo, grey), 0.02);
     // The planet map's colour is much coarser than its light and dark, so under sharp photos only its broad colour is used.
-    vec3 broad = textureLod(uColor, at(uColorUv), 4.0).rgb;
+    vec3 broad = textureLod(uColor, at(uColorUv), uBroad).rgb;
     float wideLum = max(dot(broad, grey), 0.05), broadly = max(photo, close);
     vec3 hue = max(mix(vec3(1.0), mix(albedo / lum, broad / wideLum, broadly), mix(1.32, 1.1, broadly)), 0.0);
     hue = mix(hue, vec3(1.63, 0.80, 0.45), close * 0.72);
