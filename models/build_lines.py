@@ -40,9 +40,9 @@ def drift(x, y, r, seed, high=.10):
     """Soil that was pushed back round a foot, with a few stones."""
     hill, rnd = kit.bumps(seed), random.Random(seed)
     n = 26 if Q.level == 0 else 10
-    rows = [(.0, high), (.45, high), (.70, high * .72), (.90, high * .22), (1.12, -.05)]
+    rows = [(.0, high), (.45, high), (.70, high * .72), (.90, high * .22), (1.12, -.05), (1.42, -.34)]
     v = [(x + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.cos(TAU * i / n), y + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.sin(TAU * i / n), z + hill(i * 2.3, k * 5) * .012 * (k > 0)) for k, (q, z) in enumerate(rows) for i in range(n)]
-    mesh("Soil", v, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(1, 4) for i in range(n)], [soil()], angle=80)
+    mesh("Soil", v, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(1, 5) for i in range(n)], [soil()], angle=80)
     for i in range(5 if Q.level == 0 else 0):
         a = rnd.uniform(0, TAU)
         rock((x + r * rnd.uniform(.75, 1.15) * math.cos(a), y + r * rnd.uniform(.75, 1.15) * math.sin(a), .0), rnd.uniform(.015, .045), seed * 10 + i)
