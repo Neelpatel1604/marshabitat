@@ -13,7 +13,10 @@ page.on('pageerror', (e) => errors.push(e.message))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const calm = async () => { await page.evaluate(() => { window.q = 0 }); await page.waitForFunction(() => { window.q = window.mars?.idle ? window.q + 1 : 0; return window.q > 4 }, { timeout: 25000, polling: 80 }) }
 const press = async (label) => { await page.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === l || e.ariaLabel === l); if (!b || b.disabled) throw new Error(`No button ${l}`); b.click() }, label); await wait(120) }
-const open = async () => { await page.click('.supplies:last-of-type'); await wait(150) }
+/** Unfolds the lower half of the plan card. */
+const more = () => page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'More details')?.click()).then(() => wait(120))
+const line = () => page.evaluate(() => [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes('Supply check'))?.textContent ?? '')
+const open = async () => { await more(); await page.evaluate(() => [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes('Supply check')).click()); await wait(150) }
 const text = () => page.$eval('.supply', (e) => e.innerText.replace(/\s*\n\s*/g, ' | '))
 const state = async () => Object.fromEntries(await page.$$eval('.checks li', (l) => l.map((e) => [e.querySelector('h3').firstChild.textContent, e.className])))
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')))
@@ -33,7 +36,7 @@ await page.evaluate(() => localStorage.clear()); await page.reload(); await calm
 check('no supply check on an empty plan', !(await page.$('.supplies')))
 
 await load(base(['habitat', 2], ['solar', 1], ['well', 1], ['storage', 1], ['fuel', 1]))
-check('the plan card says how many things are short', /\d short/.test(await page.$eval('.supplies:last-of-type', (e) => e.textContent)))
+check('the plan card says how many things are short', /\d short/.test((await more(), await line())))
 await open()
 let s = await state()
 check('a small base is short of the right things', s.Room === 'short' && s.Oxygen === 'short' && s.Power === 'short' && s['Fuel to fly home'] === 'short', JSON.stringify(s))
@@ -43,7 +46,7 @@ check('power is shown for three kinds of day', /Average day.*Midwinter.*Dust sto
 check('nothing reads as broken', !/NaN|Infinity|undefined|null/.test(await text()))
 
 await load(base(['reactor', 23], ['habitat', 3], ['well', 3], ['storage', 2], ['fuel', 1], ['tanks', 1]))
-check('a big enough base passes everything', /enough/.test(await page.$eval('.supplies:last-of-type', (e) => e.textContent)))
+check('a big enough base passes everything', /enough/.test((await more(), await line())))
 await open(); s = await state()
 check('the panel agrees', Object.values(s).length === 6 && Object.values(s).every((v) => v === 'ok'), JSON.stringify(s))
 
@@ -60,10 +63,10 @@ check('changes are still there after a reload', (await page.$eval('#set-energy',
 check('reset brings back the starting numbers', Object.keys((await saved()).settings).length === 0 && (await page.$eval('#set-energy', (e) => e.value)) === '12')
 await press('Undo'); check('undo brings the changes back', (await saved()).settings.area === 150); await press('Redo')
 await press('Close numbers'); await press('Close supply check')
-check('closing goes back to the plan', !!(await page.$('.supplies')))
+check('closing goes back to the plan', !!(await page.$('.story')))
 
 await open(); await press('Map layers'); await wait(200); check('opening the map layers closes it', !(await page.$('.supply'))); await press('Close Explore'); await wait(200)
-await page.evaluate(() => [...document.querySelectorAll('.sum')][0].click()); await wait(100)
+await more()
 await page.evaluate(() => [...document.querySelectorAll('.list button')].find((b) => b.textContent.startsWith('Habitat 1')).click()); await wait(200)
 check('a building’s card says what it uses', /Uses 12\.1 kW/.test(await page.$eval('.card', (e) => e.innerText)))
 await press('Close'); await open()

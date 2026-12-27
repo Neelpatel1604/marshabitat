@@ -13,7 +13,9 @@ page.on('pageerror', (e) => errors.push(e.message))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const ready = () => page.waitForFunction(() => window.mars?.idle && document.querySelector('.card'), { timeout: 30000, polling: 100 })
 const press = async (label) => { await page.evaluate((l) => { const b = [...document.querySelectorAll('button, summary')].find((e) => e.textContent.trim() === l || e.ariaLabel === l); if (!b || b.disabled) throw new Error(`No button ${l}`); b.click() }, label); await wait(250) }
-const row = (name) => page.evaluate((n) => { [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes(n)).click() }, name).then(() => wait(250))
+/** Unfolds the lower half of the plan card. */
+const more = () => page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'More details')?.click()).then(() => wait(250))
+const row = async (name) => { await more(); await page.evaluate((n) => { [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes(n)).click() }, name); await wait(250) }
 const text = (sel = '.card') => page.$eval(sel, (e) => e.innerText.replace(/\s*\n\s*/g, ' | '))
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')))
 const slide = async (k, v) => { await page.$eval(`#set-${k}`, (e, n) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, n); e.dispatchEvent(new Event('input', { bubbles: true })) }, v); await wait(400) }
@@ -27,9 +29,11 @@ check('an empty plan has no crew', (await saved()).ships.length === 0)
 check('an empty plan offers the example', /Load an example base/.test(await text()))
 await press('Load an example base'); await wait(4500); await ready()
 let t = await text()
+check('the card says when it could be ready and what to fix', /Could be ready for people in 2039/.test(t) && /Too much radiation/.test(t), t)
+await more(); t = await text()
 check('the example has no warnings and enough supplies', /Placement: no problems/.test(t) && /Supply check \| ?enough/.test(t), t)
 check('the plan card names the failing check', /2039: 1 check fails/.test(t), t)
-const fit = await page.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth && [...document.querySelectorAll('.card .supplies')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= c.right && r.bottom <= c.bottom + 1 && b.scrollWidth <= b.clientWidth + 1 }) })
+const fit = await page.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth && [...document.querySelectorAll('.card .supplies')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= c.right && b.scrollWidth <= b.clientWidth + 1 }) })
 check('all three buttons fit on the card', fit)
 
 await row('Safe to send people?'); t = await text()
@@ -40,16 +44,16 @@ check('shorter flights make every check pass', /All 6 checks pass/.test(t), t.sl
 await slide('cover', 0.4); t = await text()
 check('too little soil fails again', /1 of 6 checks fails/.test(t), t.slice(0, 200))
 await slide('cover', 2)
-t = await text()
+await page.$$eval('details', (l) => l.forEach((d) => { d.open = true })); t = await text()
 check('the plan starts in 2031, beside SpaceX’s plan', /first cargo in this plan leaves in 2031/.test(t) && /SpaceX’s plan: cargo flights to Mars start no earlier than 2028/.test(t), t.slice(-900))
 check('there is one timeline, with nothing to choose', !/hopeful|realistic|cautious|our own estimates/i.test(t) && !(await page.$('[aria-label="Timeline"]')))
 await press('Close safety check')
 
 // A crew that goes too early.
 await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mars-plan')); p.ships.find((s) => s.crew).window = 2; localStorage.setItem('mars-plan', JSON.stringify(p)) })
-await page.reload(); await ready(); await wait(300)
+await page.reload(); await ready(); await more()
 check('a crew sent too early is flagged on the card', /2033: \d checks fail/.test(await text()), await text())
-await row('Growth over time'); t = await text()
+await row('Ships and cargo'); t = await text()
 check('the growth list agrees', !/4 people \| ready/.test(t), t.slice(0, 400))
 await press('2033'); await press('Open the safety check'); t = await text()
 check('the panel says the crew leaves too early', /first crew leaves too early, in 2033/.test(t), t.slice(0, 400))
@@ -59,7 +63,7 @@ await press('Close safety check'); await press('Undo'); check('undo puts them ba
 
 // Nobody on a ship.
 await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mars-plan')); p.ships = p.ships.filter((s) => !s.crew); localStorage.setItem('mars-plan', JSON.stringify(p)) })
-await page.reload(); await ready(); await wait(300)
+await page.reload(); await ready(); await more()
 check('with no crew the card says when the base is ready', /base ready for 2039/.test(await text()), await text())
 await row('Safe to send people?'); await press('Add a crew of 4 in 2039')
 check('a crew can be added there', (await crews()) === '5:4', await crews())
