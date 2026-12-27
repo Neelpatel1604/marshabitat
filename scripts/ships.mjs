@@ -49,7 +49,7 @@ await slide(20); check('it carries 20 tonnes now', (await plan()).ships[0].paylo
 
 // Two greenhouses are too much for it.
 await fly({ lon: ship.lon + 0.02, lat: ship.lat, range: 700, heading: 0, tilt: 40 })
-for (const dx of [-90, 60]) { await press('Living'); await press('Greenhouse'); await tap(cx + dx, cy); await calm() }
+for (const dx of [-90, 60]) { await press('Living'); await press('Greenhouse'); await press('Place it'); await tap(cx + dx, cy); await calm() }
 p = await plan(); check('both are placed on the same ship, though it is too heavy', p.items.length === 3 && p.ships.length === 1 && p.items.every((i) => i.ship === p.items[0].ship), JSON.stringify(p))
 check('the overload is told, not blocked', /too (much|heavy)|over|more than/i.test(await text()), await text()); await save('heavy')
 

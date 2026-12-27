@@ -1,5 +1,6 @@
 // The website on Cloudflare: the built app, with the map tiles read from the R2 bucket. See docs/hosting.md.
-// Cloudflare serves the app's own files itself. Only /tiles/ comes here, so the bucket can stay private.
+// Cloudflare serves the app's own files itself. Only /tiles/ and /api/ come here, so the bucket can stay private.
+import { bases } from './bases.js'
 
 // `npm run dev` may read these tiles too, with VITE_TILES=cloud. Other websites may not.
 const DEV = ['http://localhost:5173', 'http://127.0.0.1:5173']
@@ -34,6 +35,7 @@ async function tile(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname.startsWith('/api/')) return bases(request, env)
     const found = await tile(request, env, ctx), origin = request.headers.get('origin')
     // Added after the cache, so a kept copy never carries one visitor's permission to another.
     const answer = new Response(found.body, found)

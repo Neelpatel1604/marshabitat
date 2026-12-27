@@ -119,8 +119,8 @@ test('placing something keeps the settings', () => {
   s().undo(); expect(own()).toHaveLength(0); expect(s().settings).toEqual({ area: 90 })
 })
 const crews = () => s().ships.map((o) => [o.window, o.crew])
-test('a new plan starts in 2031 with cargo and nobody on board', () => {
-  place('habitat'); place('pad'); expect(crews()).toEqual([[1, 0]])
+test('a new plan starts in 2028 with cargo and nobody on board', () => {
+  place('habitat'); place('pad'); expect(crews()).toEqual([[0, 0]])
 })
 test('an empty plan saved by just opening the old app counts as new, but a chosen crew stays', async () => {
   const open = async (ships: object[]) => { disk.set('mars-plan', JSON.stringify({ version: 1, items: [], links: [], settings: {}, ships })); vi.resetModules(); store = await import('./store'); return crews() }
@@ -128,11 +128,11 @@ test('an empty plan saved by just opening the old app counts as new, but a chose
   expect(await open([{ id: 'x', window: 1, crew: 8 }])).toEqual([[1, 8]])
 })
 test('the crew can move, one step to undo each', () => {
-  place('habitat'); s().send(4); expect(crews()).toEqual([[1, 0], [4, 4]])
-  s().send(5); expect(crews()).toEqual([[1, 0], [5, 4]])
-  s().undo(); expect(crews()).toEqual([[1, 0], [4, 4]]); s().undo(); expect(crews()).toEqual([[1, 0]])
+  place('habitat'); s().send(4); expect(crews()).toEqual([[0, 0], [4, 4]])
+  s().send(5); expect(crews()).toEqual([[0, 0], [5, 4]])
+  s().undo(); expect(crews()).toEqual([[0, 0], [4, 4]]); s().undo(); expect(crews()).toEqual([[0, 0]])
 })
-test.each([[-1, 2028], [2, 2035]])('a plan once moved by %i windows, to start in %i, still opens without loss', async (by, year) => {
+test.each([[1, 2031], [2, 2033]])('a plan once moved by %i windows, to start in %i, still opens without loss', async (by, year) => {
   // The app used to move every ship and road together. Those plans keep their own dates.
   const b = example(), ships = b.ships.map((o) => ({ ...o, window: o.window + by })), links = b.links.map((l) => ({ ...l, window: l.window! + by }))
   const text = store.writePlan(b.items, links, {}, ships, 'Moved')
@@ -226,7 +226,7 @@ test('nothing can be placed before a Starship has landed', () => {
 })
 test('each Starship on the map is a ship of its own, also in the same year', () => {
   put('starship'); put('starship', north(200)); put('starship', north(400))
-  expect(crews()).toEqual([[1, 0], [1, 0], [1, 0]]); expect(new Set(s().items.map((p) => p.ship)).size).toBe(3)
+  expect(crews()).toEqual([[0, 0], [0, 0], [0, 0]]); expect(new Set(s().items.map((p) => p.ship)).size).toBe(3)
   s().carry(s().items[0].id, s().ships[1].id); expect(s().items[0].ship).toBe(s().ships[0].id)
 })
 test('new things go on the chosen ship, even when that is too much', () => {
@@ -237,11 +237,11 @@ test('new things go on the chosen ship, even when that is too much', () => {
 })
 test('a ship is changed one control and one undo step at a time, within limits', () => {
   put('starship'); const { id } = s().ships[0]
-  s().plan(id, { payload: 150 }); s().plan(id, { payload: 500 }); s().plan(id, { window: windowNear(2500) }); s().plan(id, { crew: 12 })
-  expect(s().ships[0]).toEqual({ id, window: windowNear(2500), crew: 12, payload: 200 }); expect(store.parseShips(file())).toEqual(s().ships)
-  s().undo(); s().undo(); expect(s().ships[0]).toMatchObject({ window: 1, crew: 0, payload: 200 })
+  s().plan(id, { payload: 150 }); s().plan(id, { payload: 900 }); s().plan(id, { window: windowNear(2500) }); s().plan(id, { crew: 12 })
+  expect(s().ships[0]).toEqual({ id, window: windowNear(2500), crew: 12, payload: 300 }); expect(store.parseShips(file())).toEqual(s().ships)
+  s().undo(); s().undo(); expect(s().ships[0]).toMatchObject({ window: 0, crew: 0, payload: 300 })
   s().undo(); expect(s().ships[0].payload).toBe(undefined)
-  expect(store.parseShips(JSON.stringify({ version: 1, ships: [{ id: 'a', window: 1, crew: 0, payload: 1 }, { id: 'b', window: 1, crew: 0, payload: 'x' }] }))).toEqual([{ id: 'a', window: 1, crew: 0, payload: 20 }, { id: 'b', window: 1, crew: 0 }])
+  expect(store.parseShips(JSON.stringify({ version: 1, ships: [{ id: 'a', window: 1, crew: 0, payload: 1 }, { id: 'b', window: 1, crew: 0, payload: 'x' }] }))).toEqual([{ id: 'a', window: 1, crew: 0, payload: 10 }, { id: 'b', window: 1, crew: 0 }])
 })
 test('a ship without its Starship is off the map until it is placed again', () => {
   put('starship'); put('robot', north(1500)); const { id } = s().ships[0]

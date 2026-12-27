@@ -71,7 +71,7 @@ Cloudflare says `workers.dev` addresses are for hobby projects, and [recommends 
 
 ## For developers
 
-- **Files:** `cloudflare/worker.js` and `wrangler.jsonc`. Only `/tiles/*` runs the Worker.
+- **Files:** `cloudflare/worker.js` and `wrangler.jsonc`. Only `/tiles/*` and `/api/*` run the Worker. `/api/*` saves bases online, see [bases.md](bases.md).
 - **Try it locally:** `npm run build:hosted`, then `npx wrangler dev --local`. That uses an empty local bucket, so fill it first with `npx wrangler r2 object put mars-tiles/height.json --local --file public/tiles/height.json`, and so on for each tile you need.
 - **Check without sending:** `npx wrangler deploy --dry-run`.
 - **Names of changed tiles:** `src/tiles.ts` reads `src/tile-names.json` in every online build and with `VITE_TILES=cloud`. `npm run dev` with local tiles and the phone version use the plain names.

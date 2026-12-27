@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { firstCargo, WINDOWS } from '../plan/growth'
-import type { SettingKey } from '../plan/settings'
+import { START, type SettingKey } from '../plan/settings'
 import type { Safety } from '../plan/safety'
 import { usePlan } from '../plan/store'
 import { Slider } from './SupplyPanel'
@@ -25,17 +25,17 @@ function FirstCargo() {
   const { items, ships } = usePlan(), from = firstCargo(items, ships)
   if (from === null) return null
   return (
-    <section className="town">
-      <h3>When does it start?</h3>
+    <details className="town">
+      <summary>When does it start?</summary>
       <p>The first cargo in this plan leaves in {WINDOWS[from].year}.</p>
       <p className="soft">SpaceX’s plan: cargo flights to Mars start <a href={SPACEX} target="_blank" rel="noreferrer">no earlier than 2028</a>. In December 2026 Elon Musk said Starship will probably land there <a href={MUSK} target="_blank" rel="noreferrer">within five or six years</a>, without people at first.</p>
-    </section>
+    </details>
   )
 }
 
 /** Says whether the base is proven enough for people, and when it could be. */
 export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: number | null; onClose: () => void }) {
-  const { send } = usePlan(), { crews, earliest, next } = safe
+  const { send, settings } = usePlan(), flight = settings.flight ?? START.flight, { crews, earliest, next } = safe
   const [picked, setPicked] = useState(view)
   const one = crews.find((c) => c.window === picked) ?? crews[0], shown = one ?? next, bad = shown.checks.filter((c) => !c.ok)
   const base = bad.filter((c) => c.name !== 'Radiation').length, year = WINDOWS[shown.window].year, first = crews[0]
@@ -43,6 +43,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
   return (
     <section className="card supply" aria-label="Safety check">
       <div className="top"><h2>Safe to send people?</h2><button className="x" onClick={onClose} aria-label="Close safety check"><Icon name="close" /></button></div>
+      <p className="panel-for">Six things that have to be right before people go.</p>
       {crews.length > 1 && <div className="chips years" role="group" aria-label="Crew">{crews.map((c) => <button key={c.window} className={c === one ? 'on' : ''} aria-pressed={c === one} onClick={() => setPicked(c.window)}>{WINDOWS[c.window].year}</button>)}</div>}
       <p role="status" className={bad.length ? 'bad' : 'fine'}>{bad.length ? `Not yet. ${bad.length} of 6 checks ${bad.length === 1 ? 'fails' : 'fail'}` : 'All 6 checks pass'} {one ? `for ${people(shown.crew)} on Mars after the ${year} ships land` : `for ${people(shown.crew)} leaving in ${year}`}.</p>
       <div className="when">
@@ -56,17 +57,18 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
             <h3>{c.name}<span>{c.ok ? 'Pass' : 'Fail'}</span></h3>
             <p>{c.text}</p>
             {c.fix && <p className="fix">{c.fix}</p>}
-            {c.name === 'Radiation' && <details><summary>Change the trip</summary>
+            {c.name === 'Radiation' && flight < START.flight && <p className="soft">This plan counts on fast flights of {flight} days each way. The usual figure is {START.flight} days, and Starship hasn’t flown to Mars yet.</p>}
+            {c.name === 'Radiation' && <details open={!c.ok}><summary>Change the trip</summary>
               <ul className="numbers">{TRIP.map((k) => <Slider key={k} k={k} />)}</ul>
               <p className="soft">Faster flights need more fuel and carry less cargo, and often mean a longer wait on Mars before flying home. None of that is in these sums.</p></details>}
           </li>
         ))}
       </ul>
       <FirstCargo />
-      <section className="town">
-        <h3>What nobody can check yet</h3>
+      <details className="town">
+        <summary>What nobody can check yet</summary>
         <ul className="facts">{UNKNOWN.map((t) => <li key={t} className="soft">{t}</li>)}</ul>
-      </section>
+      </details>
       <p className="soft">Passing all six doesn’t make the trip safe. It means this plan has no gap that we know how to look for. The rules are our own choice, apart from the radiation limit.</p>
     </section>
   )

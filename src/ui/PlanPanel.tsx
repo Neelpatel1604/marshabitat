@@ -4,9 +4,10 @@ import { gap, type Warning } from '../plan/checks'
 import { endNames, LINKS, linkTitle, type Link } from '../plan/links'
 import { course, lengthOf, type Profile } from '../plan/route'
 import { START } from '../plan/settings'
-import { cargo, loadingShip, payloadOf, tonnes } from '../plan/growth'
+import { cargo, loadingShip, payloadOf, tonnes, type Stage } from '../plan/growth'
 import { useHand } from '../plan/hand'
-import { YearStepper } from './GrowthPanel'
+import { Story } from './Story'
+import type { Place } from '../plan/story'
 import { HandSlope, LoadMeter, ShipControls, ShipPicker } from './ShipCard'
 import type { Now } from './MarsView'
 import { Icon } from './Icons'
@@ -31,6 +32,9 @@ function Problems({ list, fine }: { list: Warning[]; fine: string }) {
   </>
 }
 
+/** Brings the details into sight when they open below the end of the card. */
+const toDetails = (e: HTMLElement | null) => { const card = e?.closest('.card'); if (e && card) card.scrollTop += e.getBoundingClientRect().top - card.getBoundingClientRect().top - 8 }
+
 /** Help while drawing a road, cable or pipe. */
 function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   const { items, note, pick, undo, finish } = usePlan()
@@ -53,11 +57,11 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void; /** Puts a new Starship on the map. */ onLand: () => void; /** Whether the card is folded away, to free the map. */ folded: boolean; onFold: (folded: boolean) => void }
+interface Props { stages: Stage[]; /** Opens a group of things to build. */ onBuild: (group: string) => void; /** Shows step by step how the base gets built. */ onPlay: () => void; warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void; /** Puts a new Starship on the map. */ onLand: () => void; /** Whether the card is folded away, to free the map. */ folded: boolean; onFold: (folded: boolean) => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans, onLand, folded, onFold }: Props) {
-  const { items: every, links: lines, ships, view, settings, tool, selected, kept, note, loading, pick, select, turn, remove, loadExample, loadOn } = usePlan()
+export function PlanPanel({ stages, onBuild, onPlay, warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans, onLand, folded, onFold }: Props) {
+  const { items: every, links: lines, ships, view, settings, tool, selected, kept, note, loading, pick, select, turn, remove, loadExample, loadOn, look } = usePlan()
   const held = useHand((s) => (s.hand?.id ? s.hand.id : null))
   const [open, setOpen] = useState(false)
   const items = every.filter((p) => !now.later.has(p.id)), links = now.links
@@ -123,42 +127,48 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
   }
   const empty = !every.length && !lines.length
   if (folded) return (
-    <button className="pill" onClick={() => onFold(false)} aria-expanded={false}><Icon name="up" />{empty ? 'Plan a base' : 'Your plan'}{!empty && <small>{count(items.length, 'object')}</small>}</button>
+    <button className="pill" onClick={() => onFold(false)} aria-expanded={false}><Icon name="up" />{empty ? 'Plan a base' : 'Your plan'}{!empty && <small>{view === null ? count(items.length, 'object') : `in ${WINDOWS[view].year}`}</small>}</button>
   )
   const fold = <button className="x" onClick={() => onFold(true)} aria-label="Hide this card"><Icon name="down" /></button>
   if (empty) return (
     <section className="card small start" aria-label="Start a plan">
       <div className="top"><h2>Plan a base</h2>{fold}</div>
       <p>Land a Starship first. It brings your cargo. Or start from an example.</p>
-      <div className="row"><button className="main" onClick={onLand}>Land a Starship</button><button onClick={() => { loadExample(); onExample() }}>Load an example base</button><button onClick={onPlans}>Open a saved plan</button></div>
+      <div className="row"><button className="main" onClick={onLand}>Land a Starship</button><button onClick={() => { loadExample(); onExample() }}>Load an example base</button><button onClick={onPlans}>My bases</button></div>
     </section>
   )
   const crew = safe.crews[0], fails = crew?.checks.filter((c) => !c.ok).length ?? 0
   const all = [...items.map((p) => p.id), ...links.map((l) => l.id)]
   const bad = all.filter((id) => wrong(warnings.get(id))).length, todo = all.filter((id) => loose(warnings.get(id))).length
   const state = (id: string) => { const w = warnings.get(id); return wrong(w) ? <span className="bad">{count(wrong(w), 'problem')}</span> : loose(w) ? <span className="todo-text">to connect</span> : null }
+  const fix = (to: Place) => {
+    if ('land' in to) onLand()
+    else if ('build' in to) onBuild(to.build)
+    else if ('open' in to) { if (to.window !== undefined) look(to.window); ({ safety: onSafety, supply: onSupplies, growth: onGrowth })[to.open]() }
+    else {
+      const p = every.find((o) => o.id === to.select), l = lines.find((o) => o.id === to.select)
+      // Something that comes later can't be seen in an earlier year.
+      look(null); select(to.select)
+      if (p) goTo(p); else if (l) goToLink(l)
+    }
+  }
   return (
-    <section className={open ? 'card' : 'card small'} aria-label="Your plan">
-      <div className="plan-top">
-      <button className="sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>{view === null ? 'Your plan' : 'On Mars'}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b>
-        <span className={bad ? 'bad' : ''}>Placement: {bad ? `${bad} with problems` : 'no problems'}</span>
-        {!!todo && <span className="todo-text">{todo} still to connect</span>}
-      </button>
-      {fold}
-      </div>
-      <YearStepper shown={items.length} total={every.length} />
-      <div className="pair">
-      <button className="sum supplies" onClick={onGrowth}><b>Growth over time</b></button>
-      <button className="sum supplies" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short ? `${short} short` : 'enough'}</span></button>
-      </div>
-      <button className="sum supplies safe" onClick={onSafety}><b>Safe to send people?</b><span className={crew && !fails ? 'fine' : 'bad'}>{crew ? fails ? `${WINDOWS[crew.window].year}: ${count(fails, 'check')} ${fails === 1 ? 'fails' : 'fail'}` : `${WINDOWS[crew.window].year}: all checks pass` : safe.earliest !== null ? `base ready for ${WINDOWS[safe.earliest].year}` : 'not yet'}</span></button>
-      <button className="sum supplies save" onClick={onPlans}><b>Save, open or compare</b></button>
+    <section className={open ? 'card told' : 'card small told'} aria-label="Your plan">
+      <Story stages={stages} safe={safe} warnings={warnings} fold={fold} onFix={fix} onPlay={onPlay} />
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
-      {open && <ul className="list">
-        {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}
-        {links.map((l) => <li key={l.id}><button onClick={() => { select(l.id); goToLink(l) }}>{linkTitle(l)}{state(l.id)}</button></li>)}
-      </ul>}
+      {open && <>
+        <i className="story-end" ref={toDetails} />
+        <button className="sum supplies story-row" onClick={onGrowth}><b>Ships and cargo</b><span className="soft">year by year</span></button>
+        <button className="sum supplies story-row" onClick={onSupplies}><b>Supply check</b><span className={short === 0 ? 'fine' : 'bad'}>{short ? `${short} short` : 'enough'}</span></button>
+        <button className="sum supplies safe story-row" onClick={onSafety}><b>Safe to send people?</b><span className={crew && !fails ? 'fine' : 'bad'}>{crew ? fails ? `${WINDOWS[crew.window].year}: ${count(fails, 'check')} ${fails === 1 ? 'fails' : 'fail'}` : `${WINDOWS[crew.window].year}: all checks pass` : safe.earliest !== null ? `base ready for ${WINDOWS[safe.earliest].year}` : 'not yet'}</span></button>
+        <p><b>{view === null ? 'On the map' : `There in ${WINDOWS[view].year}`}: {count(items.length, 'object')}{!!links.length && `, ${count(links.length, 'connection')}`}</b><br />
+          <span className={bad ? 'bad' : ''}>Placement: {bad ? `${bad} with problems` : 'no problems'}</span>{!!todo && <span className="todo-text">, {todo} still to connect</span>}</p>
+        <ul className="list">
+          {items.map((p) => <li key={p.id}><button onClick={() => { select(p.id); goTo(p) }}>{title(p)}{state(p.id)}</button></li>)}
+          {links.map((l) => <li key={l.id}><button onClick={() => { select(l.id); goToLink(l) }}>{linkTitle(l)}{state(l.id)}</button></li>)}
+        </ul>
+      </>}
+      <div className="story-more"><button onClick={onPlans}>My bases</button><button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Fewer details' : 'More details'}</button></div>
     </section>
   )
 }

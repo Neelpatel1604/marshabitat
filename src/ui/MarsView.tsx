@@ -15,13 +15,14 @@ import { useHand, type Hand } from '../plan/hand'
 import { type Link } from '../plan/links'
 import { LinkView } from '../plan/LinkView'
 import { NEW, PlanView } from '../plan/PlanView'
+import { blend, camAt, clock, posed, sceneOf, usePlay, type Cam } from '../plan/play'
 import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
 import { siteOf } from '../plan/useGround'
 import type { Frame } from './Markers'
 
 /** Which part of the plan has landed, for the year being looked at. */
-export interface Now { later: Map<string, number>; links: Link[]; building: Set<string> }
+export interface Now { later: Map<string, number>; links: Link[]; building: Set<string>; /** What isn't there yet has no name either. */ quiet?: boolean }
 
 const FOV = 48
 /** Left, top, right and bottom, in pixels on the map. */
@@ -44,8 +45,15 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   const { camera, gl, scene, size, invalidate } = useThree()
   const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool), hand = useHand((s) => s.hand)
   const hidden = useMemo(() => new Set(later.keys()), [later])
+  const step = usePlay(sceneOf), running = usePlay((s) => s.running)
+  /** Where the view went on its own while the play was paused, so that it comes back gently. */
+  const back = useRef<{ from: Cam; since: number } | null>(null), before = useRef(0)
+  /** The lines from before this step. */
+  const older = useMemo(() => (step ? links.filter((l) => !step.freshLinks.has(l.id)) : links), [step, links])
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
+  const playing = usePlay((s) => !!s.list)
+  useEffect(() => { if (playing) plan.prepare([...new Set(usePlan.getState().items.map((p) => p.kind))], gl, camera, scene).catch(() => {}) }, [playing, plan, gl, camera, scene])
   const lines = useMemo(() => new LinkView(plan.sun), [plan])
   const route = useMemo(() => new PathView(), [])
   const { open, trip, stop } = useMissions()
@@ -76,7 +84,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   }, [ice?.map, ice?.depth, planet, invalidate])
 
   const sky = useMemo(() => light && skyAt(light.at, light.lon, light.lat, light.haze), [light])
-  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, hand, ground, steep, open, trip, stop, invalidate])
+  useEffect(() => { invalidate() }, [sky, items, links, hidden, step, running, selected, tool, hand, ground, steep, open, trip, stop, invalidate])
 
   /** The way through a pixel, from the camera. */
   const through = useCallback((x: number, y: number): [number, number, number] => {
@@ -138,7 +146,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     orbit.onHold = (x, y, target) => {
       held = null
-      if (usePlan.getState().tool || route.hit(x, y, camera, size) !== null) return false
+      if (usePlay.getState().list || usePlan.getState().tool || route.hit(x, y, camera, size) !== null) return false
       const s = under(x, y, target)
       if (!s || hidden.has(s.p.id)) return false
       const { radius, height } = CATALOG[s.p.kind], away = Math.hypot(...s.rel)
@@ -164,6 +172,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
+      if (usePlay.getState().list) { usePlay.getState().run(false); return }
       const s = usePlan.getState(), eye = orbit.position, dir = through(x, y)
       if (!s.tool) {
         const near = route.hit(x, y, camera, size)
@@ -194,6 +203,27 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera
     const now = performance.now()
+    const show = usePlay.getState(), still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (show.list && show.running) {
+      // A slow picture makes the play wait, so that nothing ever jumps.
+      show.tick(before.current ? Math.min(50, now - before.current) : 0)
+      // It begins from wherever the view is, also when it plays again.
+      if (!before.current && !usePlay.getState().at && !clock.ms) usePlay.setState({ first: orbit.now })
+      const { list, at, first } = usePlay.getState(), here = list![at], tall = size.height / size.width
+      /** On a tall screen everything has to be further off, and higher up because of the card below. */
+      const fit = (c: Cam, wide = false): Cam => { const k = wide ? Math.max(1.15, tall * 1.45) : Math.min(1.75, Math.max(1, tall * 0.85)); return k === 1 ? c : { ...c, range: c.range * k, up: c.up - c.range * k * (wide && tall < 1 ? 0.05 : 0.13) } }
+      let to = still ? fit(here.cam(here.ms), here.wide) : camAt(list!.map((s) => ({ ...s, cam: (ms: number) => fit(s.cam(ms), s.wide) })), at, clock.ms, first)
+      if (!before.current && clock.ms > 0) back.current = { from: orbit.now, since: now }
+      if (back.current && !still) {
+        const t = (now - back.current.since) / 1400
+        if (t >= 1) back.current = null
+        else to = blend(back.current.from, to, t)
+      }
+      // The next step's ground starts loading while this one ends.
+      const next = list![at + 1]
+      orbit.lead(to, clock.ms < 2200 ? fit(here.cam(2200), here.wide) : next && clock.ms > here.ms - 3500 ? fit(next.cam(1500), next.wide) : null)
+      before.current = now
+    } else before.current = 0
     const { eye, target, up } = orbit.update(now)
     cam.position.set(0, 0, 0)
     cam.up.set(...up)
@@ -212,8 +242,12 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     const held = useHand.getState().hand
     const chosen = tool && 'move' in tool ? tool.move : held?.id ?? selected
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
-    const nearest = plan.update(planet, eye, sun, sky, items, ground, focus, chosen, hidden, held)
-    lines.update(planet, eye, sky, orbit.altitude, items, hidden.size || held ? plan.shown.filter((s) => !hidden.has(s.p.id) && s.p.id !== NEW) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
+    // The clock may just have moved on to a step that the page has not drawn yet.
+    const scene = sceneOf(usePlay.getState()), going = !!show.list && usePlay.getState().running, moment = still && scene ? scene.ms : clock.ms
+    const things = scene ? posed(items, usePlay.getState().list!, usePlay.getState().at, moment) : items, unseen = scene ? new Set(items.filter((p) => !scene.shown.has(p.id)).map((p) => p.id)) : hidden
+    const nearest = plan.update(planet, eye, sun, sky, things, ground, focus, chosen, unseen, held)
+    if (scene?.marks.length) plan.ring(planet, eye, scene.marks, Math.min(260, Math.max(45, orbit.view.range / 45)))
+    lines.update(planet, eye, sky, orbit.altitude, items, unseen.size || held ? plan.shown.filter((s) => !unseen.has(s.p.id) && s.p.id !== NEW) : plan.shown, scene && moment < scene.linesAt ? older : links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
@@ -299,10 +333,11 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       const g = planet.groundAt(lon, lat)
       onRead({ lon, lat, range, heading, tilt, height: g?.height ?? NaN, slope: g?.slope ?? NaN, level: g?.level ?? 0, busy: busy || orbit.moving, ready: planet.ready, failed: planet.failed })
     }
-    if (orbit.moving) invalidate()
+    if (orbit.moving || going) invalidate()
     ;(window as unknown as { mars: object }).mars = {
-      idle: planet.ready && planet.idle && !orbit.moving && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
+      idle: planet.ready && planet.idle && !orbit.moving && !going && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
       fly: (to: View) => orbit.flyTo(to, 0),
+      play: usePlay, clock,
       view: orbit.view, sky, path: route.state, shown: () => planet.shownAt(orbit.view.lon, orbit.view.lat),
       /** Place on the ground under a pixel, for tests. */
       under: (x: number, y: number) => {
@@ -343,8 +378,8 @@ export function MarsView({ children, ...props }: Props) {
           && trip.stops.map((s, i) => (s.name || i === stop) && <button key={s.id} data-i={i} className={i === stop ? 'on' : ''} onClick={() => props.onStop(i)}><span>{s.name ?? `Day ${s.sol}`}</span></button>)}
       </div>
       <div className={tool ? 'pins off' : 'pins'} ref={pins}>
-        {items.map((p) => (
-          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link' && w.type !== 'unknown') ? ' bad' : ''}${later.has(p.id) ? ' later' : building.has(p.id) ? ' building' : ''}`} onClick={() => select(p.id)}>
+        {items.map((p) => !(props.now.quiet && (later.has(p.id) || CATALOG[p.kind].mobile)) && (
+          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link' && w.type !== 'unknown') ? ' bad' : ''}${later.has(p.id) ? ' later' : building.has(p.id) ? ' building' : ''}`} onClick={() => (usePlay.getState().list ? usePlay.getState().run(false) : select(p.id))}>
             <span>{title(p)}{later.has(p.id) && ` · ${later.get(p.id)}`}</span>
           </button>
         ))}

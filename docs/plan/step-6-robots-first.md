@@ -43,7 +43,7 @@ So the check needs numbers the planner can change: flight days, days on Mars, so
 
 ## One timeline
 
-There is one timeline, and its first cargo leaves in the 2031 window. An earlier version offered three to choose from. They were removed, because the app should show SpaceX's plan and not its own view of it.
+There is one timeline, and its first cargo leaves in the window of late 2028. An earlier version offered three to choose from. They were removed, because the app should show SpaceX's plan and not its own view of it.
 
 What SpaceX has said, checked on 26 December 2026:
 
@@ -51,14 +51,15 @@ What SpaceX has said, checked on 26 December 2026:
 - Starship will probably land on Mars within five or six years, without people at first. That is Elon Musk on 7 December 2026. ([Teslarati](https://www.teslarati.com/elon-musk-predicts-spacex-will-land-moon-mars/))
 - We found no current SpaceX date for people on Mars.
 
-SpaceX gives no dates for the steps after the first landing. The example base uses these, and they are our assumption. The planner can move any ship.
+The example base follows the steps on SpaceX's slide of May 2025, each moved one launch window later, because no ship left in 2026. See [research.md](../research.md). The planner can move any ship.
 
 | Step in the example base | Ships that leave in |
 |---|---|
-| Robots, first power, an ice well and a landing pad | 2031 |
-| More power, a fuel plant and the ship for the way home | 2033 |
-| Habitats and food, which then run empty | 2035 |
-| First crew, if the checks pass | 2039 |
+| 5 ships: robots and a rover look round, and nothing is built | 2028 |
+| 20 ships: power, ice wells, an antenna, a garage, storage and a landing pad | 2031 |
+| Part of 100 ships: a fuel plant, homes and the ship for the way home | 2033 |
+| Part of 500 ships: a greenhouse and more power. The base then runs empty | 2035 |
+| First crew, if the checks pass | 2037 |
 
 A crew date is the earliest possible one. It moves later by itself if a check fails.
 
@@ -66,7 +67,7 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 
 - [x] **Safety check:** the six checks, with what is missing and how to fix it
 - [x] **Radiation:** the dose for the whole trip, with numbers that can be changed
-- [x] **Timeline:** one, with the first cargo in 2031
+- [x] **Timeline:** one, with the first cargo in 2028
 - [x] **Earliest crew date:** worked out from the plan
 - [x] **Crew size and trip home:** a small first crew with a return ship
 - [x] **What we don't know:** shown clearly beside the result
@@ -78,8 +79,8 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 - Radiation is kept apart from the date, because waiting doesn't change it.
 - A Starship can only be filled on a pad that was finished before it landed.
 - Fuel is counted only up to the day the crew leaves Earth, not the day it lands.
-- New plans start in 2031 with nobody on board. Saved plans keep their dates and people, including plans the old timelines moved to 2028 or 2035.
-- An empty plan can load an example base. It passes five checks and fails radiation, until flights are shorter.
+- New plans start in 2028 with nobody on board. Saved plans keep their dates and people, including plans the old timelines moved to 2028 or 2035.
+- An empty plan can load an example base. It counts on flights of 120 days, and then passes all six checks. With the usual 180 days it fails radiation. The safety check says so.
 
 ## Left out
 

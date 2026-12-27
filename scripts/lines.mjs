@@ -17,10 +17,14 @@ const press = (label) => page.evaluate((l) => { const b = [...document.querySele
 const M = 1 / 59274, E = M / Math.cos((39.85 * Math.PI) / 180), c = { lon: -167.94, lat: 39.85 }
 const at = (e, n) => ({ lon: c.lon + e * E, lat: c.lat + n * M })
 const fly = async (v) => { await page.evaluate((x) => window.mars.fly(x), v); await wait(150); await calm() }
-const tap = async (e, n) => { const s = at(e, n), [x, y] = await page.evaluate((a, b) => window.mars.at(a, b), s.lon, s.lat); if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await wait(320) }
+// On a phone the plan card covers half of the map, so it is folded first, like a person would.
+const fold = () => phone && page.evaluate(() => document.querySelector('[aria-label="Hide this card"]')?.click())
+const tap = async (e, n) => { await fold(); const s = at(e, n), [x, y] = await page.evaluate((a, b) => window.mars.at(a, b), s.lon, s.lat); if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await wait(320) }
 const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')))
-const card = () => page.evaluate(() => [...document.querySelectorAll('.card')].at(-1)?.innerText.replace(/\n/g, ' | ') ?? '')
-const draw = async (name) => { await press('Connect'); await wait(120); await press(name); await wait(80) }
+/** Unfolds the lower half of the plan card. */
+const more = () => page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'More details')?.click()).then(() => wait(120))
+const card = async () => { await page.evaluate(() => document.querySelector('.pill')?.click()); await more(); const t = await page.evaluate(() => [...document.querySelectorAll('.card')].at(-1)?.innerText.replace(/\n/g, ' | ') ?? ''); await press('Fewer details').catch(() => {}); return t }
+const draw = async (name) => { await press('Connect'); await wait(120); await press(name); await wait(120); await press('Start drawing'); await wait(80) }
 
 const items = [['h', 'habitat', 0, 120], ['g', 'greenhouse', 0, 200], ['w', 'well', -90, 160], ['s', 'solar', 90, 180], ['f', 'fuel', -80, 240], ['t', 'tanks', 80, 260]].map(([id, kind, e, n]) => ({ id, kind, n: 1, ...at(e, n), heading: 0 }))
 await page.goto(url)
@@ -40,7 +44,7 @@ await fly(top); await tap(0, 120)
 let p = await plan()
 check('a cable joins two buildings with a bend', p.links?.length === 1 && p.links[0].from === 's' && p.links[0].to === 'h' && p.links[0].pts.length === 1, await card())
 check('its card gives its length and ends', /^Power cable 1.*\d+ m.*Solar field 1 to Habitat 1.*No problems/.test(await card()), await card())
-await press('Close'); await tap(0, 120)
+await press('Close'); await wait(500); await tap(0, 120)
 check('the habitat has power now but still needs water', !/No power/.test(await card()) && /No water yet/.test(await card()), await card())
 await press('Close')
 await draw('Water pipe'); await tap(90, 180)
@@ -50,7 +54,7 @@ await draw('Fuel pipe'); await tap(-80, 240); await tap(80, 260); await press('C
 await draw('Power cable'); await tap(0, 120); await tap(0, 200); await press('Close')
 p = await plan()
 check('all three kinds of line are saved', p.links.map((l) => l.kind).join() === 'cable,water,gas,cable', p.links.length)
-await tap(0, 200)
+await wait(500); await tap(0, 200)
 check('power passes on through the habitat to the greenhouse', !/No power/.test(await card()) && /No water/.test(await card()), await card())
 await press('Close')
 
@@ -81,7 +85,6 @@ if (!phone) { await fly(top); await tap(-90, 60); await page.keyboard.press('Del
 // A hill at this place is steeper than a road should be.
 await page.evaluate((s) => localStorage.setItem('mars-plan', s), JSON.stringify({ version: 1, items: [], links: [{ id: 'r', kind: 'road', n: 1, from: null, to: null, pts: [at(-1700, 1500), at(1200, 900)] }] }))
 await page.reload(); await calm(); await wait(500)
-await press('Your plan: 0 objects, 1 connectionPlacement: 1 with problems').catch(() => {}); await wait(100)
 check('a road over steep ground gets a warning', /1 with problems/.test(await card()), await card())
 
 await fly({ lon: -167.952, lat: 39.858, range: 60000, heading: 0, tilt: 0 }); await press('Map layers'); await wait(200); await press('Buried ice'); await wait(200); await press('Close Explore')

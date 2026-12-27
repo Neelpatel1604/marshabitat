@@ -14,23 +14,11 @@ const TOWNS = [50, 100, 1000, 10000]
 /** The launch years that have ships, so that nobody steps through centuries of empty ones. */
 const used = (ships: Ship[], view: number | null) => [...new Set([...ships.map((s) => s.window), ...(view === null ? [] : [view])])].sort((a, b) => a - b)
 
-/** Steps through the launch years that have ships. */
-export function YearStepper({ shown, total }: { shown: number; total: number }) {
-  const { view, ships, look } = usePlan(), list = used(ships, view), at = view === null ? -1 : list.indexOf(view)
-  return (
-    <div className="stepper" role="group" aria-label="Year shown on the map">
-      <button onClick={() => look(at > 0 ? list[at - 1] : null)} disabled={view === null} aria-label="Earlier">‹</button>
-      <span aria-live="polite"><b>{view === null ? 'Whole plan' : `${WINDOWS[view].year} ships`}</b>{view !== null && <small>{shown} of {total} objects are there</small>}</span>
-      <button onClick={() => look(list[at + 1])} disabled={at === list.length - 1} aria-label="Later">›</button>
-    </div>
-  )
-}
-
 function Town({ lat }: { lat: number }) {
   const [n, setN] = useState(1000), { settings } = usePlan(), t = town(n, lat, { ...START, ...settings })
   return (
-    <section className="town">
-      <h3>Towards a city</h3>
+    <details className="town">
+      <summary>Towards a city</summary>
       <div className="chips" role="group" aria-label="Number of people">{TOWNS.map((v) => <button key={v} className={v === n ? 'on' : ''} aria-pressed={v === n} onClick={() => setN(v)}>{whole(v)}</button>)}</div>
       <table>
         <thead><tr><th scope="col">For {whole(n)} people</th><th scope="col">Grow all food</th><th scope="col">Ship all food</th></tr></thead>
@@ -43,7 +31,7 @@ function Town({ lat }: { lat: number }) {
         </tbody>
       </table>
       <p className="soft">Growing it all also takes about {many(t.robots, 'robot')} to tend the crops. Most of the power goes to grow lights in midwinter. This leaves out spare parts, fuel to fly home, and anything built from Mars materials.</p>
-    </section>
+    </details>
   )
 }
 
@@ -93,14 +81,15 @@ function Window({ s, safe, onSafety, onLand }: { s: Stage; safe: Safety; onSafet
 export function GrowthPanel({ stages, lat, safe, onSafety, onLand, onClose }: { stages: Stage[]; lat: number; safe: Safety; onSafety: () => void; /** Puts a new Starship on the map, or one that has no place there yet. */ onLand: (ship?: string) => void; onClose: () => void }) {
   const { view, look, ships } = usePlan(), s = view === null ? null : stages[view]
   return (
-    <section className="card supply growth" aria-label="Growth over time">
-      <div className="top"><h2>Growth over time</h2><button className="x" onClick={onClose} aria-label="Close growth"><Icon name="close" /></button></div>
+    <section className="card supply growth" aria-label="Ships and cargo">
+      <div className="top"><h2>Ships and cargo</h2><button className="x" onClick={onClose} aria-label="Close ships"><Icon name="close" /></button></div>
+      <p className="panel-for">See and change what each year’s ships bring.</p>
       <div className="chips years" role="group" aria-label="Launch window">
         <button className={view === null ? 'on' : ''} aria-pressed={view === null} onClick={() => look(null)}>Whole plan</button>
         {used(ships, view).map((i) => <button key={i} className={view === i ? 'on' : ''} aria-pressed={view === i} onClick={() => look(i)}>{WINDOWS[i].year}</button>)}
       </div>
       {s ? <Window s={s} safe={safe} onSafety={onSafety} onLand={onLand} /> : <>
-        <p className="soft">Ships can leave for Mars about every 26 months, and as many as you like can go at once. Choose a year to see what its ships bring. To change a year, open its ship.</p>
+        <p className="soft">Ships can leave about every 26 months, and as many as you like can go at once. Choose a year to open its ships.</p>
         <ul className="windows">
           {stages.filter((x) => x.ships).map((x, i, all) => {
             const gap = stages.slice(x.window + 1, all[i + 1]?.window ?? stages.length), food = Math.max(0, ...gap.map((g) => g.refill))

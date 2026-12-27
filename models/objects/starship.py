@@ -9,8 +9,10 @@ from kit import *
 R, BASE, TOP, NOSE = 4.5, 2.2, 2.2 + 52.1, 13.5
 STRAIGHT = TOP - NOSE
 RING, TILE, ROW = 1.83, .29, 4.06 / 16
+DOOR = 52.5, 127.5                       # degrees round the hull. Wide enough for the crew rover, which is 5.2 m
 VIEWS = [("whole", (0, 0, 27), (.75, .9, .12), 118), ("belly", (0, 0, 27), (-.8, -.75, .12), 118), ("base", (0, 0, 5), (.7, .8, .22), 27), ("side", (-4, 0, 8), (-1, -.35, .12), 24),
-         ("door", (0, 3, 33), (.5, 1, .12), 22), ("nose", (0, 0, 46), (-.9, .35, .1), 30), ("under", (0, 0, 2.6), (.35, .8, -.06), 15), ("lift", (0, 6, 1.5), (.6, 1, .25), 10)]
+         ("door", (0, 3, 33), (.5, 1, .12), 22), ("nose", (0, 0, 46), (-.9, .35, .1), 30), ("under", (0, 0, 2.6), (.35, .8, -.06), 15), ("lift", (0, 8, 2), (.7, 1, .3), 17)]
+ROPES = 5.3, 10.6                        # how far out the lift ropes hang
 BUTTON = ("", (0, 0, 27), (.55, .9, .1), 128)
 
 
@@ -65,7 +67,7 @@ def skin():
         for i in range(seg):
             a = 360 * (i + .5) / seg
             mid = (prof[k][1] + prof[k + 1][1]) / 2
-            if 67.4 < a < 112.6 and lo - .01 < mid < hi + .01:
+            if DOOR[0] - .1 < a < DOOR[1] + .1 and lo - .01 < mid < hi + .01:
                 continue                # the doorway
             f.append((k * seg + i, k * seg + (i + 1) % seg, (k + 1) * seg + (i + 1) % seg, (k + 1) * seg + i))
             pick.append(tone[k])
@@ -77,7 +79,7 @@ def skin():
         weld = look("Weld", (.44, .42, .41), "metal")
         for i, z in enumerate(marks[1:]):       # a bead round every ring, on the bare side
             if lo < z < hi:
-                arcs = ((0, 65), (115, 180))
+                arcs = ((0, DOOR[0] - 2.5), (DOOR[1] + 2.5, 180))
             else:
                 arcs = ((0, 180),)
             for a, b in arcs:
@@ -85,7 +87,7 @@ def skin():
         if Q.level == 0:
             for i, (a, b) in enumerate(zip(marks, marks[1:])):   # one upright weld in every ring, never in line
                 t = math.radians(20 + (i * 67) % 140)
-                if not (65 < math.degrees(t) < 115 and a < hi and b > lo):
+                if not (DOOR[0] - 2.5 < math.degrees(t) < DOOR[1] + 2.5 and a < hi and b > lo):
                     p = Vector((math.cos(t), math.sin(t), 0))
                     tube("Upright weld", p * (R - .012) + Vector((0, 0, a)), p * (R - .012) + Vector((0, 0, b)), .016, weld, 6, caps=False)
             for i in range(9):              # the nose is made of long petals
@@ -284,7 +286,7 @@ def leg(t):
 def doorway():
     """The cargo hold behind the door, with crates and lamps, the raised door, and the lift down to the ground."""
     lo, hi = STRAIGHT - 9.5, STRAIGHT - 5.3
-    a0, a1 = math.radians(67.5), math.radians(112.5)
+    a0, a1 = map(math.radians, DOOR)
     x = R * math.cos(a0)
     y = R * math.sin(a0)
     w = white()
@@ -298,7 +300,7 @@ def doorway():
         for k in range(4):
             box("Hold rib", (s * (x - .04), -.6 + k * 1.3, (lo + hi) / 2), (.08, .10, hi - lo), pale())
         box("Hold lamp", (s * .9, 1.6, hi - .07), (.16, 2.6, .05), lamp(), .01)
-    for q, m, t in (((-.95, .6, lo), sand(), .05), ((.85, .4, lo), pale(), -.08), ((-.9, .5, lo + 1.32), blue(), .1)):
+    for q, m, t in (((-2.0, -.3, lo), sand(), .05), ((2.0, -.4, lo), pale(), -.08), ((-1.95, -.35, lo + 1.32), blue(), .1)):
         crate(q, (1.25, 1.2, 1.3 if q[2] == lo else .9), m, t, "PARTS")
     # Frame round the opening.
     for z in (lo, hi):
@@ -308,7 +310,7 @@ def doorway():
         with Group() as g:
             box("Door jamb", (0, 0, (lo + hi) / 2), (.22, .18, hi - lo), iron(), .03)
         place(g.objs, p * R, a - math.pi / 2)
-    decal((0, R + .08, lo - .0), (0, 1, 0), "stripes2", .16, wide=3.0, lift=.02)
+    decal((0, R + .08, lo - .0), (0, 1, 0), "stripes2", .16, wide=4.6, lift=.02)
     # The door leaf, swung up on two rams.
     with Group() as g:
         n = 10 if Q.level == 0 else 5
@@ -323,29 +325,24 @@ def doorway():
             box("Door rib", (0, -.16, -h * (i + .5) / 4), (x * 1.75, .10, .08), pale())
     place(g.objs, (0, R + .1, hi + .12), 0, math.radians(100))
     for s in (-1, 1):
-        tube("Door ram", (s * 1.35, R - .15, hi - 1.2), (s * 1.35, R + 1.55, hi + .28), .05, steel(), 10)
-        tube("Ram sleeve", (s * 1.35, R - .15, hi - 1.2), (s * 1.35, R + .75, hi - .42), .075, iron(), 10)
-    # Lift: two rails out of the hold, a winch, four cables and an open platform.
+        tube("Door ram", (s * 2.25, R - .15, hi - 1.2), (s * 2.25, R + 1.55, hi + .28), .05, steel(), 10)
+        tube("Ram sleeve", (s * 2.25, R - .15, hi - 1.2), (s * 2.25, R + .75, hi - .42), .075, iron(), 10)
+    # The crane: two beams out of the hold with a winch, and four taut ropes down to the ground.
+    # The platform itself is objects/lift.py, because it moves along the ropes.
     for s in (-1, 1):
-        box("Lift arm", (s * 1.25, 5.2, hi - .42), (.18, 4.6, .24), yellow())
-        tube("Pulley", (s * 1.25 - .05, 7.3, hi - .62), (s * 1.25 + .05, 7.3, hi - .62), .17, iron(), 18)
-        for d in (-.95, .75):
-            tube("Lift cable", (s * 1.25, 6.4 + d, hi - .5), (s * 1.62, 6.4 + d, 1.75), .016, steel(), 6, caps=False)
-    tube("Winch", (-.7, 4.6, hi - .36), (.7, 4.6, hi - .36), .19, iron(), 20)
-    box("Lift beam", (0, 7.35, hi - .42), (2.7, .16, .22), yellow())
-    walkway((0, 6.4, .62), (3.5, 2.5), 0, "ew", yellow())
-    box("Lift skirt", (0, 7.67, .53), (3.5, .05, .20), dark())
-    decal((0, 7.70, .53), (0, 1, 0), "stripes2", .17, wide=3.1)
+        box("Lift arm", (s * 2.72, 6.5, hi - .22), (.20, 9.6, .34), yellow())
+        box("Arm root", (s * 2.60, 3.2, hi - .22), (.44, .8, .5), iron(), .02)
+        tube("Arm stay", (s * 2.72, 10.6, hi - .05), (s * 2.35, R - .1, hi + 2.4), .035, steel(), 10)
+        for y in ROPES:
+            tube("Pulley", (s * 2.72 - .06, y, hi - .5), (s * 2.72 + .06, y, hi - .5), .19, iron(), 18)
+            tube("Lift rope", (s * 2.72, y, hi - .4), (s * 2.72, y, -.4), .02, steel(), 6, caps=False)
+            box("Rope anchor", (s * 2.72, y, -.02), (.42, .42, .16), iron(), .03)
+            bolts((s * 2.72, y, .06), (0, 0, 1), .15, 6, .016, .02)
+    tube("Winch", (-1.0, .2, hi - .36), (1.0, .2, hi - .36), .21, iron(), 20)
     for s in (-1, 1):
-        for d in (-.95, .75):
-            box("Lift post", (s * 1.66, 6.4 + d, 1.2), (.09, .09, 1.2), yellow())
-        box("Lift lamp", (s * 1.5, 7.62, 1.72), (.12, .10, .10), lamp(), .01)
-        tube("Lift lamp post", (s * 1.5, 7.6, .62), (s * 1.5, 7.6, 1.7), .02, yellow(), 8)
-        box("Lift foot", (s * 1.5, 7.2, .28), (.3, .3, .5), iron(), .02)
-        box("Lift foot", (s * 1.5, 5.6, .28), (.3, .3, .5), iron(), .02)
-    box("Lift controls", (1.55, 5.75, 1.45), (.14, .26, .36), grey(), .015)
-    decal((1.475, 5.75, 1.47), (-1, 0, 0), "screen2", .15, mat=screen())
-    prism("Ramp", [(0, .62), (0, .52), (1.25, .0), (1.25, .05)], -1.6, 1.6, steel(), .01).matrix_world = Matrix.Translation((0, 7.7, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Z")
+        box("Winch end", (s * 1.1, .2, hi - .3), (.14, .56, .56), yellow(), .02)
+    box("Lift beam", (0, 11.25, hi - .22), (5.6, .18, .28), yellow())
+    decal((0, 11.342, hi - .22), (0, 1, 0), "stripes2", .2, wide=4.6)
 
 
 def fittings():
@@ -434,5 +431,5 @@ def starship():
         porthole(Vector((r * math.cos(t), r * math.sin(t), st + h)), o, .40)
     doorway()
     fittings()
-    for a in (28, 62, 118, 152, 225, 315):      # clear of the flaps, the lift and the pipe covers
+    for a in (28, 54, 126, 152, 225, 315):      # clear of the flaps, the lift and the pipe covers
         leg(math.radians(a))

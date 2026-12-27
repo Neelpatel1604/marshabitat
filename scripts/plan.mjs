@@ -28,7 +28,7 @@ const press = (label) => page.evaluate((l) => {
   b.click()
 }, label)
 const GROUP = { Starship: 'Landing', 'Landing pad': 'Landing', Habitat: 'Living', Greenhouse: 'Living', Storage: 'Living', 'Solar field': 'Power', Reactor: 'Power', 'Ice well': 'Supplies', 'Fuel plant': 'Supplies', 'Fuel tanks': 'Supplies', 'Robot team': 'Robots', Digger: 'Robots', 'Crew rover': 'Robots', Garage: 'Robots' }
-const build = async (name) => { await press(GROUP[name]); await wait(120); await press(name); await wait(60) }
+const build = async (name) => { await press(GROUP[name]); await wait(120); await press(name); await wait(120); await press(name === 'Starship' ? 'Choose where to land' : 'Place it'); await wait(60) }
 const fly = async (v) => { await page.evaluate((x) => window.mars.fly(x), v); await wait(150); await calm() }
 const tap = async (lon, lat) => {
   const [x, y] = await page.evaluate((a, b) => window.mars.at(a, b), lon, lat)
@@ -36,7 +36,9 @@ const tap = async (lon, lat) => {
   await wait(350)
 }
 const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')).items.filter((p) => p.id !== 'first'))
-const card = () => page.evaluate(() => document.querySelector('.card')?.innerText.replace(/\n/g, ' | ') ?? '')
+/** Unfolds the lower half of the plan card. */
+const more = () => page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'More details')?.click()).then(() => wait(120))
+const card = async () => { await more(); const t = await page.evaluate(() => document.querySelector('.card')?.innerText.replace(/\n/g, ' | ') ?? ''); await press('Fewer details').catch(() => {}); return t }
 const snap = async (name) => { if (shots) { await calm(); await page.screenshot({ path: `${shots}/${size}-${name}.png` }) } }
 const M = 1 / 59274, E = M / Math.cos((39.85 * Math.PI) / 180)
 const c = { lon: -167.94, lat: 39.85 }

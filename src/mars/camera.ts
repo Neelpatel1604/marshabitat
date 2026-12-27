@@ -37,6 +37,13 @@ export class OrbitView {
   position: Vec3 = [0, 0, RADIUS * 3]
   altitude = 0
   private targetHeight = 0
+  /** Metres above the ground that the view looks at. Only something that leads the view lifts it. */
+  private raise = 0
+  private led = false
+  /** Whether the view may sink back to the ground: once someone moves it, or it goes elsewhere. Until then it stays exactly where it was led. */
+  private sink = false
+  /** Where a led view will be soon, so that its ground can load early. */
+  private soon: (View & { up: number }) | null = null
   private flight: { from: View; to: View; start: number; ms: number; hop: number } | null = null
   private goal: number | null = null
   private pointers = new Map<number, { x: number; y: number }>()
@@ -63,10 +70,24 @@ export class OrbitView {
 
   get moving() { return this.settling || this.flight !== null || this.goal !== null || this.glide !== null }
 
+  /** Puts the view exactly here for the next picture, for something that moves it along a path of its own. */
+  lead(to: View & { up: number }, soon: (View & { up: number }) | null = null) {
+    const { up, ...view } = to
+    this.flight = this.goal = this.held = this.glide = null
+    this.view = { ...view, lon: wrapLon(view.lon), heading: wrapLon(view.heading) }
+    this.raise = up
+    this.led = true
+    this.sink = false
+    this.soon = soon
+  }
+  /** The view with how high it looks, to go on from. */
+  get now() { return { ...this.view, up: this.raise } }
+
   flyTo(to: View, ms = 3200) {
     const from = { ...this.view }
     const d = Math.acos(clamp(dot(localFrame(from.lon, from.lat).up, localFrame(to.lon, to.lat).up), -1, 1)) * RADIUS
     this.goal = this.held = this.glide = null
+    this.sink = true
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || ms === 0) { this.view = { ...to }; this.flight = null; this.onChange(); return }
     const peak = Math.max(from.range, to.range, Math.min(d * 1.4, 9e6))
     this.flight = { from, to, start: performance.now(), ms, hop: Math.log(peak / Math.max(from.range, to.range)) }
@@ -115,12 +136,12 @@ export class OrbitView {
 
   /** Where a flight ends, and what the camera will see from there. */
   get ahead() {
-    const to = this.flight?.to
-    return to ? { ...this.pose(to, this.ground(to.lon, to.lat) ?? this.targetHeight), focus: to } : null
+    const to = this.flight?.to ?? this.soon
+    return to ? { ...this.pose(to, (this.ground(to.lon, to.lat) ?? this.targetHeight) + ('up' in to ? (to.up as number) : 0)), focus: to } : null
   }
 
   /** Where the camera is, and which way it faces. */
-  private pose(v = this.view, height = this.targetHeight) {
+  private pose(v = this.view, height = this.targetHeight + this.raise) {
     const tilt = Math.min(v.tilt, maxTilt(v.range))
     const { east, north, up } = localFrame(v.lon, v.lat)
     const target = toXYZ(v.lon, v.lat, height)
@@ -231,7 +252,10 @@ export class OrbitView {
     // The same speed on every screen, however often it redraws.
     const gap = now - this.last, dt = gap > 100 || gap <= 0 ? 16 : gap
     this.last = now
-    if (this.flight) {
+    const led = this.led
+    this.led = false
+    if (led) { /* The path sets everything. */ }
+    else if (this.flight) {
       const f = this.flight, t = clamp((now - f.start) / f.ms, 0, 1), k = ease(t)
       const lon = wrapLon(f.to.lon - f.from.lon), head = wrapLon(f.to.heading - f.from.heading)
       v.lon = wrapLon(f.from.lon + lon * k)
@@ -251,7 +275,12 @@ export class OrbitView {
     if (g !== null) {
       const d = g - this.targetHeight
       this.settling = Math.abs(d) >= v.range * 0.0005 && Math.abs(d) <= v.range
-      this.targetHeight += this.settling ? d * (1 - Math.exp(-dt / 58)) : d
+      // Along a path the ground goes by faster, and its bumps should not shake the view.
+      this.targetHeight += this.settling ? d * (1 - Math.exp(-dt / (led ? 420 : 58))) : d
+    }
+    if (!led) {
+      this.soon = null
+      if (this.raise && this.sink) { this.raise *= Math.exp(-dt / 260); if (Math.abs(this.raise) < v.range * 0.0005) this.raise = 0; else this.settling = true }
     }
     if (this.glide) {
       const s = this.glide, k = Math.exp(-dt / GLIDE)
@@ -280,7 +309,7 @@ export class OrbitView {
       this.grab((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
     }
     const turning = (e: PointerEvent) => this.turns || this.button === 2 || this.button === 1 || e.shiftKey || e.ctrlKey
-    const begin = () => { measure(); this.flight = this.goal = this.held = this.glide = null; this.speed.angle = this.speed.head = this.speed.tilt = 0; this.onUser() }
+    const begin = () => { measure(); this.sink = true; this.flight = this.goal = this.held = this.glide = null; this.speed.angle = this.speed.head = this.speed.tilt = 0; this.onUser() }
     const down = (e: PointerEvent) => {
       // Names of objects lie on top of the map. They keep the press until it turns into a drag.
       if (e.target === el) el.setPointerCapture(e.pointerId)
@@ -380,6 +409,7 @@ export class OrbitView {
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      this.sink = true
       this.onUser()
       measure()
       const d = e.deltaY * (e.deltaMode ? 33 : 1)

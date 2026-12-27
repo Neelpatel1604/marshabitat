@@ -1,0 +1,25 @@
+/* My bases: saving, opening and deleting. The colours and the rest come from app.css. */
+.bases .state { font-size: 14.5px; color: var(--soft); }
+.bases :is(.state.changed, .state.new) { color: var(--amber); }
+.bases .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.bases .choices > button { display: grid; align-content: start; gap: 2px; padding: 10px 11px; border-radius: 10px; background: #ffffff1c; text-align: left; }
+.bases .choices > button:hover { background: #ffffff30; }
+.bases .choices > button:disabled { opacity: .5; cursor: default; }
+.bases .choices small, .bases .who small { display: block; font-size: 13.5px; line-height: 1.3; color: var(--soft); }
+.bases .choices details { grid-column: 1 / -1; margin: 0; }
+.bases .share { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-items: end; }
+.bases .share .name { margin-bottom: 6px; min-width: 0; }
+.bases .share .name input { font-size: 14px; text-overflow: ellipsis; }
+.bases .share button { margin-bottom: 6px; padding: 0 11px; border-radius: 10px; background: #ffffff1c; font-weight: 600; }
+.bases .share button:hover { background: #ffffff30; }
+.bases .share p { grid-column: 1 / -1; }
+.bases .saved { margin-top: 14px; }
+.bases .saved ul { margin: 0; }
+.bases .saved li { display: block; padding: 10px 0 2px; }
+.bases .saved li + li { border-top: 1px solid #ffffff1c; }
+.bases .who { margin-bottom: 6px; overflow-wrap: anywhere; }
+.bases .sure p { margin-bottom: 6px; overflow-wrap: anywhere; }
+.bases .said { position: sticky; bottom: -14px; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 6px -14px -14px; padding: 8px 14px; background: #3a2d26; }
+.bases .said[hidden] { display: none; }
+.bases .said p { flex: 1; margin: 0; font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.bases .said button { flex: none; padding: 0 12px; border-radius: 10px; background: var(--rust); font-weight: 600; }

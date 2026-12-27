@@ -32,8 +32,8 @@ function Numbers({ onBack }: { onBack: () => void }) {
       <ul className="numbers">
         {SETTING_KEYS.map((k) => <Slider key={k} k={k} />)}
       </ul>
-      <h3>Fixed numbers</h3>
-      <ul className="facts">{FACTS.map((f) => <li key={f.text} className="soft">{f.text} <Source {...f} /></li>)}</ul>
+      <details><summary>Fixed numbers and sources</summary>
+      <ul className="facts">{FACTS.map((f) => <li key={f.text} className="soft">{f.text} <Source {...f} /></li>)}</ul></details>
     </section>
   )
 }
@@ -48,6 +48,7 @@ export function SupplyPanel({ supply, year, waiting, onClose }: { supply: Supply
   return (
     <section className="card supply" aria-label="Supply check">
       <div className="top"><h2>{waiting ? 'Ready for the next' : 'Supplies for'} {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check"><Icon name="close" /></button></div>
+      <p className="panel-for">Shows whether people have enough to live, and what to add if not.</p>
       {year && <p className="soft">Counts what is finished before the ships after {year} land.</p>}
       <p role="status" className={short ? 'bad' : 'fine'}>{short ? `${short} of ${lines.length} fall short.` : 'This base has enough of everything we check.'}</p>
       <ul className="checks">
