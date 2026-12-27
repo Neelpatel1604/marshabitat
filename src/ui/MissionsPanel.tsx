@@ -67,7 +67,7 @@ function StopCard({ online, onStop, onClose }: Props) {
       {p ? (
         <>
           <button className="shot" ref={opener} onClick={() => setFull(true)} aria-label={`Open picture: ${p.title ?? p.camera}`}>
-            <Photo file={s.file} p={p} online={online} />
+            <Photo key={p.url} file={s.file} p={p} online={online} />
             <span>{p.wide ? 'Look around' : 'Open'}</span>
           </button>
           {s.pictures.length > 1 && <div className="thumbs" role="group" aria-label="Pictures from here">{s.pictures.map((q, k) => <button key={q.url} className={k === at ? 'on' : ''} aria-pressed={k === at} aria-label={`Picture ${k + 1}: ${q.title ?? q.camera}`} onClick={() => setAt(k)}><Photo file={s.file} p={q} online={online} /></button>)}</div>}
