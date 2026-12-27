@@ -68,7 +68,7 @@ function StopCard({ online, onStop, onClose }: Props) {
             <span>{p.wide ? 'Look around' : 'Open'}</span>
           </button>
           {s.pictures.length > 1 && <div className="thumbs" role="group" aria-label="Pictures from here">{s.pictures.map((q, k) => <button key={q.url} className={k === at ? 'on' : ''} aria-pressed={k === at} aria-label={`Picture ${k + 1}: ${q.title ?? q.camera}`} onClick={() => setAt(k)}><Photo file={s.file} p={q} online={online} /></button>)}</div>}
-          <p className="cap">{p.title ?? p.camera}<small>{[p.sol !== null && `Day ${num(p.sol)}`, p.title && p.camera, p.credit].filter(Boolean).join(' · ')}{p.note && `. ${p.note}`}</small></p>
+          <p className="cap">{p.title ?? p.camera}<small>{[p.sol !== null && `Day ${num(p.sol)}`, p.title && p.camera, p.credit].filter(Boolean).join(', ')}{p.note && `. ${p.note}`}</small></p>
         </>
       ) : <p className="soft">No picture from this stop was found.</p>}
       <div className="where"><span><b>{position(s.lon, s.lat)}</b>{facts.map((f) => <small key={f as string}>{f}</small>)}</span>

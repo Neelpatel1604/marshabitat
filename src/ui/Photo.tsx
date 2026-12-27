@@ -62,7 +62,7 @@ export function PhotoViewer({ stop, at, online, onAt, onClose }: { stop: Stop; a
       <div className="under">
         <h2>{caption(p)}</h2>
         {p.caption && <p>{p.caption}</p>}
-        <p className="soft">{[stop.name, p.sol !== null && `Mars day ${p.sol.toLocaleString('en')}`, p.date, p.title && p.camera, p.credit].filter(Boolean).join(' · ')}</p>
+        <p className="soft">{[stop.name, p.sol !== null && `Mars day ${p.sol.toLocaleString('en')}`, p.date, p.title && p.camera, p.credit].filter(Boolean).join(', ')}</p>
         <div className="row">
           {many && <><button onClick={() => go(-1)}>Previous picture</button><button onClick={() => go(1)}>Next picture</button></>}
           <a href={p.page ?? p.url} target="_blank" rel="noreferrer">Full size at NASA</a>
