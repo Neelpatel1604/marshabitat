@@ -85,14 +85,16 @@ export function App() {
     const s = { ...START, ...plan.settings }
     return safety(plan.items, plan.links, plan.ships, s, stages(plan.items, plan.links, plan.ships, s))
   }, [plan])
+  // Most sliders leave this alone, and then the map has nothing to redraw.
+  const late = view === null ? '' : steps[view].late.map((l) => l.id).join(' ')
   /** What has landed and what works in the year being looked at. */
   const now = useMemo((): Now => {
     if (view === null) return { later: new Map(), links, building: new Set() }
     return {
       later: new Map(items.filter((p) => windowOf(p, ships) > view).map((p) => [p.id, WINDOWS[windowOf(p, ships)].year])),
-      links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(steps[view].late.map((l) => l.id)),
+      links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(late.split(' ')),
     }
-  }, [items, links, ships, steps, view])
+  }, [items, links, ships, late, view])
   // Spacing counts everything planned, so that nothing gets built where something comes later.
   // It is slow to measure, so it is kept apart from what changes with the year or a slider.
   const spacing = useMemo(() => new Map<string, Warning[]>([
@@ -220,13 +222,21 @@ export function App() {
   const place = active === 'planet' ? 'Whole planet' : active?.name
   const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
   const lost = read && !read.ready && read.failed > 2
+  const fromMap = useRef({ one: (_: Item) => {}, many: (_: Item[]) => {} })
+  fromMap.current = { one: (i) => openItem(i, true), many: (g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) } }
+  const colours = useMemo(() => (iceMap && ice !== null ? { map: iceMap, depth: ice } : null), [iceMap, ice])
+  const panels = `${exploring} ${group} ${side} ${selected} ${!!light} ${ice}`, placing = !!tool
+  // The map is slow to go through, so it is left alone while only a number in a panel or the footer changes.
+  const map = useMemo(() => src && (
+    <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={colours}>
+      <Markers link={frame} base={plannedAt} off={placing} panels={panels} redraw={redraw} onItem={(i) => fromMap.current.one(i)} onGroup={(g) => fromMap.current.many(g)} />
+    </MarsView>
+  ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, colours, plannedAt, placing, panels, redraw])
 
   return (
     <main className={exploring ? 'exploring' : ''}>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null}>
-        <Markers link={frame} base={plannedAt} off={!!tool} panels={`${exploring} ${group} ${side} ${selected} ${!!light} ${ice}`} redraw={redraw} onItem={(i) => openItem(i, true)} onGroup={(g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) }} />
-      </MarsView>}
+      {map}
       <header>
         <h1>Mars habitat planner</h1>
         <button className="open-explore" ref={opener} onClick={() => openExplore()} disabled={!read?.ready}><i><Icon name="explore" /></i><span>Explore Mars<small>Rovers, landing places and ice</small></span></button>
