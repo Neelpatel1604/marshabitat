@@ -44,8 +44,8 @@ function quality(r: Reading, src: Sources) {
   if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${step}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
   if (zone) return `Sharp photo from orbit, a height every ${step}`
   if (r.level >= 11) return 'Medium detail: a height every 22 m, photo dots 5 m wide'
-  if (r.level >= 7) return `Medium detail: photo dots 5 m wide up close, a height every ${step}`
-  return `Low detail: a height every 2.6 km or more.${src.streaming ? ' Zoom in for one every 160 m' : ''}`
+  if (r.level >= 7) return `Medium detail: 5 m photos up close, a height every ${step}`
+  return 'Low detail: a height every 2.6 km or more. Zoom in for more'
 }
 const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
 /** Phones show Explore as a sheet under the map. Matches the width in app.css. */
