@@ -56,7 +56,7 @@ You need no other settings. `npm run deploy` ignores this choice: the website al
 | The app's own files | [No limit](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) | |
 | Map tile requests | [100,000 a day](https://developers.cloudflare.com/workers/platform/limits/), for the whole account | Tiles stop loading until midnight UTC |
 | Reads from the bucket | [10 million a month](https://developers.cloudflare.com/r2/pricing/) | $0.36 per million |
-| Storage | 10 GB. We use 1.17 GB | $0.015 per GB a month, rising to $0.0185 in 2027 |
+| Storage | 10 GB. We use 1.21 GB | $0.015 per GB a month, rising to $0.0185 in 2027 |
 | Downloads | [No charge](https://developers.cloudflare.com/r2/pricing/) | |
 
 Opening the app asked for 10 map files in our test. Moving around and zooming in loads more. A visitor's browser keeps each tile for a day.
