@@ -30,6 +30,7 @@ class Q:
     """How much detail to make. size is the rough scale of the object, and sets what counts as small."""
     level = 0
     size = 1.0
+    off = 0.0       # metres that a round side may be off. Small pipes and bolts then get fewer sides
 
 
 class Look:
@@ -54,6 +55,7 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     LOOKS.clear()
     PARTS.clear()
+    Q.off = 0.0
 
 
 def white(): return look("White", (0.70, 0.69, 0.66))
@@ -125,6 +127,11 @@ def sides(n, least=5):
     return n if Q.level == 0 else max(min(least, n), round(n * (.5 if Q.level == 1 else .3)))
 
 
+def enough(n, r, least=6):
+    """Fewer sides for a thin round part, as long as it stays within Q.off of the true circle."""
+    return n if not Q.off or n <= least else min(n, max(least, math.ceil(math.pi / math.acos(max(0, 1 - Q.off / max(r, Q.off))))))
+
+
 def add(p, keep=False):
     if len(p.v) and (keep or not small(float(np.linalg.norm(p.v.max(0) - p.v.min(0))))):
         PARTS.append(p)
@@ -184,6 +191,8 @@ def mesh(name, verts, faces, mats, pick=None, smooth=True, angle=38, uv=None, we
 def lathe(name, profile, mats, seg=48, pick=None, arc=(0, TAU), wobble=None, angle=38, uvr=None):
     """Spins (radius, z) points, listed from bottom to top, around the z axis."""
     seg = max(3, sides(seg, 8) if seg >= 8 else seg) if not pick and not wobble else seg
+    if not pick and not wobble and abs(arc[1] - arc[0] - TAU) < 1e-6:
+        seg = enough(seg, max(r for r, _ in profile))
     full = abs(arc[1] - arc[0] - TAU) < 1e-6
     cols = seg if full else seg + 1
     v = []
@@ -223,7 +232,7 @@ def along(a, b, profile, mats, seg=24, pick=None, angle=38):
     """Like lathe, but around the line from a to b. Profile points are (distance from a, radius)."""
     a, b = Vector(a), Vector(b)
     if pick:
-        seg = sides(seg, 8)
+        seg = enough(sides(seg, 8), max(r for _, r in profile))
     q = lathe("Round", [(max(r, .0008), z) for z, r in profile], mats, seg, pick and (lambda i, c: pick(i // seg, i % seg)), angle=angle)
     d = (b - a).normalized()
     s, t = frame(d)
@@ -303,7 +312,7 @@ def sweep(pts, r, mat, seg=10, caps=True, rib=0):
     pts = [Vector(p) for p in pts]
     if Q.level and not rib and len(pts) > 6:
         pts = pts[:-1][::Q.level + 1] + [pts[-1]]
-    seg = sides(seg, 4 if Q.level == 2 else 5)
+    seg = enough(sides(seg, 4 if Q.level == 2 else 5), max(r) if isinstance(r, (list, tuple)) else r)
     v, side, run, d0 = [], None, [0.0], None
     for i, p in enumerate(pts):
         d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
