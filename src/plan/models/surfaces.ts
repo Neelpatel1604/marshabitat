@@ -56,6 +56,10 @@ const surfaceColour = /* glsl */ `
     #if defined(HOLES) || defined(LABEL)
       diffuseColor.a = pattern.a;
     #endif
+    #ifdef SOIL
+      // Measured in the app: the photographed ground is this much lighter than the baked soil colour. Dug soil stays a little darker.
+      diffuseColor.rgb *= vec3(1.36, 1.46, 1.6);
+    #endif
     #if defined(METRES) && !defined(LIT)
       vec3 g1 = texture2D(uGrunge, vMapUv * METRES * 0.21).rgb, g2 = texture2D(uGrunge, vMapUv * METRES * 0.83 + 0.37).rgb;
       // Faint rain-like streaks down the sides, and blotches everywhere.
@@ -124,7 +128,8 @@ const last = /* glsl */ `
 const mirror = /* glsl */ `
   #include <lights_fragment_maps>
   #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
-    radiance = mix(radiance, mix(radiance, vec3(dot(radiance, vec3(0.3, 0.59, 0.11))), 0.6) * 2.35, metalnessFactor);
+    float bright = dot(radiance, vec3(0.3, 0.59, 0.11));
+    radiance = mix(radiance, mix(radiance, vec3(bright), 0.6) * 2.4 * mix(1.0, clamp(bright / (0.3 * envMapIntensity + 1e-4), 0.5, 1.9), 0.6), metalnessFactor);
   #endif
 `
 
@@ -140,6 +145,7 @@ export function surface(name: string): THREE.MeshStandardMaterial | null {
   if (s.glow) defines.LIT = ''
   if (s.see) defines.SEE = ''
   if (name === 'leaf') defines.LEAF = ''
+  if (name === 'soil') defines.SOIL = ''
   m = new THREE.MeshStandardMaterial({ name, vertexColors: true, metalness: s.metal, roughness: s.rough })
   if (s.map) {
     m.map = picture(`${s.map}-c`, true)
