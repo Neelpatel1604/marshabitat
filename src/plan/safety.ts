@@ -95,7 +95,7 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
   const leaves = window * WINDOW - s.flight, out: Check[] = []
   const add = (name: CheckName, ok: boolean, text: string, fix?: string) => out.push({ name, ok, text, fix: ok ? undefined : fix })
 
-  const landed = [...new Set(items.map((p) => windowOf(p, ships)))].filter((w) => w < window).sort()
+  const landed = [...new Set(items.map((p) => windowOf(p, ships)))].filter((w) => w < window).sort((a, b) => a - b)
   add('Landing works', landed.length >= 2, landed.length ? `Cargo ships land here in ${and(landed.map((w) => `${WINDOWS[w].year}`))} before people leave. All of them have to land well.` : 'No cargo ships land here before people leave.',
     'Send cargo in at least two earlier windows.')
 
@@ -146,14 +146,21 @@ export interface Safety {
   /** What to show when no people are planned yet. */
   next: { window: number; crew: number; checks: Check[] }
 }
+/** How many windows after a delivery the base is tried for people. */
+const SEARCH = 8
 export function safety(items: Placed[], links: Link[], ships: Ship[], s: Settings, steps: Stage[]): Safety {
   const plan = { items, links, ships, s }
   const crews = steps.filter((x) => x.landing).map((x) => ({ window: x.window, crew: x.people, checks: checksFor(x.window, x.people, plan, steps) }))
   // Nobody is there before the first crew, so the search leaves everyone out.
-  const none = ships.map((o) => ({ ...o, crew: 0 })), empty = { ...plan, ships: none }, bare = stages(items, links, none, s, WINDOWS.length - 1)
-  const from = firstCargo(items, ships) ?? 1
+  const none = ships.map((o) => ({ ...o, crew: 0 })), empty = { ...plan, ships: none }
+  const from = firstCargo(items, ships) ?? 1, end = WINDOWS.length - 1
+  // The base only gets better for a while after a delivery, so the search looks that far and no further.
+  const used = [...new Set([from, ...ships.map((o) => o.window)])], tries = new Set(used.flatMap((u) => Array.from({ length: SEARCH }, (_, i) => Math.min(end, u + 1 + i))))
+  const bare = stages(items, links, none, s, Math.max(...tries))
   let earliest: number | null = null, next: Safety['next'] | null = null
-  for (let w = Math.min(from + 1, WINDOWS.length - 1); w < WINDOWS.length && earliest === null; w++) {
+  for (const w of [...tries].sort((a, b) => a - b)) {
+    if (earliest !== null) break
+    if (w <= from && from < end) continue
     const crew = people(moveCrew(items, ships, w, s.first), w), checks = checksFor(w, crew, empty, bare), bad = checks.filter((c) => !c.ok).length
     if (baseOk(checks)) earliest = w
     if (earliest !== null || !next || bad < next.checks.filter((c) => !c.ok).length) next = { window: w, crew, checks }

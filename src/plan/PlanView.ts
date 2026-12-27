@@ -4,6 +4,7 @@ import { daylight, horizon, type Sky } from '../mars/light'
 import type { Planet } from '../mars/planet'
 import { CATALOG, PAD_TOP, type Kind, type Placed } from './catalog'
 import { gap, metresApart, padUnder, type GroundOf } from './checks'
+import type { Hand } from './hand'
 import { LIGHT, modelFile } from './models/files'
 import { Batches, readModel, type Piece } from './models/library'
 import { dropSurfaces, lamps as glowing, look, onPicture, picturesReady } from './models/surfaces'
@@ -42,6 +43,12 @@ const SHADOW = LIGHT ? 1536 : 2560, NEAR = LIGHT ? 0 : 7, MIDDLE = LIGHT ? 9 : 3
 /** At most this many things are drawn in full detail. */
 const FULL = 7
 
+/** The name of a new object that still follows the cursor. */
+export const NEW = 'in-hand'
+/** What follows the cursor is drawn plainly: blue where it can stand, amber where it is too steep. A rough guess never counts as too steep. */
+const FINE = 0x8fd4f5, STEEP = 0xf6a83a
+export function tooSteep({ kind, ground }: Hand) { const { slope } = CATALOG[kind]; return !!slope && !!ground && ground.rough === undefined && ground.slope > slope.limit }
+
 export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3; /** From the camera. */ rel: Vec3 }
 
 /** Draws the placed objects. Positions are worked out relative to the camera, like the ground. */
@@ -55,6 +62,10 @@ export class PlanView {
   private models = new Map<string, Map<string, Piece[]> | null>()
   private later = new Set<string>()
   private batches = new Batches()
+  /** What follows the cursor, and its one colour. */
+  private ghost = new Batches()
+  private tint = new THREE.MeshStandardMaterial({ color: FINE, emissive: FINE, emissiveIntensity: 0.22, roughness: 0.6, transparent: true, opacity: 0.78 })
+  private plain = new Map<Piece[], Piece[]>()
   private env: THREE.WebGLRenderTarget
   private basis = new THREE.Matrix4()
   private spin = new THREE.Quaternion()
@@ -69,7 +80,7 @@ export class PlanView {
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(SHADOW, SHADOW)
     this.sun.shadow.radius = 1.6
-    this.group.add(this.sun, this.sun.target, this.batches.group)
+    this.group.add(this.sun, this.sun.target, this.batches.group, this.ghost.group)
     onPicture(() => this.onChange())
   }
 
@@ -90,13 +101,22 @@ export class PlanView {
     return null
   }
 
-  update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>) {
+  update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>, hand: Hand | null = null) {
+    const held = hand && (hand.id ?? NEW)
+    if (hand) {
+      this.tint.color.setHex(tooSteep(hand) ? STEEP : FINE); this.tint.emissive.copy(this.tint.color)
+      const old = items.find((p) => p.id === hand.id), { lon, lat } = hand
+      // A Starship standing on a pad goes along with it.
+      items = [...items.filter((p) => p !== old).map((p) => (old?.kind === 'pad' && p.kind === 'starship' && metresApart(p, old) < 1 ? { ...p, lon, lat } : p)),
+        { n: 0, ...old, id: held!, kind: hand.kind, lon, lat, heading: hand.heading }]
+    }
     this.sun.intensity = SUN * (sky ? sky.beam * horizon(sky.high) : 1)
     this.scene.environmentIntensity = SKY * (sky ? daylight(sky.high) * sky.glow + sky.night * 0.34 : 1)
     const night = sky?.night ?? 0
     for (const m of glowing()) m.emissiveIntensity = 1 + night
     look.uNight.value = night
-    const seat = (p: Placed) => ground(p)?.top ?? planet.groundAt(p.lon, p.lat)?.height ?? 0
+    // Rough heights are only good for a guess at the slope. Standing on them, things would float or sink.
+    const seat = (p: Placed) => { const g = ground(p); return (g && g.rough === undefined ? g.top : planet.groundAt(p.lon, p.lat)?.height) ?? 0 }
     if (focus) this.load(focus)
     // Things that have not landed yet keep their place, but are not drawn.
     this.later = later
@@ -125,7 +145,7 @@ export class PlanView {
     marks.uShadeOn.value = shade && map ? 1 : 0
     // The picture exists only after its first frame.
     if (shade && !map) this.onChange()
-    const lists = new Map<string, { pieces: Piece[]; at: THREE.Matrix4[]; shadow: boolean }>()
+    const lists = new Map<string, { pieces: Piece[]; at: THREE.Matrix4[]; shadow: boolean }>(), ghosts: typeof lists = new Map()
     for (const { s, d } of near) {
       const { p } = s, info = CATALOG[p.kind], f = localFrame(p.lon, p.lat), a = (p.heading * Math.PI) / 180
       const x = f.east.map((v, i) => v * Math.cos(a) - f.north[i] * Math.sin(a)) as Vec3
@@ -157,8 +177,9 @@ export class PlanView {
             m.multiply(new THREE.Matrix4().makeRotationY(-turn * RAD).setPosition(px, g - s.h, pz))
           }
           const pose = i % poses.length, key = `${p.kind}/${found.l}/${names[pose]}`
-          let list = lists.get(key)
-          if (!list) lists.set(key, (list = { pieces: poses[pose], at: [], shadow: true }))
+          const to = p.id === held ? ghosts : lists
+          let list = to.get(key)
+          if (!list) to.set(key, (list = { pieces: to === ghosts ? this.plainly(poses[pose]) : poses[pose], at: [], shadow: true }))
           list.at.push(m)
         })
       }
@@ -169,7 +190,7 @@ export class PlanView {
         marks.uBarR.value[bars++] = b.r
       }
       // While placing or editing, show how far other things must stay.
-      const rule = focus && p.id !== focusId ? gap(focus, p.kind) : null
+      const rule = focus && p.id !== focusId && p.id !== held ? gap(focus, p.kind) : null
       if (rule && rings < 32 && !padUnder(p, items)) marks.uRing.value[rings++].set(...rel, rule.metres)
     }
     marks.uBars.value = bars
@@ -181,6 +202,7 @@ export class PlanView {
     marks.uLamps.value = lamps.length
     marks.uNight.value = night
     this.batches.fill(lists)
+    this.ghost.fill(ghosts)
     if (near.length) {
       // Reflections turn with the sun, so that the bright side of the sky is where it should be.
       const Y = new THREE.Vector3(...near[0].s.up), Z = new THREE.Vector3(...sun).cross(Y)
@@ -189,6 +211,13 @@ export class PlanView {
       this.scene.environmentRotation.setFromQuaternion(this.spin)
     }
     return near.length ? near[0].d : Infinity
+  }
+
+  /** The same shapes, all in the one colour. */
+  private plainly(pieces: Piece[]) {
+    let q = this.plain.get(pieces)
+    if (!q) this.plain.set(pieces, (q = pieces.map((p) => ({ ...p, material: this.tint }))))
+    return q
   }
 
   /**
@@ -224,7 +253,7 @@ export class PlanView {
     const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(...dir))
     let best: string | null = null, close = Infinity
     for (const s of this.shown) {
-      if (this.later.has(s.p.id)) continue
+      if (this.later.has(s.p.id) || s.p.id === NEW) continue
       const rel = (v: Vec3) => new THREE.Vector3(v[0] - eye[0], v[1] - eye[1], v[2] - eye[2])
       const a = rel(s.base), b = rel(s.top), { radius, height, mobile } = CATALOG[s.p.kind]
       const d = a.length()
@@ -248,6 +277,8 @@ export class PlanView {
     // A newer view may already have put its own sky here.
     if (this.scene.environment === this.env.texture) this.scene.environment = null
     this.batches.dispose()
+    this.ghost.dispose()
+    this.tint.dispose()
     this.sun.shadow.dispose()
     for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
     dropSurfaces()

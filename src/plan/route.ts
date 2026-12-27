@@ -132,7 +132,7 @@ export function crossings(line: Spot[], roads: Spot[][]): [number, number][] {
 }
 
 /** Steepness along a road. climb is up or down the road, tilt is from side to side, both in degrees. */
-export interface Profile { climb: number; tilt: number; /** Distances along the road that are too steep. */ steep: [number, number][] }
+export interface Profile { climb: number; tilt: number; /** Distances along the road that are too steep. */ steep: [number, number][]; /** Metres between the heights, when the slope is only a guess. */ rough?: number }
 
 /** Reads heights every 5 m, and measures over 10 m along the road and its full width across. */
 export function profile(c: Spot[], height: (s: Spot) => number | null): Profile | null {
@@ -155,7 +155,11 @@ export function profile(c: Spot[], height: (s: Spot) => number | null): Profile 
 export function checkLink(l: Link, items: Placed[], steep: Profile | null | undefined): Warning[] {
   const out: Warning[] = [], c = course(l, items)
   if (l.kind === 'road') {
-    if (steep === null) out.push({ type: 'unknown', text: 'Part of it has no detailed ground data, so its slope is unknown.' })
+    if (steep === null) out.push({ type: 'unknown', text: 'We don’t have slope data for all of it.' })
+    else if (steep?.rough) {
+      const most = Math.round(Math.max(steep.climb, steep.tilt))
+      out.push({ type: 'unknown', text: most > ROAD_SLOPE ? `Looks steep: roughly ${most}°. A rough guess, heights here are ${steep.rough} m apart.` : `No detailed slope data here. A rough guess is ${most}° at most.` })
+    }
     else if (steep) {
       const why = `The limit is ${ROAD_SLOPE}°, which is for today’s Mars rovers on loose soil.`
       if (steep.climb > ROAD_SLOPE) out.push({ type: 'slope', text: `Too steep: it climbs up to ${steep.climb.toFixed(1)}°. ${why}` })

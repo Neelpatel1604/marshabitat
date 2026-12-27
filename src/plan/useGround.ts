@@ -10,9 +10,9 @@ const key = (p: Placed) => `${p.kind} ${p.lon} ${p.lat}`
 
 /** One reader of ground heights for each map, so that tiles are shared. */
 const sites = new WeakMap<Sources, SiteGround>()
-function siteOf(src: Sources) {
+export function siteOf(src: Sources) {
   let s = sites.get(src)
-  if (!s) sites.set(src, (s = new SiteGround(src.heights)))
+  if (!s) sites.set(src, (s = new SiteGround(src.heights, src.relief)))
   return s
 }
 

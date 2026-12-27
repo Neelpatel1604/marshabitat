@@ -10,7 +10,7 @@ const TEXT: Record<Step, { icon: IconName; title: string; text: () => string }> 
   explore: { icon: 'explore', title: 'Explore real places', text: () => 'Follow the rovers, compare places to land and see where ice may be. Every place links to its source.' },
   base: { icon: 'living', title: 'See an example base', text: () => 'This one stands at Erebus Montes, one of the places studied for Starship. Everything is at real size.' },
   check: { icon: 'supplies', title: 'Check that it works', text: () => 'The plan’s card counts water, air, food and power, checks if it’s safe for people, and shows how the base grows.' },
-  build: { icon: 'landing', title: 'Build your own', text: () => 'Pick something from the Build bar, then tap the ground. Your plan is saved in this browser.' },
+  build: { icon: 'landing', title: 'Build your own', text: () => 'Land a Starship first, anywhere on Mars. Then add whatever it carries from the Build bar. Your plan is saved in this browser.' },
 }
 const OWN = { title: 'Your base', text: 'This is the plan you already have. The tour doesn’t change it.' }
 

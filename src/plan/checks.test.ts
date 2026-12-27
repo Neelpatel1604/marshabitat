@@ -23,6 +23,7 @@ describe('checks', () => {
   it('says when there is no detailed ground, and stays quiet while measuring', () => {
     const s = at('starship', 0)
     expect(types(s, [s], () => null)).toEqual(['unknown'])
+    expect(types(s, [s], () => ({ slope: 30, top: 0, rough: 160 }))).toEqual(['unknown'])
     expect(types(s, [s], () => undefined)).toEqual([])
   })
 

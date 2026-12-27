@@ -35,7 +35,7 @@ const tap = async (lon, lat) => {
   if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y)
   await wait(350)
 }
-const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')).items)
+const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem('mars-plan')).items.filter((p) => p.id !== 'first'))
 const card = () => page.evaluate(() => document.querySelector('.card')?.innerText.replace(/\n/g, ' | ') ?? '')
 const snap = async (name) => { if (shots) { await calm(); await page.screenshot({ path: `${shots}/${size}-${name}.png` }) } }
 const M = 1 / 59274, E = M / Math.cos((39.85 * Math.PI) / 180)
@@ -44,10 +44,11 @@ const over = { ...c, range: 5200, heading: 0, tilt: 0 }
 
 await page.goto(url)
 await calm()
-await build('Starship')
-await wait(3900); await calm()
-check('Build flies to the first base from far away', (await page.$eval('.reading', (e) => e.innerText)).includes('39.858° N'), await card())
-await press('Cancel')
+await press('Living'); await wait(150)
+check('nothing else can be built before a Starship lands', /Land a Starship first/.test(await card()) && (await page.$eval('.picker button', (e) => e.disabled)), await card())
+// One Starship that has landed 8 km away, which the rest of this check leaves alone.
+await page.evaluate((p) => localStorage.setItem('mars-plan', p), JSON.stringify({ version: 1, items: [{ id: 'first', kind: 'starship', n: 0, lon: c.lon, lat: c.lat + 8000 * M, heading: 0, ship: 's' }], links: [], ships: [{ id: 's', window: 1, crew: 0 }], settings: {} }))
+await page.reload(); await calm()
 
 await fly(over)
 await build('Landing pad'); await tap(c.lon, c.lat)
@@ -73,7 +74,7 @@ const faced = (await plan())[2].heading
 await press('Turn right'); await press('Turn right')
 check('objects face you, and turning works', faced === 180 && (await plan())[2].heading === 210)
 await press('Close')
-await page.evaluate(() => document.querySelector('.pins .starship').click()); await wait(200)
+await page.evaluate(() => [...document.querySelectorAll('.pins .starship')].find((e) => e.dataset.id !== 'first').click()); await wait(200)
 check('a pin selects its object', (await card()).startsWith('Starship 1'))
 await press('Look closer'); await wait(2500); await snap('ship')
 await press('Close')
@@ -93,7 +94,7 @@ for (const [i, name] of Object.keys(GROUP).slice(3).entries()) {
 }
 const all = await plan()
 check('every kind of object can be placed', new Set(all.map((o) => o.kind)).size === 14, `${all.length} objects: ${all.map((o) => o.kind).join(' ')}`)
-await build('Reactor'); await tap(c.lon + 900 * E, c.lat + 200 * M)
+await build('Reactor'); await tap(c.lon + 650 * E, c.lat - 150 * M)
 check('a reactor near people gets a warning', /Too close to Habitat 1: \d+ m.*radiation/.test(await card()), await card())
 await press('Undo')
 await build('Robot team'); await tap(c.lon + 45 * E, c.lat)
@@ -110,10 +111,10 @@ if (!phone) {
 }
 const kept = JSON.stringify(await plan())
 await page.reload(); await calm()
-check('the plan is still there after a reload', JSON.stringify(await plan()) === kept && (await card()).includes('3 objects'), await card())
+check('the plan is still there after a reload', JSON.stringify(await plan()) === kept && (await card()).includes('4 objects'), await card())
 await build('Habitat'); await wait(3900); await calm()
 await fly({ lon: -167.8, lat: 39.6, range: 9000, heading: 0, tilt: 0 }); await tap(-167.8, 39.6)
-check('says when there is no detailed ground', (await card()).includes('No detailed ground'), await card())
+check('says when there is no detailed ground', (await card()).includes('No detailed slope data'), await card())
 const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetHeight && e.offsetHeight < 36).map((e) => e.textContent || e.ariaLabel))
 check('buttons are large enough to tap', !small.length, small.join())
 check('page fits the screen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight))

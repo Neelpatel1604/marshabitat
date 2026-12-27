@@ -5,14 +5,14 @@ import type { Light } from '../mars/light'
 import { openSources, type Sources } from '../mars/sources'
 import { placeAt, PLACES, type Place } from '../places'
 import { CATALOG, GROUPS, type Kind, type Placed } from '../plan/catalog'
-import { check, type Warning } from '../plan/checks'
+import { check, metresApart, type Warning } from '../plan/checks'
 import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
 import { useExplore } from '../explore/store'
 import type { Item } from '../explore/places'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
-import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
+import { hasStarship, linkWindow, loadingShip, standing, tonnes, stages, windowOf, WINDOWS } from '../plan/growth'
 import { START, type Settings } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
 import { DOSE_ONLY, safety, withDose } from '../plan/safety'
@@ -74,6 +74,8 @@ export function App() {
   const [about, setAbout] = useState(false)
   /** Which group of objects is open for picking. */
   const [group, setGroup] = useState<string | null>(null)
+  /** Whether the plan's card is folded away. */
+  const [folded, setFolded] = useState(() => { try { return localStorage.getItem('mars-card') === 'folded' } catch { return false } })
   const [noModels, setNoModels] = useState(false)
   /** Which depth of buried ice is coloured in, or null for none. */
   const [ice, setIce] = useState<number | null>(null)
@@ -81,7 +83,7 @@ export function App() {
   const [noIce, setNoIce] = useState(false)
   /** A chosen time of day, or null for the usual light. */
   const [light, setLight] = useState<Light | null>(null)
-  const { items, links, settings, ships, view, tool, past, future, pick, select, undo, redo, remove, selected } = usePlan()
+  const { items, links, settings, ships, view, tool, past, future, loading, pick, select, undo, redo, remove, selected } = usePlan()
   const ground = useGround(src, items)
   const steep = useRoads(src, links, items)
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
@@ -180,6 +182,7 @@ export function App() {
     if (id === 'explore') explore.show()
     if (shown && !items.length && !links.length) { tour.loaded(past.length); usePlan.getState().loadExample() }
     if (id === 'base') { if (items.length && tour.before === null) goToPlan({ items } as Plan); else goToExample() }
+    if (id === 'check') foldCard(false)
     tour.to(step)
   }
   /** Takes back the example that the tour loaded, and nothing older. */
@@ -189,12 +192,21 @@ export function App() {
     while (before !== null && usePlan.getState().past.length > before) usePlan.getState().undo()
     tour.end()
   }
-  /** Detailed ground is only at the first base so far, so placing starts there. */
+  /** A Starship may land anywhere, so the view stays. Everything else goes near the ship that brings it. */
   const build = (kind: Kind | LinkKind) => {
     setGroup(null); explore.hide(); missions.hide()
     pick(isLine(kind) ? { draw: kind, from: null, pts: [] } : { place: kind })
-    if ((!read || read.range > PLACE_RANGE || !src || read.lon < src.siteBox[0] || read.lon > src.siteBox[2] || read.lat < src.siteBox[1] || read.lat > src.siteBox[3])) go(PLACES[0])
+    if (kind === 'starship') return
+    const s = { ...START, ...settings }, on = loadingShip(loading, isLine(kind) ? 0 : tonnes(kind, s), items, ships, s)
+    const by = (on && standing(on.id, items)) ?? items.filter((p) => p.kind === 'starship').at(-1)
+    if (by && (orbit.view.range > PLACE_RANGE || metresApart(orbit.view, by) > 20000)) {
+      setTarget(null)
+      orbit.flyTo({ ...orbit.view, lon: by.lon, lat: by.lat, range: 1600, tilt: 45 }, 3000)
+    }
   }
+  /** Puts a new Starship on the map, or one from the plan that has no place there yet. */
+  const land = (ship?: string) => { build('starship'); setSide(null); if (ship) pick({ place: 'starship', ship }) }
+  const foldCard = (v: boolean) => { setFolded(v); try { localStorage.setItem('mars-card', v ? 'folded' : 'open') } catch { /* private window */ } }
   const inZone = (lon: number, lat: number) => src?.zones.some(({ box: b }) => lon > b[0] && lon < b[2] && lat > b[1] && lat < b[3])
   const goMission = async (m: Mission, to?: string) => {
     setTarget(null); select(null)
@@ -244,6 +256,9 @@ export function App() {
   }
   const goPlanet = () => { setTarget('planet'); orbit.flyTo(wholePlanet(orbit.view.lon), 2600) }
   const redraw = useCallback(() => orbit.onChange(), [orbit])
+  const nearRef = useRef(goTo)
+  nearRef.current = goTo
+  const near = useCallback((p: Placed) => nearRef.current(p), [])
   const active = target ?? here
   const place = active === 'planet' ? 'Whole planet' : active?.name
   const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
@@ -254,10 +269,10 @@ export function App() {
   const panels = `${exploring} ${group} ${side} ${selected} ${!!light} ${ice}`, placing = !!tool
   // The map is slow to go through, so it is left alone while only a number in a panel or the footer changes.
   const map = useMemo(() => src && (
-    <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={colours}>
+    <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onNear={near} onFrame={frame} ice={colours}>
       <Markers link={frame} base={plannedAt} off={placing} panels={panels} redraw={redraw} onItem={(i) => fromMap.current.one(i)} onGroup={(g) => fromMap.current.many(g)} />
     </MarsView>
-  ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, colours, plannedAt, placing, panels, redraw])
+  ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, near, colours, plannedAt, placing, panels, redraw])
 
   return (
     <main className={exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
@@ -305,7 +320,7 @@ export function App() {
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} />}
+          {group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
         </div>
       )}
       {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
