@@ -60,6 +60,8 @@ const isLine = (k: Kind | LinkKind): k is LinkKind => k in LINKS
 export function App() {
   // The side with the base sites faces you first. A narrow window looks from further out, to fit the planet.
   const orbit = useMemo(() => { const o = new OrbitView(); o.view = wholePlanet(-172); return o }, [])
+  const [turns, setTurns] = useState(false)
+  useEffect(() => { orbit.turns = turns }, [orbit, turns])
   const [src, setSrc] = useState<Sources | null>(null)
   const [error, setError] = useState('')
   const [read, setRead] = useState<Reading | null>(null)
@@ -263,6 +265,9 @@ export function App() {
             onClick={() => { setTarget(null); const v = orbit.view; orbit.flyTo({ ...v, tilt: tilted ? 0 : 66 }, 700) }}
             disabled={!read || maxTilt(read.range) < 25}
           ><b>{tilted ? '2D' : '3D'}</b></button>
+          <button aria-pressed={turns} aria-label="Drag to turn the view" title={turns ? 'Dragging turns the view' : 'Dragging moves the ground. The right mouse button turns the view'} onClick={() => setTurns(!turns)}>
+            <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3v5h-5" /></svg><small>Turn</small>
+          </button>
           <button onClick={() => { setTarget(null); orbit.flyTo({ ...orbit.view, heading: 0 }, 500) }} aria-label="Turn north up">
             <svg className="icon" viewBox="0 0 24 24" style={{ transform: `rotate(${-(read?.heading ?? 0)}deg)` }} aria-hidden="true"><path d="M12 2 17 12H7z" fill="#9fd0e8" /><path d="M12 22 7 12h10z" fill="currentColor" opacity=".55" /></svg>
           </button>
