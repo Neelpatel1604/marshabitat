@@ -187,7 +187,9 @@ export const usePlan = create<PlanState>((set, get) => {
   const change = (next: Partial<Doc>, extra: Partial<PlanState> = {}) => {
     const { past } = get(), before = docOf(get()), doc = { ...before, ...next }
     // A ship with nothing on it does not fly.
-    doc.ships = doc.ships.filter((s) => s.crew || doc.items.some((p) => p.ship === s.id))
+    const flying = doc.ships.filter((s) => s.crew || doc.items.some((p) => p.ship === s.id))
+    // The same list is kept if it can be, so that nothing is worked out again for it.
+    if (flying.length < doc.ships.length) doc.ships = flying
     sliding = null
     set({ ...doc, past: [...past.slice(-99), before], future: [], kept: keep(doc), note: '', ...extra })
   }
