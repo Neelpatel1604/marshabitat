@@ -40,11 +40,11 @@ const WORK: { kinds: Kind[]; first: string; more: string; arrives: string }[] = 
 const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '')
 
 /** How long the view takes to get to a new step. Things only move once it is nearly there. In milliseconds. */
-export const FLY = 1100
-const WAIT = 850
+export const FLY = 900
+const WAIT = 650
 /** How long things take to get into place, and to follow one another. */
-const SLIDE = 1200, NEXT = 90, MOST = 700
-const LAND = 2200
+const SLIDE = 900, NEXT = 60, MOST = 400
+const LAND = 1700
 
 function around(items: Placed[], tilt: number, least: number): Scene['view'] {
   if (!items.length) return null
@@ -128,7 +128,7 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
 
 /** How long a scene stays, and how long its things move, in milliseconds. */
 export const moving = (s: Scene) => (s.how === 'rest' || !s.fresh.size ? 0 : WAIT + (s.how === 'land' ? LAND : SLIDE) + Math.min(MOST, (s.fresh.size - 1) * NEXT))
-export const lasts = (s: Scene) => Math.max(2500, 1000 + s.text.length * 24, moving(s) + 600)
+export const lasts = (s: Scene) => Math.max(2100, 900 + s.text.length * 24, moving(s) + 400)
 
 export type Posed = Placed & { /** Metres above where it will stand. */ lift?: number }
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3

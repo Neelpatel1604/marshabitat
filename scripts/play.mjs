@@ -32,6 +32,7 @@ await wait(200); const at = await step(); await wait(4200); check('a tap on the 
 check('the card fits', await page.$eval('.play', (e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && e.scrollHeight <= e.clientHeight + 1 && [...e.querySelectorAll('button')].every((b) => b.offsetHeight >= 36) }))
 const last = await page.$eval('.play progress', (e) => e.max); while ((await step()) < last) await press('Next')
 await settle(); check('ends with the whole base', /This is the whole base/.test(await text()) && (await names()).length === JSON.parse(plan).items.length, await text()); if (out) await page.screenshot({ path: `${out}/play-${size}-3.png` })
+check('and the view is on the homes', await page.evaluate((plan) => { const h = JSON.parse(plan).items.find((p) => p.kind === 'habitat'), [x, y] = window.mars.at(h.lon, h.lat); return x > 0 && x < innerWidth && y > 0 && y < innerHeight }, plan))
 await press('Done'); check('the plan card comes back', /How it grows/.test(await text()), await text()); check('nothing in the plan changed', (await saved()) === plan)
 await press('▶ Play'); await press('Stop playing'); check('it can be stopped', /How it grows/.test(await text()))
 check('no page errors', !errors.length, errors.join())
