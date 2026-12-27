@@ -1,13 +1,13 @@
 # Where the data lives
 
-Measured on 26 December 2026. Sizes are in decimal MB and GB.
+Measured on 26 and 27 December 2026. Sizes are in decimal MB and GB.
 
 ## The short answer
 
 - **Map coordinates** of rovers, landers and stops are small text files in the code, so they are safe on GitHub.
-- **Pictures, photo tiles and heights** are 1 GB of files in one folder on this laptop, `public/tiles`. They are **not on GitHub**.
+- **Pictures, photo tiles and heights** are about 1.8 GB of files in `public/tiles`. They are **not on GitHub**. The live site reads its copy from Cloudflare storage, see [r2.md](r2.md).
 - **The wide view of the planet** comes live from two outside servers, NASA Mars Trek and Esri.
-- There is no database, no cloud storage and no backup yet.
+- There is no database. The raw files have no backup yet.
 
 ## What is stored where
 
@@ -15,16 +15,38 @@ Measured on 26 December 2026. Sizes are in decimal MB and GB.
 |---|---|---|---|
 | `src/missions/data` | Every stop, path, caption and picture link, 18 files | 4.6 MB | Yes |
 | Rest of the code | App, 3D models, ice map, place names, scripts | About 18 MB | Yes |
-| `public/tiles/missions` | 4,289 rover and lander pictures, in 482 files | 492 MB | **No** |
-| `public/tiles/height` | Ground heights around the base and the whole planet, 348 files | 242 MB | **No** |
-| `public/tiles/sites` | Sharp ground along the mission paths, 572 files | 153 MB | **No** |
-| `public/tiles/detail` and `gray` | Close photos at the base, 220 files | 151 MB | **No** |
+| `public/tiles/missions` | Rover and lander pictures | 471 MB | **No** |
+| `public/tiles/height` | Ground heights around the base and the whole planet | 232 MB | **No** |
+| `public/tiles/sites` | Sharp ground along the mission paths | 148 MB | **No** |
+| `public/tiles/detail` and `gray` | Close photos at the base | 351 MB | **No** |
+| `public/tiles/close` | Sharp ground at AP-1, AP-9 and PM-1 | 445 MB | **No** |
+| `public/tiles/colour` and `start` | Planet colour, and small files for a quick start | 169 MB | **No** |
 | `../mars-data` | Everything we collected: original pictures, 13 GB of height files, lists, and the scripts that fetched them | About 15 GB | **No** |
 | `data` | Raw files and working files for building tiles | About 4.6 GB | **No** |
 | `dist-phone` | The phone version, with its own smaller map, 303 files | 262 MB | No, it is rebuilt |
 | **NASA Mars Trek** (outside) | Colour photo of the whole planet | Streamed | |
 | **Esri** (outside) | Black and white photo of the whole planet, 5 m | Streamed | |
 | **NASA archives** (outside) | 3,401 more pictures that the app only links to | Opens on a click | |
+
+## Rebuild the map
+
+You need Python with `pip install -r pipeline/requirements.txt`, and Node 23.6 or newer for one script. Raw files go in `data/raw` or in a `mars-data` folder **beside** this repository. Run the scripts from the repository folder. The first lines of each script say what it reads.
+
+| What | Raw files | Then run |
+|---|---|---|
+| Planet heights | `megt32.img`, MOLA at 32 pixels a degree, from NASA's Planetary Data System, in `data/raw`. `node pipeline/get_planet_heights.mjs` fetches the rest | |
+| Heights at the base | `site_dtm.img`: HiRISE terrain [ESP_060363_2200](https://www.uahirise.org/dtm/ESP_060363_2200). `ctx_dtm.tif`: Erebus Montes from the [USGS CTX terrain](https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms). Both in `data/raw` | `build_heights.py` |
+| Close photo at the base | `site_red_a.jp2`: the 25 cm red photo that comes with the same HiRISE terrain, in `data/raw` | `build_detail.py` |
+| 5 m photo round the base | A cut-out of [Erebus_Montes_CTX_BlockAdj_dd.tif](https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Mars/CTX_EZs/Erebus_Montes_CTX_BlockAdj_dd.tif), as `mars-data/landing-site/erebus_ctx_5m.jpg` | `build_photos.py` |
+| AP-1, AP-9 and PM-1 | `python pipeline/get_close.py` fetches them | `build_close.py`, then `build_close.py join` |
+| Mission sites | The height files named in `build_sites.py`, in `mars-data/heights`. `get_jezero_west.py` fetches one of them | `build_sites.py`, then `build_sites.py join` |
+| Ice map | `Ci_0_1.zip`, `Ci_1_5.zip` and `Ci_5.zip` from [SWIM](https://swim.psi.edu/SWIM4MIMProducts.php), in `data/raw/swim` | `build_ice.py` |
+| Planet colour | Needs `build_phone.py` first, which fetches it | `build_colour.py` |
+| Quick-start files | Nothing new | `build_start.py`, last |
+
+**What you can't rebuild from this repository alone:** the rover stops, pictures and place lists. `build_missions.py`, `build_places.py` and `build_links.py` read lists that we collected by hand and that aren't published. Their results are in `src/missions/data` and `src/explore`, so the app doesn't need them.
+
+To use your own map, set `VITE_TILES=local` in `.env.local`.
 
 ## How something gets to the screen
 
@@ -45,7 +67,7 @@ Measured on 26 December 2026. Sizes are in decimal MB and GB.
 | | Lost? | Getting it back |
 |---|---|---|
 | Code, stops, captions, links | No | Copy from GitHub |
-| `public/tiles` | **Yes** | Rebuild from the raw files, if we fetch those again |
+| `public/tiles` | No | Copy it back from Cloudflare storage |
 | 13 GB of height files | **Yes** | Download again from USGS and the University of Arizona |
 | Our matching lists in `../mars-data` (which picture belongs to which stop) | **Partly** | The results are in the app, but the working lists and collecting scripts are not on GitHub. They took the most work |
 | Pictures from `mars.nasa.gov` | **Maybe for good** | That server now refuses our programs |
