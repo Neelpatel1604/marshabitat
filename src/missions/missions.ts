@@ -7,6 +7,8 @@ export interface Mission {
   landed: string; ended: string | null; status: string
   lon: number; lat: number; km: number | null
   summary: string; /** What it teaches someone planning a base. */ lesson: string | null
+  /** Where the text about it comes from, and what it teaches. */
+  refs: string[]; lessonRefs: string[]
   /** One of the craft that is only a single point, often a rough one. */
   other: boolean
   /** Number of named and of all stops, and of pictures. */
@@ -29,12 +31,14 @@ export interface Stop {
   sol: number | null; solEnd: number | null; date: string | null; km: number | null; text: string | null
   /** How the position is known. */
   from: string
+  /** Where its facts come from, as places in the trip's list. */
+  refs: number[]
   pictures: Picture[]
   /** File that holds this stop's pictures. */
   file: string | null
 }
 
-export interface Trip { path: [lon: number, lat: number][]; stops: Stop[] }
+export interface Trip { path: [lon: number, lat: number][]; stops: Stop[]; refs: string[] }
 
 const trips = import.meta.glob<{ default: Trip }>('./data/trip-*.json')
 const list = import.meta.glob<{ default: Mission[] }>('./data/missions.json')

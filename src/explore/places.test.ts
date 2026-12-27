@@ -46,7 +46,7 @@ describe('place data', async () => {
       const { stops } = await loadTrip(m.id), ids = new Set(stops.map((s) => s.id))
       for (const s of p.stops) if (s[0] === m.id) expect(ids.has(s[1]), s[2]).toBe(true)
       const c = p.covers[m.id]
-      if (c) expect(stops.find((s) => s.id === c[0])?.pictures.some((x) => x.title === c[1] && x.credit === c[2])).toBe(true)
+      if (c) expect(stops.find((s) => s.id === c[0])?.pictures.some((x) => x.title === c[1] && x.credit === c[2] && (x.page ?? x.url) === c[3])).toBe(true)
     }
   })
 })

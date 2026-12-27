@@ -57,6 +57,16 @@ Makes everything we collected about Mars easy to find. Before this, the rovers, 
 - Jezero Crater itself keeps the position from the list of official names.
 - The small pictures of places are taken from this map. The mission pictures are the rovers' own, with credit on the mission's page.
 
+## Where every fact comes from
+
+Every box links to its sources. `src/explore/cite.ts` holds the shared ones, and `pipeline/build_links.py` adds NASA's own record of each place and the sources of each rover stop. Checked on 27 December 2026:
+
+- The seven places for a base match the 2021 study.
+- The ice values match the original files, within rounding.
+- Main rover and lander claims were compared with their pages. The text of each of the 3,987 stops was not compared again one by one.
+- Of 800 addresses, 792 opened. Six paper sites refused the script or were down, and two on mars.nasa.gov were not tried.
+- The official site for place names had an expired certificate, so names link to NASA's record instead.
+
 ## Collected, but not shown yet
 
 - The 381 points of interest inside the 2015 areas.
@@ -69,5 +79,6 @@ Makes everything we collected about Mars easy to find. Before this, the rovers, 
 
 ```
 python pipeline/build_places.py
+python pipeline/build_links.py
 node scripts/places.mjs http://localhost:5173 src/explore/views
 ```

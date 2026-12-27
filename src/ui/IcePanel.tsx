@@ -1,4 +1,6 @@
 import { DEPTHS, words, type IceMap } from '../mars/ice'
+import { SWIM } from '../explore/cite'
+import { From } from './From'
 import { Icon } from './Icons'
 
 export interface IceView { map: IceMap | null; failed: boolean; depth: number; onDepth: (d: number) => void; at: { lon: number; lat: number } }
@@ -17,6 +19,7 @@ export function IceKey({ map, failed, depth, onDepth, at }: IceView) {
       <p role="status">{failed ? <span className="bad">The ice map couldn’t load. Turn it off and on to try again.</span>
         : v === undefined ? 'Loading the ice map…' : <>Middle of the map: <b>{words(v)}</b>{v !== null && ` (${signed(v)})`}</>}</p>
       <p className="soft">Each square is about 3 km wide, so this helps choose an area, not an exact spot to drill. Nobody has drilled here to check.</p>
+      <From refs={SWIM} />
     </>
   )
 }

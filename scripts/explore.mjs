@@ -88,7 +88,7 @@ await page.$eval('#find', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElem
 await press('Named places'); await press('Jezero’s old lake')
 check('lists the seven parts of Jezero', (await page.$$('.explore .rows li')).length === 7, await text()); await fits('Jezero')
 await press('Jezero’s western delta'); await wait(3600); await calm()
-check('a part of Jezero says what it is, with a picture', /Old river delta.*From NASA’s Mars Trek.*See it on Mars Trek/.test(await text()) && await page.$eval('.cover img', (e) => e.complete && e.naturalWidth > 0), await text()); await fits('a part of Jezero'); await save('jezero')
+check('a part of Jezero says what it is, with a picture', /Old river delta.*Picture: NASA’s Mars Trek.*Source: NASA’s Mars Trek/.test(await text()) && await page.$eval('.explore .from a', (e) => e.href.includes('western-delta-deposit')) && await page.$eval('.cover img', (e) => e.complete && e.naturalWidth > 0), await text()); await fits('a part of Jezero'); await save('jezero')
 
 // Markers.
 await press('Close Explore'); await press('Whole planet'); await wait(3000); await calm()
