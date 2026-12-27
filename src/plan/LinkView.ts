@@ -12,7 +12,7 @@ import { readModel, type Piece } from './models/library'
 import type { Shown } from './PlanView'
 import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, shift, walk, type Profile } from './route'
 
-const FILES = import.meta.glob<string>('./lines/*.{bin,glb}', { query: '?url&no-inline', import: 'default', eager: true })
+const FILES = import.meta.glob<string>('./lines/*.bin', { query: '?url&no-inline', import: 'default', eager: true })
 /** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
 const SPAN = { cable: 8, water: 6, gas: 6 }, HIGH = { cable: 1.7, water: 0.95, gas: 0.95 }
 /** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
@@ -88,7 +88,7 @@ export class LinkView {
   private load(k: LinkKind) {
     if (this.models.has(k)) return
     this.models.set(k, null)
-    readModel(FILES[`./lines/${k}.bin`] ?? FILES[`./lines/${k}.glb`], `parts for ${k}`, true).then((m) => {
+    readModel(FILES[`./lines/${k}.bin`], `parts for ${k}`, true).then((m) => {
       this.models.set(k, m)
       this.anchor = null
       this.onChange()
