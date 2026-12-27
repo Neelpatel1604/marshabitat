@@ -4,6 +4,7 @@ Tiles use a geographic quadtree: level z has 2^(z+1) x 2^z tiles, starting at
 longitude -180, latitude +90. This matches NASA Trek and the Esri CTX service.
 """
 import json
+import shutil
 import struct
 from pathlib import Path
 
@@ -45,6 +46,23 @@ def write_pack(path, blobs):
         f.write(head)
         for b, _ in blobs.values():
             f.write(b)
+
+
+def swap(folder):
+    """Put the new tiles in public/tiles/FOLDER.new in the place of the old ones, which are kept in data/tiles-last."""
+    new, old, last = OUT / f"{folder}.new", OUT / folder, ROOT / "data" / "tiles-last" / folder
+    if old.exists():
+        shutil.rmtree(last, ignore_errors=True)
+        shutil.copytree(old, last)
+    old.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for f in new.glob("*.bin"):
+        keep.add(f.name)
+        f.replace(old / f.name)
+    for f in old.glob("*.bin"):
+        if f.name not in keep:
+            f.unlink()
+    new.rmdir()
 
 
 def pack_name(bands, z, x, y):

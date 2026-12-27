@@ -380,10 +380,9 @@ def join():
         for f in sorted((CACHE / "built").glob(f"*-{kind}.bin")):
             for key, b, extra in read_pack(f):
                 packs[pack_name(bands, *map(int, key.split("/")))][key] = (b, extra)
-        for old in (OUT / "sites" / kind).glob("*.bin"):
-            old.unlink()
         for name, blobs in packs.items():
-            write_pack(OUT / "sites" / kind / f"{name}.bin", blobs)
+            write_pack(OUT / "sites" / f"{kind}.new" / f"{name}.bin", blobs)
+        swap(f"sites/{kind}")
         man[kind] = {"bands": bands, "packs": sorted(packs)}
         print(kind, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / "sites" / kind).glob("*.bin")) / 1e6, 1))
     (OUT / "sites.json").write_text(json.dumps(man))
