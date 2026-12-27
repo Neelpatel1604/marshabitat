@@ -245,7 +245,8 @@ export class PlanView {
 
   dispose() {
     this.env.dispose()
-    this.scene.environment = null
+    // A newer view may already have put its own sky here.
+    if (this.scene.environment === this.env.texture) this.scene.environment = null
     this.batches.dispose()
     this.sun.shadow.dispose()
     for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
