@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
 import type { IceMap } from '../mars/ice'
@@ -9,13 +9,15 @@ import { useMissions } from '../missions/store'
 import { skyAt, type Light } from '../mars/light'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
-import { CATALOG, title } from '../plan/catalog'
-import type { GroundOf, Warning } from '../plan/checks'
+import { CATALOG, title, type Placed } from '../plan/catalog'
+import { metresApart, type GroundOf, type Warning } from '../plan/checks'
+import { useHand, type Hand } from '../plan/hand'
 import { type Link } from '../plan/links'
 import { LinkView } from '../plan/LinkView'
-import { PlanView } from '../plan/PlanView'
+import { NEW, PlanView } from '../plan/PlanView'
 import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
+import { siteOf } from '../plan/useGround'
 import type { Frame } from './Markers'
 
 /** Which part of the plan has landed, for the year being looked at. */
@@ -28,15 +30,19 @@ type Box = [number, number, number, number]
 const COVERS = '.tools > div, main:not(.exploring) .open-explore, .corner > *, .explore'
 /** Things can only be placed from closer than this, in metres. */
 export const PLACE_RANGE = 60000
+/** Up to this far from anything placed, the view may come as close as at the base, in metres. */
+const AROUND = 3000
+/** Smaller than this on the screen, in pixels, a drag moves the map and not the object. */
+const GRIP = 14
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; /** Told where things are on every frame, for the markers. */ onFrame: RefObject<((f: Frame) => void) | null>; children: ReactNode }
+interface Props { /** Double-clicking an object or its name. */ onNear?: (p: Placed) => void; src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; /** Told where things are on every frame, for the markers. */ onFrame: RefObject<((f: Frame) => void) | null>; children: ReactNode }
 type Boxes = { pins: React.RefObject<HTMLDivElement | null>; marks: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks }: Omit<Props, 'children'> & Boxes) {
+function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks }: Omit<Props, 'children'> & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
-  const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool)
+  const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool), hand = useHand((s) => s.hand)
   const hidden = useMemo(() => new Set(later.keys()), [later])
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
@@ -44,6 +50,8 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   const route = useMemo(() => new PathView(), [])
   const { open, trip, stop } = useMissions()
   const last = useRef(0)
+  /** Where the mouse is, while something new follows it. */
+  const mouse = useRef<[number, number] | null>(null)
   const v = useMemo(() => new THREE.Vector3(), []), there = useMemo(() => new THREE.PerspectiveCamera(), [])
 
   useEffect(() => {
@@ -52,10 +60,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     orbit.ground = (lon, lat) => planet.groundAt(lon, lat)?.height ?? null
     orbit.minRange = (lon, lat) => {
       const t = lonLatToTile(lon, lat, 14)
-      if (overlaps(t, src.siteBox)) return 12
-      if (overlaps(t, src.ctxBox)) return 700
+      if (overlaps(t, src.siteBox) || usePlan.getState().items.some((p) => metresApart(p, { lon, lat }) < AROUND)) return 12
       if (src.zones.some((z) => overlaps(t, z.box))) return 40
-      return src.streaming ? 2500 : 300000
+      return src.streaming || overlaps(t, src.ctxBox) ? 150 : 300000
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
@@ -69,13 +76,95 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
   }, [ice?.map, ice?.depth, planet, invalidate])
 
   const sky = useMemo(() => light && skyAt(light.at, light.lon, light.lat, light.haze), [light])
-  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, ground, steep, open, trip, stop, invalidate])
+  useEffect(() => { invalidate() }, [sky, items, links, hidden, selected, tool, hand, ground, steep, open, trip, stop, invalidate])
+
+  /** The way through a pixel, from the camera. */
+  const through = useCallback((x: number, y: number): [number, number, number] => {
+    const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(camera).normalize()
+    return [d.x, d.y, d.z]
+  }, [camera, size])
+  /** New objects turn their front towards you, to the nearest 15 degrees. */
+  const facing = useCallback(() => (Math.round(orbit.view.heading / 15) * 15 + 540) % 360, [orbit])
+
+  /** Puts what is in the hand at a pixel, and measures the ground there: one spot at a time, always ending with the newest. */
+  const carry = useMemo(() => {
+    let busy = false, known = ''
+    const key = (h: Hand) => `${h.kind} ${h.lon} ${h.lat}`
+    const measure = () => {
+      const h = useHand.getState().hand
+      if (busy || !h || (key(h) === known && h.ground !== undefined)) return
+      busy = true
+      const done = (ground?: Hand['ground']) => {
+        busy = false
+        known = key(h)
+        const { hand, set } = useHand.getState()
+        if (!hand) return
+        if (ground !== undefined && hand.kind === h.kind) set({ ...hand, ground })
+        if (key(hand) !== known) measure()
+      }
+      siteOf(src).under(h).then(done, () => done())
+    }
+    return (hand: Omit<Hand, 'ground'>, x: number, y: number) => {
+      const at = planet.hit(orbit.position, through(x, y)), { hand: old, set } = useHand.getState()
+      const same = !!old && old.id === hand.id && old.kind === hand.kind, far = at && old ? metresApart(old, at) : Infinity
+      if (!at || (same && far < Math.max(0.02, orbit.view.range * 2e-5))) return
+      // The last answer stands while the next is on its way, so that the colour doesn't flicker.
+      set({ ...hand, lon: at.lon, lat: at.lat, ground: same && far < 100 ? old.ground : undefined })
+      measure()
+    }
+  }, [src, planet, orbit, through])
+
+  // Something new follows the mouse. A finger has nothing to follow before it taps.
+  useEffect(() => {
+    const el = gl.domElement
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      const t = usePlan.getState().tool, b = el.getBoundingClientRect()
+      mouse.current = t && !('draw' in t) ? [e.clientX - b.left, e.clientY - b.top] : null
+      if (mouse.current) invalidate()
+    }
+    const leave = () => { mouse.current = null; if (usePlan.getState().tool) useHand.getState().set(null) }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave)
+    return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave) }
+  }, [gl, invalidate])
+  useEffect(() => { useHand.getState().set(null); mouse.current = null }, [tool])
+
+  useEffect(() => {
+    let held: { p: Placed; dx: number; dy: number } | null = null
+    /** The object under a pixel, or whose name was pressed. */
+    const under = (x: number, y: number, target: EventTarget | null) => {
+      const id = (target instanceof Element ? target.closest<HTMLElement>('.pins [data-id]')?.dataset.id : undefined) ?? plan.hit(orbit.position, through(x, y))
+      return id ? plan.shown.find((s) => s.p.id === id) : undefined
+    }
+    orbit.onHold = (x, y, target) => {
+      held = null
+      if (usePlan.getState().tool || route.hit(x, y, camera, size) !== null) return false
+      const s = under(x, y, target)
+      if (!s || hidden.has(s.p.id)) return false
+      const { radius, height } = CATALOG[s.p.kind], away = Math.hypot(...s.rel)
+      if ((Math.max(radius * 2, height) * size.height) / (2 * Math.tan((FOV * Math.PI) / 360) * away) < GRIP) return false
+      // Kept as far from the cursor as it was, so that it doesn't jump when it is picked up.
+      const q = new THREE.Vector3(...s.rel).project(camera)
+      held = { p: s.p, dx: ((q.x + 1) / 2) * size.width - x, dy: ((1 - q.y) / 2) * size.height - y }
+      return true
+    }
+    orbit.onCarry = (x, y) => { if (held) carry({ kind: held.p.kind, id: held.p.id, lon: 0, lat: 0, heading: held.p.heading }, x + held.dx, y + held.dy) }
+    orbit.onDrop = (ok) => {
+      const { hand, set } = useHand.getState(), s = usePlan.getState()
+      if (ok && held && hand?.id === held.p.id) { s.moveTo(held.p.id, { lon: hand.lon, lat: hand.lat }); s.select(held.p.id) }
+      held = null
+      set(null)
+    }
+    orbit.onDouble = (x, y, target) => {
+      const s = usePlan.getState().tool ? undefined : under(x, y, target)
+      if (s) onNear?.(s.p)
+    }
+    return () => { orbit.onHold = () => false; orbit.onCarry = () => {}; orbit.onDrop = () => {}; orbit.onDouble = () => {} }
+  }, [orbit, plan, route, camera, size, through, carry, hidden, onNear])
 
   useEffect(() => {
     orbit.onTap = (x, y) => {
-      const s = usePlan.getState(), eye = orbit.position
-      const d = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, 0.5).unproject(camera).normalize()
-      const dir: [number, number, number] = [d.x, d.y, d.z]
+      const s = usePlan.getState(), eye = orbit.position, dir = through(x, y)
       if (!s.tool) {
         const near = route.hit(x, y, camera, size)
         if (near !== null) { onStop(near); return }
@@ -91,12 +180,16 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
         const line = lines.hit(x, y, eye, camera, size)
         if (line) { s.select(line); return }
       }
-      if (s.tool && orbit.view.range > PLACE_RANGE) return
-      const at = planet.hit(eye, dir)
-      // New objects turn their front towards you, to the nearest 15 degrees.
-      if (at) s.tapGround(at, (Math.round(orbit.view.heading / 15) * 15 + 540) % 360)
+      const high = !!s.tool && orbit.view.range > PLACE_RANGE, at = planet.hit(eye, dir)
+      if (!at) return
+      if (high) {
+        // A Starship may land anywhere: the first tap goes there, the next one lands it.
+        if ('place' in s.tool! && s.tool.place === 'starship') orbit.flyTo({ lon: at.lon, lat: at.lat, range: Math.max(450, orbit.minRange(at.lon, at.lat)), heading: 0, tilt: 60 })
+        return
+      }
+      s.tapGround(at, facing())
     }
-  }, [orbit, plan, lines, route, planet, camera, size, onStop])
+  }, [orbit, plan, lines, route, planet, camera, size, onStop, through, facing])
 
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera
@@ -111,10 +204,16 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
     // From far out the sun sits higher, so most of the planet in view is lit.
     const far = Math.min(1, Math.max(0, Math.log10(range / 3e5) / 1.2))
     const sun = sky?.sun ?? sunFor(lon, lat, 34 + far * 28)
-    const chosen = tool && 'move' in tool ? tool.move : selected
+    if (tool && !('draw' in tool)) {
+      const moved = 'move' in tool ? items.find((p) => p.id === tool.move) : undefined, kind = moved?.kind ?? ('place' in tool ? tool.place : null)
+      if (range > PLACE_RANGE || !kind) { if (hand) useHand.getState().set(null) }
+      else if (mouse.current) carry({ kind, id: moved?.id ?? null, lon: 0, lat: 0, heading: moved?.heading ?? (kind === 'solar' ? 0 : facing()) }, ...mouse.current)
+    }
+    const held = useHand.getState().hand
+    const chosen = tool && 'move' in tool ? tool.move : held?.id ?? selected
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
-    const nearest = plan.update(planet, eye, sun, sky, items, ground, focus, chosen, hidden)
-    lines.update(planet, eye, sky, orbit.altitude, items, hidden.size ? plan.shown.filter((s) => !hidden.has(s.p.id)) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
+    const nearest = plan.update(planet, eye, sun, sky, items, ground, focus, chosen, hidden, held)
+    lines.update(planet, eye, sky, orbit.altitude, items, hidden.size || held ? plan.shown.filter((s) => !hidden.has(s.p.id) && s.p.id !== NEW) : plan.shown, links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
@@ -174,9 +273,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
         const i = Number(el.dataset.i)
         const m = trip.stops[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
         v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
-        const facing = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
+        const fronts = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
         v.project(cam)
-        const ok = facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
+        const ok = fronts && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
         el.style.visibility = ok ? 'visible' : 'hidden'
         if (!ok) continue
         el.style.transform = `translate(${x}px, ${y}px)`
@@ -245,7 +344,7 @@ export function MarsView({ children, ...props }: Props) {
       </div>
       <div className={tool ? 'pins off' : 'pins'} ref={pins}>
         {items.map((p) => (
-          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link') ? ' bad' : ''}${later.has(p.id) ? ' later' : building.has(p.id) ? ' building' : ''}`} onClick={() => select(p.id)}>
+          <button key={p.id} data-id={p.id} className={`${p.kind}${p.id === selected ? ' on' : ''}${props.warnings.get(p.id)?.some((w) => w.type !== 'link' && w.type !== 'unknown') ? ' bad' : ''}${later.has(p.id) ? ' later' : building.has(p.id) ? ' building' : ''}`} onClick={() => select(p.id)}>
             <span>{title(p)}{later.has(p.id) && ` · ${later.get(p.id)}`}</span>
           </button>
         ))}
