@@ -32,9 +32,10 @@ PX, GRAYMEAN, MEAN = 512, .56, .5709
 DETAILMEAN = MEAN * .8                                   # what the app divides by
 FLAT = width(12) / PX                                    # degrees per dot of the 5 m photo
 DETAIL = [(13, 14, 11), (15, 15, 12), (16, 16, 13), (17, 17, 14)]
-HEIGHTS = [(7, 10, 7), (11, 13, 10)]
+HEIGHTS = [(7, 10, 7), (11, 13, 10), (14, 15, 12), (16, 16, 13)]
 ESRI = "https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer/tile/12/{}/{}"
 
+# fine: 1 m heights and their photo, in the same way.
 # photos: least sharp first, as (file, deepest level). colour: orbit colour strip. heights: as (heights, photo that goes with them, fade in metres).
 AREAS = {
     "base": dict(at=(-167.95, 39.845), photos=[("base-056908.tif", 15), ("base-093278.tif", 15), ("base-093858.tif", 15), ("base-094135.tif", 15), ("strip", 17)], colour="base-060363-colour.tif", deep=1200, heights=[]),
@@ -43,7 +44,7 @@ AREAS = {
     "ap9": dict(at=(-156.65, 40.02), photos=[("ap9-060811.tif", 15), ("ap9-060811-core.tif", 16)], colour="ap9-060811-colour.tif",
                 heights=[("K19_060811_dtm.tif", "K19_060811_orthoimage.tif", 1500)]),
     "pm1": dict(at=(163.95, 35.23), photos=[("pm1-059507.tif", 15), ("pm1-059507-core.tif", 16)], colour="pm1-059507-colour.tif",
-                heights=[("K16_059507_dtm.tif", "K16_059507_orthoimage.tif", 1500)]),
+                heights=[("K16_059507_dtm.tif", "K16_059507_orthoimage.tif", 1500)], fine=("pm1-1m_dtm.tif", "pm1-1m_orthoimage.tif", 400)),
 }
 
 
@@ -448,17 +449,34 @@ def heights(area, box):
         print(f"  {src.name}: {sink:+.1f} m from the ground under it, moved to fit, spread {d.std():.1f} m", flush=True)
         part += np.where(ok, v - sink - part, 0) * w
 
-    for name, photo, fade in cfg["heights"]:
+    def lined_up(name, photo):
         guide = Raster(photo)
         placed(guide, Under(area, (guide.box[0] - .01, guide.box[1] - .01, guide.box[2] + .01, guide.box[3] + .01)))
         src = Raster(name)
         src.move = guide.move                            # both files cover the same ground, so they move alike
-        lay(reg, src, fade)
+        return src
+
+    for name, photo, fade in cfg["heights"]:
+        lay(reg, lined_up(name, photo), fade)
 
     def put(g, near):
         for x, y, t in g.tiles(lambda w, s, e, n: w < near[2] and e > near[0] and s < near[3] and n > near[1]):
             out[f"{g.z}/{x}/{y}"] = packed_heights(t)
 
+    if cfg.get("fine"):
+        src = lined_up(*cfg["fine"][:2])
+        g = Grid(16, *[q * 8 for q in tile_range(13, *src.box)])
+        r0, c0 = (g.y0 // 8 - reg.y0) * CELLS, (g.x0 // 8 - reg.x0) * CELLS
+        near = reg.v[max(r0 - 8, 0):r0 + len(g.lats) // 8 + 12, max(c0 - 8, 0):c0 + len(g.lons) // 8 + 12]
+        s = width(13) / CELLS
+        rows = (reg.lats[max(r0 - 8, 0)] - g.lats) / s
+        g.v = np.concatenate([nd.map_coordinates(near, np.meshgrid(q, (g.lons - reg.lons[max(c0 - 8, 0)]) / s, indexing="ij"), order=3, mode="nearest", output=np.float32) for q in np.array_split(rows, 12)])
+        lay(g, src, cfg["fine"][2])
+        while g.z > 13:
+            put(g, src.box)
+            g = g.half()
+        r0, c0 = (g.y0 - reg.y0) * CELLS, (g.x0 - reg.x0) * CELLS
+        reg.v[r0 + 1:r0 + g.v.shape[0] - 1, c0 + 1:c0 + g.v.shape[1] - 1] = g.v[1:-1, 1:-1]
     g = reg
     while True:
         put(g, box if g.z > 10 else (-180, -90, 180, 90))  # whole coarse tiles, so that nothing changes where one ends
@@ -491,11 +509,9 @@ def join():
 
 
 def save(folder, packs):
-    for old in (OUT / folder).glob("*.bin"):
-        if old.stem not in packs:
-            old.unlink()
     for name, blobs in packs.items():
-        write_pack(OUT / folder / f"{name}.bin", blobs)
+        write_pack(OUT / f"{folder}.new" / f"{name}.bin", blobs)
+    swap(folder)
     print(folder, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
 
 
