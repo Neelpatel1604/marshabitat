@@ -23,10 +23,6 @@ h1 { font-size: 22px; font-weight: 800; line-height: 1.1; margin: 0 0 12px; text
 .open-explore i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; background: var(--rust); color: #fff; }
 .open-explore .icon { width: 28px; height: 28px; }
 .open-explore small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: #5d4334; }
-.hint { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--sky); color: #0d2430; font-size: 15px; line-height: 1.3; }
-.hint::before { content: ''; position: absolute; left: 24px; top: -7px; width: 16px; height: 16px; background: var(--sky); rotate: 45deg; }
-.hint p { position: relative; flex: 1; margin: 0; }
-.hint button { flex: none; padding: 0 12px; border-radius: 9px; background: #0d2430; color: #fff; font-weight: 700; }
 
 .markers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .markers button { --tone: var(--amber); position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; background: none; pointer-events: auto; touch-action: none; }
@@ -400,8 +396,30 @@ footer { grid-area: 2 / 1; }
 .link { background: none; padding: 0; color: var(--sky); font-weight: 600; text-decoration: underline; }
 .supplies.save { width: 100%; margin-top: 6px; }
 
-/* On a short phone, one thing at a time: the hint first, then the plan. */
-@media (max-width: 700px) and (max-height: 720px) { .stage:has(.hint) .start { display: none; } }
+/* The first-visit tour. What a step talks about gets a blue ring. */
+/* Beside the buttons, not under them, for low windows. */
+.tour { position: absolute; right: 76px; bottom: 12px; z-index: 3; width: 380px; max-width: calc(100% - 24px); padding: 14px 16px 16px; border-radius: 16px; background: var(--ground); box-shadow: 0 6px 28px #000a; }
+.tour-top { display: flex; align-items: center; gap: 12px; }
+.tour i { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 11px; background: var(--rust); color: #fff; }
+.tour h2 { flex: 1; font-size: 20px; line-height: 1.2; outline: none; }
+.tour h2 small { display: block; font-size: 14px; font-weight: 500; color: var(--soft); }
+.tour .x { align-self: start; width: 44px; margin: -6px -8px 0 0; border-radius: 10px; }
+.tour .x:hover { background: #ffffff1c; }
+.tour p { margin: 10px 0 12px; }
+.dots { display: flex; gap: 5px; margin-bottom: 14px; }
+.dots span { flex: 1; height: 4px; border-radius: 2px; background: #ffffff26; }
+.dots .on { background: var(--amber); }
+.tour .main { margin-left: auto; padding: 0 18px; background: var(--rust); }
+.tour .main:hover { background: #bd5534; }
+.stage:has(.tour) .start { display: none; }
+[data-tour=move] .tools > div, [data-tour=explore] .explore, [data-tour=check] .corner > .card, [data-tour=build] .build { box-shadow: 0 0 0 3px var(--sky); }
+[data-tour=build] .build { border-radius: 14px; }
+@media (max-width: 700px) {
+  .tools .again { display: none; }
+  .tour { left: 12px; right: auto; width: auto; max-width: calc(100% - 84px); padding: 12px 14px 14px; }
+  .tour i { display: none; }
+  .tour.busy, .stage:has(.tour:not(.busy)) .corner { display: none; }
+}
 @media (max-width: 1180px) { .reading { order: 3; flex-basis: 60%; } }
 @media (max-width: 700px) {
   main { grid-template-rows: minmax(0, 1fr) auto; }
