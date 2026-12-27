@@ -1,6 +1,6 @@
 # Step 10: clear ground
 
-Status: paused on 26 December 2026. The app works as it is; see Pending.
+Status: done for the base and the rover sites on 27 December 2026. Three other landing places are left; see Pending.
 
 Makes the ground sharp from every height, using only what spacecraft measured. Nothing is drawn, guessed or sharpened by AI. The only picture work is plain: line up, match brightness, bring out edges a little.
 
@@ -10,20 +10,18 @@ Makes the ground sharp from every height, using only what spacecraft measured. N
 - [x] **Use the sharp photos much earlier.** They are now in full use from 200 km up. Before, they only started below about 150 km.
 - [x] **Finer heights for the whole planet.** A height every 163 m instead of every 1.9 km.
 - [x] **Drop wrong tiles.** Some photo and height tiles on the map server show another part of Mars. The app now spots and skips them.
-- [ ] **More sharp photos round the base**, and no visible edge round the sharp strip.
+- [x] **More sharp photos round the base**, and no visible edge round the sharp strip.
+- [x] **No steps at the edges of the nine rover sites.** They were up to 123 m, now 0.
 - [ ] **Sharp photos and heights at the other places for a base.**
 - [ ] **Real colour** where the orbiter took it.
 - [ ] **Checks.** Speed, memory, phone, rover heights.
 
 ## Pending
 
-The new photos are downloaded to `../mars-data/close`, but none are in the app yet, so the lighter rectangle round the base is still there.
+1. Finish `python pipeline/build_close.py ap1 ap9 pm1`, then `join`, `build_start.py` and `node scripts/upload-tiles.mjs --go`. Commit `src/tile-names.json` after the upload.
+2. Small faults: a few soft patches round the base where a sharp photo did not line up well enough, and slight brightness steps between some 5 m photos.
 
-1. Run `python pipeline/build_close.py base ap1 ap9 pm1 join`. It is unfinished: lining up works, but it has never made a tile. Strips at the base fit the 5 m photo to 3 to 7 m (middle value). In strip 093858 about a quarter of the squares did not fit and are left out. Then check the size (under 1.5 GB) and look at the result.
-2. Run `ONLY=heights python pipeline/build_sites.py` for each mission, then `join`. Until then the ground may show a step at the edge of the mission areas, because the planet around them has finer heights now. Then check that the rover heights still match (`data/check_h.py`). The mission heights themselves have not changed.
-3. Try the 1 m heights for PM-1 again. The server answered with error 500.
-4. Take the final speed, memory and phone measurements, and look at the base with its new heights. Loading the 200 km view at the base went from about 4 to 7 seconds and from 14 to 34 MB.
-5. Small faults: a thin dark line round holes in the 5 m photo, and brightness steps between some photos.
+After any new heights, `data/check_h.py` compares them with the rover heights. Last time the usual difference was 4 cm.
 
 ## Why it looked blurry
 
