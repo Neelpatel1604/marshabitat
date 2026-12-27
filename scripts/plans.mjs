@@ -1,5 +1,6 @@
 // Checks saving, opening and comparing plans. Usage: node scripts/plans.mjs <url> [laptop|phone]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = [], dir = mkdtempSync(join(tmpdir(), 'mars-'))
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))

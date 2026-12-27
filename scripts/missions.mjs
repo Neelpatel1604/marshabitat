@@ -1,10 +1,12 @@
 // Checks rovers and landers: paths, stops, pictures. Usage: node scripts/missions.mjs <url> [laptop|phone] [picture folder]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop', shot] = process.argv.slice(2), phone = size === 'phone'
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))

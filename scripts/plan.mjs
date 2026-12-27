@@ -1,5 +1,6 @@
 // Checks placing and editing objects. Usage: node scripts/plan.mjs <url> [laptop|phone] [picture folder]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop', shots] = process.argv.slice(2)
 const phone = size === 'phone'
 const browser = await puppeteer.launch({
@@ -9,6 +10,7 @@ const browser = await puppeteer.launch({
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage()
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 const errors = []

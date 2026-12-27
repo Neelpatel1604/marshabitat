@@ -1,6 +1,7 @@
 // Saves pictures of set views. Usage: node scripts/shots.mjs <url> <out folder> [phone] [view,view]
 import { mkdirSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 
 const [url, out, size = 'laptop', only = ''] = process.argv.slice(2)
 const views = {
@@ -23,6 +24,7 @@ const browser = await puppeteer.launch({
   defaultViewport: size === 'phone' ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 },
 })
 const page = await browser.newPage()
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 const problems = new Set()
 page.on('pageerror', (e) => problems.add(`error: ${e.message}`))

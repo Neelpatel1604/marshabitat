@@ -1,9 +1,11 @@
 // Checks that dragging holds the grabbed spot and that touchpad zoom is steady. Usage: node scripts/drag.mjs <url>
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', name, info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 page.on('pageerror', (e) => errors.push(e.message))
 await page.setViewport({ width: 1280, height: 800 })

@@ -1,11 +1,13 @@
 // Checks Explore: that it is easy to find, search, markers, layers, keyboard and fit. Usage: node scripts/explore.mjs <url> [laptop|phone|small] [picture folder]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop', shot] = process.argv.slice(2), phone = size !== 'laptop'
 const [width, height] = { laptop: [1360, 820], phone: [390, 844], small: [360, 640] }[size]
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.setViewport({ width, height, ...(phone && { deviceScaleFactor: 2, isMobile: true, hasTouch: true }) })
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error' && /shader|webgl|react/i.test(m.text())) errors.push(m.text().slice(0, 300)) })

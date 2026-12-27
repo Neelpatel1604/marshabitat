@@ -2,6 +2,7 @@
 // Usage: node scripts/base.mjs <url> <laptop|phone> <picture folder> [names]
 // A name may carry its own view: starship@40@200@75 is 40 m away, looking towards 200 degrees, tilted by 75. night= before the names makes it dark.
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size, out, list] = process.argv.slice(2), phone = size === 'phone', night = !!list?.startsWith('night='), only = list?.replace('night=', '')
 const M = 1 / 59274, E = M / Math.cos((39.85 * Math.PI) / 180), C = { lon: -167.94, lat: 39.85 }
 const spots = { pad: [0, 0], starship: [0, 0], habitat: [1200, 60], greenhouse: [1200, -20], storage: [1140, 30], solar: [1290, 60], reactor: [1500, 1200], well: [1130, -60],
@@ -9,6 +10,7 @@ const spots = { pad: [0, 0], starship: [0, 0], habitat: [1200, 60], greenhouse: 
 const items = Object.entries(spots).map(([kind, [e, n]]) => ({ id: kind, kind, n: 1, lon: C.lon + e * E, lat: C.lat + n * M, heading: kind === 'solar' ? 0 : 180 }))
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1100, height: 760 })
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error' && /shader|webgl|model/i.test(m.text())) errors.push(m.text().slice(0, 900)) })

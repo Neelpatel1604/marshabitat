@@ -1,6 +1,7 @@
 // Takes the small pictures of places that Explore shows, from the map itself. Usage: node scripts/places.mjs <url> <folder>
 import { writeFile } from 'node:fs/promises'
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, out] = process.argv.slice(2)
 /** Longitude, latitude, metres away, tilt, heading. Positions are those in src/places.ts and src/explore/places.json. */
 const views = {
@@ -12,6 +13,7 @@ const views = {
 const made = []
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage()
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport({ width: 960, height: 700 })
 const calm = async () => { await page.evaluate(() => { window.q = 0 }); await page.waitForFunction(() => { window.q = window.mars?.idle ? window.q + 1 : 0; return window.q > 14 }, { timeout: 40000, polling: 80 }) }
