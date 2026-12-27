@@ -3,7 +3,8 @@
 Sources, all free to use (CC0) and stored so that a part can be read without the whole file:
 - HiRISE photos from the USGS copy, https://stac.astrogeology.usgs.gov/docs/data/mars/uncontrolled_hirise/
 - CTX 20 m heights with their photo, https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms
-The HiRISE team also has 1 m heights for Phlegra PM-1, but its server answered with error 500 on 26 December 2026.
+- HiRISE 1 m heights with their photo for Phlegra PM-1, https://stac.astrogeology.usgs.gov, collection mro_hirise_socet_dtms
+  The University of Arizona made them. Its own server answered with error 500 twice on 26 December 2026, this is the USGS copy.
 Planet heights come from pipeline/get_planet_heights.mjs.
 """
 import urllib.request
@@ -38,6 +39,8 @@ PHOTOS = {
 HEIGHTS = ["J20_052424_2201_XN_40N158W__J20_052490_2201_XN_40N158W", "J19_052068_2201_XN_40N158W__J20_052701_2200_XN_40N158W",
            "J16_050868_2201_XN_40N157W__J16_050934_2201_XN_40N157W", "K19_060811_2203_XN_40N156W__K18_060323_2203_XN_40N156W",
            "K16_059507_2158_XN_35N196W__K14_058795_2155_XN_35N196W"]
+FINE = "hirise/controlled/dtm/ESP_059507_2155_ESP_058795_2155/"
+FINE_FILES = {"pm1-1m_dtm.tif": "DTEEC_059507_2155_058795_2155_A01.tif", "pm1-1m_orthoimage.tif": "ESP_059507_2155_RED_C_01_ORTHO.tif"}
 
 
 def photo(name, src, n, box):
@@ -78,5 +81,7 @@ if __name__ == "__main__":
         for h in HEIGHTS:
             for k in ("dtm", "orthoimage"):
                 whole(f"{S3}ctx/controlled/usgs/{h}/{h}_{k}.tif", f"{h[:10]}_{k}.tif")
+        for name, f in FINE_FILES.items():
+            whole(f"{S3}{FINE}{f}", name)
         for n, q in PHOTOS.items():
             photo(n, *q)
