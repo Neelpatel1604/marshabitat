@@ -6,7 +6,7 @@ import { stages, type Ship } from './growth'
 import { camAt, clock, DOOR, over, posed, sceneOf, scenes, usePlay, type Cam, type Posed, type Scene } from './play'
 import { START } from './settings'
 
-type Base = ReturnType<typeof example>
+type Base = Omit<ReturnType<typeof example>, 'settings'>
 const play = (b: Base) => scenes(b.items, b.links, b.ships, stages(b.items, b.links, b.ships, START), wavesOf(b.ships))
 const first: Cam = { lon: -167.94, lat: 39.85, up: 0, range: 620, heading: 0, tilt: 52 }
 

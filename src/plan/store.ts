@@ -347,7 +347,7 @@ export const usePlan = create<PlanState>((set, get) => {
       change({ ships: typeof to === 'number' ? [...ships, newShip(to, n)] : ships.map((s) => (s.id === to ? { ...s, crew: n } : s)) })
     },
     send(window) { const { items, ships, settings } = get(); change({ ships: moveCrew(items, ships, window, { ...START, ...settings }.first) }) },
-    loadExample() { if (!get().items.length && !get().links.length) change(example(), { view: null, selected: null, tool: null }) },
+    loadExample() { if (!get().items.length && !get().links.length) change({ ...example(), settings: { ...get().settings, ...example().settings } }, { view: null, selected: null, tool: null }) },
     rename(text) {
       const name = text.replace(/\s+/g, ' ').slice(0, NAME_MAX)
       if (sliding === 'name') { set({ name, kept: keep({ ...docOf(get()), name }) }); return }

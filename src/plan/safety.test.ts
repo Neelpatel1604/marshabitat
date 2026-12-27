@@ -6,7 +6,7 @@ import { dose, DOSE_ONLY, safety, underSoil, withDose, type Check } from './safe
 import { SETTING_KEYS, SETTINGS, START, type Settings } from './settings'
 import { WINDOW } from './supply'
 
-type Base = ReturnType<typeof example>
+type Base = Omit<ReturnType<typeof example>, 'settings'>
 const run = (b: Base, set: Partial<Settings> = {}) => { const s = { ...START, ...set }; return safety(b.items, b.links, b.ships, s, stages(b.items, b.links, b.ships, s)) }
 const failing = (l: Check[]) => l.filter((c) => !c.ok).map((c) => c.name)
 /** The example, without some of its objects. */
@@ -56,7 +56,7 @@ describe('the example base', () => {
     expect(s.crews.map((c) => [c.window, c.crew])).toEqual([[4, 4]])
     expect(failing(s.crews[0].checks)).toEqual(['Radiation']); expect(s.earliest).toBe(4)
   })
-  it('passes everything with shorter flights', () => { expect(failing(run(example(), { flight: 120 }).crews[0].checks)).toEqual([]) })
+  it('passes everything with the flights it opens with', () => { const b = example(); expect(failing(run(b, b.settings).crews[0].checks)).toEqual([]) })
 })
 
 describe('each check fails for its own reason', () => {

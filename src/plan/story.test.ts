@@ -6,7 +6,7 @@ import { START, type Settings } from './settings'
 import { story } from './story'
 import type { Warning } from './checks'
 
-type Base = ReturnType<typeof example>
+type Base = Omit<ReturnType<typeof example>, 'settings'>
 const tell = (b: Base, set: Partial<Settings> = {}, w = new Map<string, Warning[]>()) => {
   const s = { ...START, ...set }, steps = stages(b.items, b.links, b.ships, s)
   return story(b.items, b.links, b.ships, set, steps, safety(b.items, b.links, b.ships, s, steps), w)

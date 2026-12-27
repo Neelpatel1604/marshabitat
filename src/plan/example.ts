@@ -3,6 +3,7 @@ import type { Ship } from './growth'
 import type { Link, LinkKind, Spot } from './links'
 import type { Waves } from './play'
 import { offset, shift } from './route'
+import type { Settings } from './settings'
 
 const SITE = { lon: -167.94, lat: 39.85 }
 
@@ -23,7 +24,7 @@ const FLEET = [[-2100, -800], [0, -2200], [-200, 2000], [-2300, 600], [1100, 210
 const PAD: [number, number] = [1100, -550], LATER = [PAD, [1800, 300], [2300, -3100]], GROW = [[700, -4000]], CREW = [[700, 1100]]
 
 /** A robots-first base at Erebus Montes for a crew of 4, built in the order of SpaceX's plan. People come once the base has run empty and passed the safety check. */
-export function example(): { items: Placed[]; links: Link[]; ships: Ship[] } {
+export function example(): { items: Placed[]; links: Link[]; ships: Ship[]; settings: Partial<Settings> } {
   const items: Placed[] = [], links: Link[] = [], ships: Ship[] = [], next = (kind: string, all: { kind: string }[]) => all.filter((o) => o.kind === kind).length + 1
   const put = (ship: string, kind: Kind, e: number, north: number, heading = 0) => {
     const n = next(kind, items), id = `ex-${kind}-${n}`
@@ -61,5 +62,6 @@ export function example(): { items: Placed[]; links: Link[]; ships: Ship[] } {
   join('cable', well, third); join('cable', garage, radio); join('water', well, third); join('water', spare, well); join('water', well, fuel, [-60, 125], [40, 125], [170, 110]); join('water', spare, home); join('water', home, second); join('water', well, crops)
   join('gas', fuel, tanks); join('gas', tanks, pad, [560, -170], [880, -60])
   join('road', garage, pad, [165, -5], [500, -192], [900, -75]); join('road', null, home, [165, -5], [110, 38], [30, 38]); join('road', null, well, [30, 38], [-60, 38])
-  return { items, links, ships }
+  // With the usual 180 days, people would get more radiation than NASA allows. The 2024 study in settings.ts found flights of about 120 days possible. The safety check says that this base counts on them.
+  return { items, links, ships, settings: { flight: 120 } }
 }

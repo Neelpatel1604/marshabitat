@@ -80,7 +80,7 @@ A crew date is the earliest possible one. It moves later by itself if a check fa
 - A Starship can only be filled on a pad that was finished before it landed.
 - Fuel is counted only up to the day the crew leaves Earth, not the day it lands.
 - New plans start in 2028 with nobody on board. Saved plans keep their dates and people, including plans the old timelines moved to 2028 or 2035.
-- An empty plan can load an example base. It passes five checks and fails radiation, until flights are shorter.
+- An empty plan can load an example base. It counts on flights of 120 days, and then passes all six checks. With the usual 180 days it fails radiation. The safety check says so.
 
 ## Left out
 
