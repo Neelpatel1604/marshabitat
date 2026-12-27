@@ -17,7 +17,7 @@ export function PlayCard({ onEnd, example }: { onEnd: () => void; /** Whether th
   const ended = over(state)
   return (
     <section className="card play" aria-label="How the base grows">
-      <div className="top"><h2>{yearOf(scene)}{scene.day !== null && <small>Day {scene.day} after landing</small>}</h2><button className="x" onClick={onEnd} aria-label="Stop playing"><Icon name="close" /></button></div>
+      <div className="top"><h2>{yearOf(scene)}<small className="beta">Beta</small>{scene.day !== null && <small>Day {scene.day} after landing</small>}</h2><button className="x" onClick={onEnd} aria-label="Stop playing"><Icon name="close" /></button></div>
       <p role="status">{scene.text}</p>
       <progress ref={bar} max={1} aria-label="How much has played" />
       <button className="main" onClick={() => (ended ? start(list, first) : run(!running))}>{ended ? 'Play again' : running ? 'Pause' : 'Play'}</button>

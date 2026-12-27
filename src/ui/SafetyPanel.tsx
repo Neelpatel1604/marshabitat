@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { firstCargo, WINDOWS } from '../plan/growth'
-import type { SettingKey } from '../plan/settings'
+import { START, type SettingKey } from '../plan/settings'
 import type { Safety } from '../plan/safety'
 import { usePlan } from '../plan/store'
 import { Slider } from './SupplyPanel'
@@ -35,7 +35,7 @@ function FirstCargo() {
 
 /** Says whether the base is proven enough for people, and when it could be. */
 export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: number | null; onClose: () => void }) {
-  const { send } = usePlan(), { crews, earliest, next } = safe
+  const { send, settings } = usePlan(), flight = settings.flight ?? START.flight, { crews, earliest, next } = safe
   const [picked, setPicked] = useState(view)
   const one = crews.find((c) => c.window === picked) ?? crews[0], shown = one ?? next, bad = shown.checks.filter((c) => !c.ok)
   const base = bad.filter((c) => c.name !== 'Radiation').length, year = WINDOWS[shown.window].year, first = crews[0]
@@ -57,6 +57,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
             <h3>{c.name}<span>{c.ok ? 'Pass' : 'Fail'}</span></h3>
             <p>{c.text}</p>
             {c.fix && <p className="fix">{c.fix}</p>}
+            {c.name === 'Radiation' && flight < START.flight && <p className="soft">This plan counts on fast flights of {flight} days each way. The usual figure is {START.flight} days, and Starship hasn’t flown to Mars yet.</p>}
             {c.name === 'Radiation' && <details open={!c.ok}><summary>Change the trip</summary>
               <ul className="numbers">{TRIP.map((k) => <Slider key={k} k={k} />)}</ul>
               <p className="soft">Faster flights need more fuel and carry less cargo, and often mean a longer wait on Mars before flying home. None of that is in these sums.</p></details>}

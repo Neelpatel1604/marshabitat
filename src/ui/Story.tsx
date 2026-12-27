@@ -20,7 +20,7 @@ export function Story({ stages, safe, warnings, fold, onFix, onPlay }: { stages:
       {many && <>
         <div className="story-bar"><h3>How it grows</h3><div>
           {view !== null && <button onClick={() => look(null)}>Show all</button>}
-          <button onClick={onPlay}>▶ Play</button>
+          <button onClick={onPlay} aria-label="Play, beta">▶ Play<small className="beta">Beta</small></button>
         </div></div>
         <p className="soft">Ships can only leave about every 26 months, so the base arrives in steps. Tap a year to see it.</p>
         <ol className="story-years">{steps.map((s) => (
