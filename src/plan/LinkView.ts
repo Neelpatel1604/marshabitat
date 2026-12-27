@@ -99,8 +99,10 @@ export class LinkView {
   private build(l: Link, key: string, ground: number[], links: Link[], items: Placed[], paths: Map<string, Spot[]>, height: (s: Spot) => number, planet: Planet, steep: Profile | null): Built {
     const parts: Part[] = [], c = paths.get(l.id)!, first = c[0] ?? { lon: 0, lat: 0 }
     const put = (s: Spot, up: number) => toXYZ(s.lon, s.lat, height(s) + up)
-    const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1) => {
-      const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => f.east[i] * e + f.north[i] * n) as Vec3)).normalize()
+    /** lie tilts a part with the ground along its length. Other parts stand upright. */
+    const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1, lie = false) => {
+      const l = Math.hypot(e, n), rise = lie ? (height(shift(s, (e / l) * 1.5, (n / l) * 1.5)) - height(shift(s, (-e / l) * 1.5, (-n / l) * 1.5))) / 3 : 0
+      const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => (f.east[i] * e + f.north[i] * n) / l + f.up[i] * rise) as Vec3)).normalize()
       parts.push({ name, at: put(s, up), turn: facing(d, new THREE.Vector3(...f.up)), stretch: 1, size })
     }
     let road: THREE.Mesh | null = null, shade: THREE.Mesh | null = null
@@ -113,7 +115,7 @@ export class LinkView {
       })
       walk(c, 11).forEach(({ at, dir: [e, n] }, i) => {
         const q = (hash(i + l.n * 50) < 0.5 ? -1 : 1) * (4.75 + hash(i + 9) * 0.5), s = shift(at, n * q, -e * q), a = hash(i + 3) < 0.5 ? 1 : -1
-        if (clear(s)) add('rocks', s, [e * a, n * a], 0.1, 0.7 + hash(i + 5) * 0.8)
+        if (clear(s)) add('rocks', s, [e * a, n * a], 0.04, 0.7 + hash(i + 5) * 0.8, true)
       })
     } else if (c.length > 1) {
       const kind = l.kind, H = HIGH[kind], under = crossings(c, others), total = lengthOf(c)
