@@ -14,7 +14,7 @@ export type Posed = Placed & {
   /** Standing on the lift of this Starship, this many metres up. */ ride?: { ship: string; up: number }
   /** How far it is built, from 0 to 1. */ grow?: number
   /** For a truck: with a cargo box on its deck. */ load?: boolean
-  /** For a Starship: how high its lift hangs, and whether a cargo box stands on it. */ up?: number; box?: boolean
+  /** For a Starship: how high its lift hangs, and a cargo box on its way from the lift, 0, to a truck, 1. */ up?: number; box?: number
 }
 export interface Scene {
   window: number
@@ -33,6 +33,8 @@ export interface Scene {
   linesAt: number
   /** Landing spots to draw a ring round. */
   marks: Spot[]
+  /** Whether everything in view matters, so that a narrow screen must show the whole width. */
+  wide?: boolean
   /** Things that are not simply in their own place at this moment. */
   pose: (ms: number) => Map<string, Partial<Posed>>
   cam: (ms: number) => Cam
@@ -81,9 +83,11 @@ export function blend(a: Cam, b: Cam, t: number): Cam {
 /** How long the view takes to go from one step to the next, while the old one goes on. Longer for a big turn, a long way, and from close by to far off. */
 const HANDOVER = 2200
 const handover = (a: Cam, b: Cam) => HANDOVER + Math.max(0, Math.abs(turn(b.heading - a.heading)) - 40) * 16 + Math.max(0, Math.abs(Math.log(b.range / a.range)) - 2.5) * 500 + Math.min(2600, (Math.hypot(...offset(a, b)) / Math.max(a.range, b.range)) * 170)
+/** How long the change to this step takes. Never longer than the step itself. */
+export const change = (list: Scene[], at: number) => Math.min(list[at].ms - 100, at ? handover(list[at - 1].cam(list[at - 1].ms), list[at].cam(0)) : 3200)
 /** The view at a moment of the play. first is where the view was before it. */
 export function camAt(list: Scene[], at: number, ms: number, first: Cam): Cam {
-  const to = list[at].cam(ms), long = at ? handover(list[at - 1].cam(list[at - 1].ms), list[at].cam(0)) : 3200
+  const to = list[at].cam(ms), long = change(list, at)
   if (ms >= long) return to
   return blend(at ? list[at - 1].cam(list[at - 1].ms + ms) : first, to, ms / long)
 }
@@ -91,6 +95,8 @@ export function camAt(list: Scene[], at: number, ms: number, first: Cam): Cam {
 /** How high the lift hangs at the cargo door, and its middle, measured out from the ship. The same as in models/objects/lift.py. */
 export const DOOR = 30.7
 const DECK = 7.9
+/** Where a truck stands to be loaded, measured out from the ship. */
+export const DOCK = 17
 /** The descent, and one trip of the lift: roll on, go down, roll off, and up again for the next. */
 const FALL = 6000, ON = 1000, DOWN = 3400, OFF = 1500, UP = 1500, TRIP = ON + DOWN + OFF
 const HIGH = 900
@@ -119,11 +125,18 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
   /** The middle of the base, without power and landing places, which stand far away. */
   const home = around(built.filter(isClose), 0, 0) ?? around(built, 0, 0)
 
-  type New = Pick<Scene, 'window' | 'text' | 'how' | 'ms' | 'cam'> & Partial<Scene>
+  type New = Pick<Scene, 'window' | 'text' | 'how' | 'ms' | 'cam'> & Partial<Scene> & { /** Everything goes to its own place. */ home?: boolean }
+  /** Where robots and trucks were left. They stay there until something calls them, or something else needs the ground. */
+  const left = new Map<string, Posed>()
   const add = (s: New, fresh: Placed[] = [], lay: Link[] = []) => {
     fresh.forEach((p) => shown.add(p.id)); lay.forEach((l) => laid.add(l.id))
+    const solid = items.filter((p) => !mobile(p) && shown.has(p.id))
+    for (const [id, at] of left) if (solid.some((p) => metresApart(p, at) < (p.kind === 'starship' ? (fresh.includes(p) ? 100 : 9) : CATALOG[p.kind].radius + 3))) left.delete(id)
+    const stay = s.home ? [] : [...left], own = s.pose, pose = (ms: number) => { const m = own?.(ms) ?? new Map<string, Partial<Posed>>(); for (const [id, at] of stay) if (!m.has(id)) m.set(id, { ...at }); return m }
     // Never shorter than it takes to read.
-    out.push({ day: null, marks: [], linesAt: 0, pose: () => new Map(), ...s, ms: Math.max(s.ms, 2600 + s.text.length * 32), fresh: new Set(fresh.map((p) => p.id)), shown: new Set(shown), links: links.filter((l) => laid.has(l.id)), freshLinks: new Set(lay.map((l) => l.id)) })
+    out.push({ day: null, marks: [], linesAt: 0, ...s, pose, ms: Math.max(s.ms, 2600 + s.text.length * 32), fresh: new Set(fresh.map((p) => p.id)), shown: new Set(shown), links: links.filter((l) => laid.has(l.id)), freshLinks: new Set(lay.map((l) => l.id)) })
+    const end = pose(out.at(-1)!.ms)
+    for (const p of items) if (mobile(p) && end.has(p.id)) { const { lon, lat, heading, load } = { ...p, ...end.get(p.id) } as Posed; left.set(p.id, { ...p, lon, lat, heading, load }) }
   }
   const wide = (heading = 0, ms = 6000, by = 16) => {
     const c = around(built.filter((p) => shown.has(p.id) && isClose(p)), 58, 380, heading) ?? around(items.filter((p) => shown.has(p.id)), 58, 380, heading)!
@@ -152,14 +165,14 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
         if (first) {
           const c = around([...near, ...(home && gone < 12000 ? [{ ...main, ...home }] : [])], 48, 500)!
           const list = near.length > 1 ? `The first ${near.length} Starships will land inside the blue rings.` : 'The first Starship will land inside the blue ring.'
-          add({ window, how: 'mark', ms: 6000, marks: near, text: `${list} ${home && gone > 300 && gone < 12000 ? `The ground there is flat, and at least ${far(Math.min(...near.map((p) => metresApart(p, home))))} from where the base will stand.` : ''}`.trim(), cam: drift(c, 12, 6000) })
+          add({ window, how: 'mark', wide: true, ms: 6000, marks: near, text: `${list} ${home && gone > 300 && gone < 12000 ? `${wave ? 'The ground there is flat, and' : near.length > 1 ? 'They are' : 'It is'}${wave || near.length > 1 ? ' at least' : ''} ${far(Math.min(...near.map((p) => metresApart(p, home))))} from where the base will stand.` : ''}`.trim(), cam: drift(c, 12, 6000) })
         }
         const others = near.filter((p) => p !== main), many = others.length > 4
         /** Ships come down one after another. */
         const falling = (list: Placed[], start: number, gap: number) => (ms: number) => new Map(list.map((p, i) => [p.id, { lift: height((ms - start - i * gap) / FALL), up: DOOR }] as [string, Partial<Posed>]))
         if (many) {
           const gap = Math.min(700, 9000 / others.length), ms = 1200 + FALL + gap * others.length + 800, c = around(near, 66, 900)!
-          add({ window, how: 'land', ms, marks: near, text: what, pose: falling(others, 1200, gap), cam: drift({ ...c, range: c.range * 0.8 }, 22, ms) }, others)
+          add({ window, how: 'land', wide: true, ms, marks: near, text: what, pose: falling(others, 1200, gap), cam: drift({ ...c, range: c.range * 0.8 }, 22, ms) }, others)
         }
         const last = many ? [main] : [main, ...others], fall = falling(last, 2400, 900), ms = 2400 + FALL + 900 * (last.length - 1) + 1400
         // Seen from the side, with the cargo door towards the camera.
@@ -188,7 +201,7 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
       /** Where each one stands at the end, spread out in front of the lift. */
       const spots = new Map<string, { x: number; y: number }>()
       trips.forEach((l, i) => l.forEach((p, k) => { const s = { x: (k - (l.length - 1) / 2) * 4.6 + (large.includes(p) ? [-9, 9, 0][i % 3] : 0), y: 21 + (k % 2) * 3 + i * 2 }; spots.set(p.id, s); stand.set(p.id, { ...p, ...beside(main, s.x, s.y), heading: main.heading }) }))
-      if (box && truck) stand.set(truck.id, { ...truck, ...beside(main, 0, 21), heading: main.heading })
+      if (box && truck) stand.set(truck.id, { ...truck, ...beside(main, 0, DOCK), heading: main.heading })
       if (count) {
         const total = long(count - 1) + TRIP + 1100, names = [small.some((p) => p.kind === 'robot') && 'robots', small.some((p) => p.kind === 'digger') && 'diggers', large.some((p) => p.kind === 'rover') && 'a rover', large.some((p) => p.kind === 'truck') && (carries ? 'a truck with cargo' : 'a truck'), box && 'the cargo'].filter((x): x is string => !!x)
         const start = 700, side = main.heading + 180
@@ -196,14 +209,16 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
           window, how: 'unload', ms: start + total, text: `The lift brings ${and(names)} down from the cargo door.`,
           pose: (real) => {
             const t = real - start, m = new Map<string, Partial<Posed>>(land.map((p) => [p.id, { up: DOOR }]))
-            m.set(main.id, { up: lift(t), box: box && t > long(count - 1) - 600 })
+            const s = t - long(count - 1), slide = during(s, ON + DOWN + 200, TRIP + 300)
+            m.set(main.id, { up: lift(t), ...(box && s > -600 && slide < 1 ? { box: slide } : {}) })
             trips.forEach((l, i) => l.forEach((p, k) => {
               const s = t - long(i), big = large.includes(p), x0 = big ? 0 : (k - (l.length - 1) / 2) * 1.25, y0 = big ? DECK : DECK + (k % 2 ? 1.2 : -1.2), end = spots.get(p.id)!
               const y = s < ON + DOWN ? mix(-0.5, y0, during(s, 0, ON)) : mix(y0, end.y, during(s, ON + DOWN, TRIP)), x = mix(x0, end.x, during(s, ON + DOWN + 500, TRIP + 100))
               const at = { ...beside(main, x, y), heading: main.heading, load: carries && p.kind === 'truck' }
               m.set(p.id, y < 11 ? { ...at, ride: { ship: main.id, up: lift(t) } } : { ...at, lift: 0.62 * (1 - clamp((y - 11) / 3)) })
             }))
-            if (box && truck) m.set(truck.id, stand.get(truck.id)!)
+            // The truck backs up to the lift.
+            if (box && truck) m.set(truck.id, { ...beside(main, 0, DOCK + 150 * (1 - during(real, 0, start + long(count - 1) + ON + DOWN))), heading: main.heading, load: slide >= 1 })
             return m
           },
           // Close to the door first, then down along with the lift.
@@ -222,9 +237,10 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
       const lead = truck && stand.has(truck.id) && !first ? truck : [...stand.values()].sort((a, b) => CATALOG[b.kind].radius - CATALOG[a.kind].radius)[0], way = metresApart(main, goal)
       if (lead && way > 150 && way < 9000) {
         const loaded = lead.kind === 'truck', from = stand.get(lead.id) ?? lead, head = towards(from, goal), to = round(goal, goal.r + 14, head + 180), ms = Math.min(14000, Math.max(8000, way * 9))
+        const where = site?.kind === 'reactor' ? 'where the reactors will stand' : site?.kind === 'solar' ? 'where the solar panels will stand' : site && home && metresApart(site, home) > 500 ? 'the building site' : 'the base'
         const team = [...stand.values()].filter((p) => p.id !== lead.id)
         add({
-          window, how: 'drive', ms, text: loaded ? `The truck takes the cargo to the base, ${far(way)} away.` : `They drive ${far(way)} to where the base will stand. There they check the ground and look for buried ice.`,
+          window, how: 'drive', ms, text: loaded ? `The truck takes the cargo to ${where}, ${far(way)} away.` : `They ${lead.kind === 'robot' ? 'walk' : 'drive'} ${far(way)} to where the base will stand. There they check the ground and look for buried ice.`,
           pose: (t) => {
             const k = cruise(t, 300, ms - 500), m = new Map<string, Partial<Posed>>()
             m.set(lead.id, { ...between(from, to, k), heading: from.heading + turn(head - from.heading) * during(t, 0, 1700), load: loaded })
@@ -234,7 +250,7 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
             })
             return m
           },
-          cam: (t) => ({ ...between(from, to, cruise(t, 300, ms - 500)), up: 1.5, range: mix(34, 52, during(t, 0, ms)) + Math.min(80, way / 14) * Math.sin(Math.PI * clamp(t / ms)) ** 2, tilt: 72, heading: head + mix(148, 38, during(t, 0, ms + HANDOVER)) }),
+          cam: (t) => ({ ...between(from, to, cruise(t, 300, ms - 500)), up: 1.5, range: mix(34, 52, during(t, 0, ms)) * (lead.kind === 'robot' ? 0.6 : 1) + Math.min(lead.kind === 'robot' ? 25 : 80, way / 14) * Math.sin(Math.PI * clamp(t / ms)) ** 2, tilt: 72, heading: head + mix(148, 38, during(t, 0, ms + HANDOVER)) }),
         })
       }
     }
@@ -272,13 +288,15 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
       const lay = lines.filter((l) => !laid.has(l.id) && joined(l) && (dayOf(l.id) ?? Infinity) <= (i === works.length - 1 ? (window + 1) * WINDOW : window * WINDOW + day + 1))
       add({ window, day: Math.max(1, Math.ceil(day)), how: 'build', text: `${w.arrives === 'A landing pad' && diggers.length ? 'Diggers' : who} ${verbs(seen.has(w.arrives) ? w.more : w.first)}.`, ...atWork(list, w.arrives !== 'A landing pad', i ? 1500 : 2800) }, list, lay)
       seen.add(w.arrives)
+      // Nobody waits next to a landing pad.
+      if (w.arrives === 'A landing pad') for (const [id, at] of left) if (list.some((p) => metresApart(p, at) < 200)) left.delete(id)
     })
     const lay = [...roads, ...lines].filter((l) => !laid.has(l.id) && joined(l) && done.has(l.id) && dayOf(l.id)! < (window + 1) * WINDOW - 1e-6), road = lay.filter((l) => l.kind === 'road').map((l) => course(l, items)).sort((a, b) => sum(legs(b)) - sum(legs(a)))[0]
     if (lay.length) {
       const day = Math.max(1, Math.ceil(Math.max(...lay.map((l) => dayOf(l.id)!)) - window * WINDOW)), text = road ? `${diggers.length ? 'Diggers clear' : 'They clear'} ${seen.has('roads') ? 'more roads' : 'roads between the buildings'}.` : `${who} ${verbs('join')} everything with cables and pipes.`
       const path = road && diggers.length ? walk(road, 4) : []
       if (path.length > 2) {
-        const ms = 7500, along = (k: number) => { const f = clamp(k) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f)); return { ...between(path[i].at, path[i + 1].at, f - i), heading: towards(path[i].at, path[i + 1].at) } }
+        const ms = 7500, along = (k: number) => { const f = clamp(k) * 0.8 * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f)); return { ...between(path[i].at, path[i + 1].at, f - i), heading: towards(path[i].at, path[i + 1].at) } }
         add({ window, day, how: 'rest', text, ms,
           pose: (t) => new Map(diggers.slice(0, 3).map((d, i) => { const at = along(during(t, 0, ms) - 0.012 * (i + 1)); return [d.id, { ...round(at, 2.2, at.heading + (i % 2 ? 90 : -90)), heading: at.heading }] })),
           cam: (t) => ({ ...along(during(t, 0, ms)), up: 0, range: mix(60, 190, during(t, 0, ms)), tilt: 64, heading: along(0.5).heading + mix(35, 5, during(t, 0, ms + HANDOVER)) }) }, [], lay)
@@ -296,15 +314,34 @@ export function scenes(items: Placed[], links: Link[], ships: Ship[], stages: St
   if (out.length > 1) {
     const goal = Object.entries(waves).filter(([w]) => +w <= windows.at(-1)!).map(([, w]) => w.goal).at(-1)
     items.forEach((p) => shown.add(p.id))
-    add({ window: windows.at(-1)!, how: 'rest', text: `This is the whole base.${goal ? ` ${goal}` : ''}`, ...wide(-10, 7000, 30) }, [], links.filter((l) => !laid.has(l.id)))
+    add({ window: windows.at(-1)!, how: 'rest', home: true, text: `This is the whole base.${goal ? ` ${goal}` : ''}`, ...wide(-10, 7000, 30) }, [], links.filter((l) => !laid.has(l.id)))
   }
   return out
 }
+/** Metres that robots and trucks move in view between two steps. */
+const NEARBY = 300
 const sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
 
 /** Every object where it is at this moment. What hasn't come yet keeps its place, and is hidden by the map. */
-export function posed(items: Placed[], s: Scene, ms: number): Posed[] {
-  const m = s.pose(ms)
+export function posed(items: Placed[], list: Scene[], at: number, ms: number): Posed[] {
+  const s = list[at], m = s.pose(ms), old = at ? list[at - 1] : null, long = old ? change(list, at) : 0
+  // What was there in the step before goes on from its place then. It drives a short way, and for a long one it changes place while the view is halfway between.
+  if (old && ms < long) {
+    const was = old.pose(old.ms), k = cruise(ms, 0, long), view = camAt(list, at, ms, old.cam(0))
+    for (const p of items) {
+      if (!old.shown.has(p.id) || !(was.has(p.id) || m.has(p.id))) continue
+      const a: Posed = { ...p, ...was.get(p.id) }, b: Posed = { ...p, ...m.get(p.id) }
+      if (p.kind === 'starship') { if ((a.up ?? 0) !== (b.up ?? 0)) m.set(p.id, { ...m.get(p.id), up: mix(a.up ?? 0, b.up ?? 0, k) }); continue }
+      if (!CATALOG[p.kind].mobile || b.ride) continue
+      const way = metresApart(a, b)
+      if (way > NEARBY) { if (metresApart(a, view) < metresApart(b, view)) m.set(p.id, { ...a }) }
+      else if (way > 0.05) {
+        // It turns to where it goes, and at the end to where it should look.
+        const head = way > 4 ? a.heading + turn(towards(a, b) - a.heading) * during(ms, 0, long * 0.25) : a.heading
+        m.set(p.id, { ...b, ...between(a, b, k), heading: head + turn(b.heading - head) * during(ms, long * 0.7, long) })
+      }
+    }
+  }
   return m.size ? items.map((p) => { const q = m.get(p.id); return q ? { ...p, ...q } : p }) : items
 }
 

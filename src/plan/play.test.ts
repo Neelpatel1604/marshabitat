@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { CATALOG } from './catalog'
 import { metresApart } from './checks'
 import { example, wavesOf, WAVES } from './example'
 import { stages, type Ship } from './growth'
-import { camAt, clock, DOOR, over, posed, sceneOf, scenes, usePlay, type Cam, type Scene } from './play'
+import { camAt, clock, DOOR, over, posed, sceneOf, scenes, usePlay, type Cam, type Posed, type Scene } from './play'
 import { START } from './settings'
 
 type Base = ReturnType<typeof example>
@@ -24,13 +25,13 @@ describe('playing the example', () => {
     for (const s of l) for (const k of s.links) for (const id of [k.from, k.to]) if (id) expect(s.shown.has(id), `${s.text} ${k.id}`).toBe(true)
   })
   it('sets ships down without a jolt, and leaves them in their place', () => {
-    const s = l[1], up = (ms: number) => posed(b.items, s, ms).find((p) => p.id === [...s.fresh][0])!.lift ?? 0
+    const s = l[1], up = (ms: number) => posed(b.items, l, 1, ms).find((p) => p.id === [...s.fresh][0])!.lift ?? 0
     let last = Infinity, speed = Infinity
     for (let t = 2500; t < 8300; t += 100) { const h = up(t), v = last - h; if (Number.isFinite(last)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(speed + 1e-6); if (Number.isFinite(v)) speed = v } last = h }
     expect(up(0)).toBeGreaterThan(500); expect(up(s.ms)).toBe(0); expect(speed).toBeLessThan(0.5)
   })
   it('brings robots down on the lift, from the door to the ground', () => {
-    const s = l[2], id = [...s.shown].find((i) => /robot/.test(i))!, rides = [...Array(400)].map((_, i) => posed(b.items, s, (i / 400) * s.ms).find((p) => p.id === id)!.ride?.up).filter((u) => u !== undefined)
+    const s = l[2], id = [...s.shown].find((i) => /robot/.test(i))!, rides = [...Array(400)].map((_, i) => posed(b.items, l, 2, (i / 400) * s.ms).find((p) => p.id === id)!.ride?.up).filter((u) => u !== undefined)
     expect(rides[0]).toBeCloseTo(DOOR); expect(Math.min(...rides)).toBeLessThan(0.1)
   })
   // The view and all things go on from where they were, at every moment and from step to step.
@@ -50,15 +51,32 @@ describe('playing the example', () => {
     })
   })
 })
+it('robots, trucks and lifts never jump while the view is near them', () => {
+  const b = example(), l = play(b); let old: Map<string, Posed> | null = null
+  l.forEach((s, i) => {
+    for (let ms = 0; ms < s.ms; ms += 50) {
+      const now = new Map(posed(b.items, l, i, ms).filter((p) => s.shown.has(p.id) && (CATALOG[p.kind].mobile || p.kind === 'starship')).map((p) => [p.id, p])), cam = camAt(l, i, ms, first)
+      if (old) for (const [id, p] of now) {
+        const q = old.get(id)
+        if (!q) continue
+        expect(Math.abs((p.up ?? 0) - (q.up ?? 0)), `${s.text} ${ms} lift of ${id}`).toBeLessThan(2.5)
+        const moved = metresApart(p, q)
+        // A long move happens at once, away from the middle of the view or where things are only dots.
+        if (moved > 25 && cam.range < 700) expect(Math.min(metresApart(p, cam), metresApart(q, cam)) / cam.range, `${s.text} ${ms} ${id} moved ${moved.toFixed(0)}`).toBeGreaterThan(0.45)
+      }
+      old = now
+    }
+  })
+})
 describe('playing other plans', () => {
   const ship = (id: string, window: number, crew = 0): Ship => ({ id, window, crew }), b = example()
   it('says what waits when there are no robots, and doesn’t speak of SpaceX’s steps', () => {
     const items = b.items.filter((p) => p.id === 'ex-starship-1' || p.id === 'ex-reactor-1').map((p) => ({ ...p, ship: 'x' })), l = play({ items, links: [], ships: [ship('x', 1)] })
-    expect(l.some((s) => /^Power is here, but still needs more robots/.test(s.text))).toBe(true); expect(l.at(-1)!.shown.size).toBe(2); expect(l.some((s) => /tonnes|SpaceX/.test(s.text))).toBe(false)
+    expect(l.some((s) => /^Power is here, but still needs more robots/.test(s.text))).toBe(true); expect(l.at(-1)!.shown.size).toBe(2); expect(l.some((s) => /tonnes|SpaceX|flat/.test(s.text))).toBe(false)
   })
   it('works without any Starship on the map, centuries ahead, and for nothing at all', () => {
     const items = b.items.filter((p) => p.kind === 'habitat').map((p) => ({ ...p, ship: 'x' })), l = play({ items, links: [], ships: [ship('x', 394, 2)] })
-    expect(l.length).toBeLessThan(6); expect(l.at(-1)!.shown.size).toBe(2); expect(posed(items, l.at(-1)!, 0)).toHaveLength(2)
+    expect(l.length).toBeLessThan(6); expect(l.at(-1)!.shown.size).toBe(2); expect(posed(items, l, l.length - 1, 0)).toHaveLength(2)
     for (const s of l) for (const v of Object.values(s.cam(500))) expect(Number.isFinite(v)).toBe(true)
     expect(play({ items: [], links: [], ships: [] })).toEqual([])
   })

@@ -4,7 +4,7 @@ import { daylight, horizon, type Sky } from '../mars/light'
 import type { Planet } from '../mars/planet'
 import { CATALOG, PAD_TOP, type Kind, type Placed } from './catalog'
 import { gap, metresApart, padUnder, type GroundOf } from './checks'
-import type { Posed } from './play'
+import { DOCK, type Posed } from './play'
 import type { Hand } from './hand'
 import { LIGHT, modelFile } from './models/files'
 import { Batches, readModel, type Piece } from './models/library'
@@ -149,8 +149,11 @@ export class PlanView {
     const pads = present.filter((p) => p.kind === 'pad')
     /** Height to stand on: the drawn ground, or the top of a pad. */
     const floor = (lon: number, lat: number) => {
-      const pad = pads.find((o) => metresApart(o, { lon, lat }) < 22)
-      return pad ? seat(pad) + PAD_TOP : planet.groundAt(lon, lat)?.height ?? 0
+      const pad = pads.find((o) => metresApart(o, { lon, lat }) < 36), ground = planet.groundAt(lon, lat)?.height ?? 0
+      if (!pad) return ground
+      // Its edge slopes down to the ground.
+      const out = Math.max(0, metresApart(pad, { lon, lat }) - 22) / 14, top = seat(pad) + PAD_TOP
+      return Math.max(ground, top + (ground - top) * out)
     }
     const ride = new Map<string, number>()
     /** Metres above the middle of Mars's reference height where something stands. */
@@ -192,7 +195,7 @@ export class PlanView {
       const want = away < NEAR && full < FULL ? 0 : away < MIDDLE ? 1 : 2
       if (seen && want === 0) full++
       if (seen) this.load(p.kind, want)
-      const found = seen ? this.version(p.kind, want) : null
+      const found = seen && (p.grow ?? 1) > 0.004 ? this.version(p.kind, want) : null
       if (found) {
         let up = f.up
         if (info.mobile && !info.parts && !p.ride) {
@@ -204,8 +207,8 @@ export class PlanView {
         }
         const Y = new THREE.Vector3(...up), Z = new THREE.Vector3().crossVectors(new THREE.Vector3(...x), Y).normalize(), X = new THREE.Vector3().crossVectors(Y, Z)
         const stand = this.basis.makeBasis(X, Y, Z).setPosition(...rel).clone()
-        // Something half built is lower, and a little narrower.
-        if (p.grow !== undefined && p.grow < 1) { const g = Math.max(0.02, p.grow), w = 0.72 + 0.28 * g; stand.multiply(new THREE.Matrix4().makeScale(w, g, w)) }
+        // Something half built is lower and narrower.
+        if (p.grow !== undefined && p.grow < 1) { const g = Math.max(0.02, p.grow), w = 0.15 + 0.85 * Math.sqrt(p.grow); stand.multiply(new THREE.Matrix4().makeScale(w, g, w)) }
         const poses = [...found.m.values()], names = [...found.m.keys()]
         ;(info.parts ?? [[0, 0, 0]]).forEach(([px, pz, turn], i) => {
           const m = stand.clone()
@@ -232,7 +235,7 @@ export class PlanView {
         }
         if (p.kind === 'starship') {
           part('lift', 0, p.up ?? 0, 0)
-          if (p.box) part('cargo', ON_LIFT[0], ON_LIFT[1] + (p.up ?? 0), ON_LIFT[2])
+          if (p.box !== undefined) part('cargo', ON_LIFT[0], ON_LIFT[1] + (p.up ?? 0) + (ON_TRUCK[1] - ON_LIFT[1]) * p.box, ON_LIFT[2] + (ON_TRUCK[2] - DOCK - ON_LIFT[2]) * p.box)
           if (p.lift && p.lift > 0.3 && fires < FIRES) {
             // The engines burn harder near the ground, and flicker a little.
             const long = (0.8 + 0.35 * Math.min(1, 200 / (p.lift + 60))) * (1 + 0.07 * Math.sin(p.lift * 3.1) + 0.05 * Math.sin(p.lift * 7.7))

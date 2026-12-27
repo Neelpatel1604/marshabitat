@@ -207,10 +207,12 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     if (show.list && show.running) {
       // A slow picture makes the play wait, so that nothing ever jumps.
       show.tick(before.current ? Math.min(50, now - before.current) : 0)
+      // It begins from wherever the view is, also when it plays again.
+      if (!before.current && !usePlay.getState().at && !clock.ms) usePlay.setState({ first: orbit.now })
       const { list, at, first } = usePlay.getState(), here = list![at], tall = size.height / size.width
       /** On a tall screen everything has to be further off, and higher up because of the card below. */
-      const fit = (c: Cam): Cam => { const k = Math.min(1.75, Math.max(1, tall * 0.85)); return k === 1 ? c : { ...c, range: c.range * k, up: c.up - c.range * k * 0.13 } }
-      let to = still ? fit(here.cam(here.ms / 2)) : camAt(list!.map((s) => ({ ...s, cam: (ms: number) => fit(s.cam(ms)) })), at, clock.ms, first)
+      const fit = (c: Cam, wide = false): Cam => { const k = wide ? Math.max(1.15, tall * 1.45) : Math.min(1.75, Math.max(1, tall * 0.85)); return k === 1 ? c : { ...c, range: c.range * k, up: c.up - c.range * k * (wide && tall < 1 ? 0.05 : 0.13) } }
+      let to = still ? fit(here.cam(here.ms), here.wide) : camAt(list!.map((s) => ({ ...s, cam: (ms: number) => fit(s.cam(ms), s.wide) })), at, clock.ms, first)
       if (!before.current && clock.ms > 0) back.current = { from: orbit.now, since: now }
       if (back.current && !still) {
         const t = (now - back.current.since) / 1400
@@ -219,7 +221,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       }
       // The next step's ground starts loading while this one ends.
       const next = list![at + 1]
-      orbit.lead(to, clock.ms < 2200 ? fit(here.cam(2200)) : next && clock.ms > here.ms - 3500 ? fit(next.cam(1500)) : null)
+      orbit.lead(to, clock.ms < 2200 ? fit(here.cam(2200), here.wide) : next && clock.ms > here.ms - 3500 ? fit(next.cam(1500), next.wide) : null)
       before.current = now
     } else before.current = 0
     const { eye, target, up } = orbit.update(now)
@@ -242,9 +244,9 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
     // The clock may just have moved on to a step that the page has not drawn yet.
     const scene = sceneOf(usePlay.getState()), going = !!show.list && usePlay.getState().running, moment = still && scene ? scene.ms : clock.ms
-    const things = scene ? posed(items, scene, moment) : items, unseen = scene ? new Set(items.filter((p) => !scene.shown.has(p.id)).map((p) => p.id)) : hidden
+    const things = scene ? posed(items, usePlay.getState().list!, usePlay.getState().at, moment) : items, unseen = scene ? new Set(items.filter((p) => !scene.shown.has(p.id)).map((p) => p.id)) : hidden
     const nearest = plan.update(planet, eye, sun, sky, things, ground, focus, chosen, unseen, held)
-    if (scene?.marks.length) plan.ring(planet, eye, scene.marks, Math.max(45, orbit.view.range / 45))
+    if (scene?.marks.length) plan.ring(planet, eye, scene.marks, Math.min(260, Math.max(45, orbit.view.range / 45)))
     lines.update(planet, eye, sky, orbit.altitude, items, unseen.size || held ? plan.shown.filter((s) => !unseen.has(s.p.id) && s.p.id !== NEW) : plan.shown, scene && moment < scene.linesAt ? older : links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
