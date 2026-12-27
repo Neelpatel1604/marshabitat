@@ -1,6 +1,6 @@
 {
   // The website on Cloudflare. See docs/hosting.md.
-  "name": "mars-habitat",
+  "name": "marshabitat",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-12-25",
   "assets": { "directory": "./dist", "run_worker_first": ["/tiles/*"] },
