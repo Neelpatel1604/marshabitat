@@ -486,6 +486,13 @@ def heights(area, box):
 
     for name, photo, fade in cfg["heights"]:
         lay(reg, lined_up(name, photo), fade)
+    # Fade back to the planet map at the edge of the tiles that are kept, so that no step shows.
+    x0, y0, x1, y1 = tile_range(13, *box)
+    fr, fc = (np.clip(np.minimum(np.arange(n) - 2 - (lo - o) * CELLS, (hi - o) * CELLS - np.arange(n)) / 60, 0, 1).astype(np.float32)
+              for n, lo, hi, o in zip(reg.v.shape, (y0, x0), (y1, x1), (reg.y0, reg.x0)))
+    for i in range(0, len(fr), 512):
+        f, land = np.minimum.outer(fr[i:i + 512], fc), sample_planet(reg.lons, reg.lats[i:i + 512])
+        reg.v[i:i + 512] = land + (reg.v[i:i + 512] - land) * (f * f * (3 - 2 * f))
 
     def put(g, near):
         for x, y, t in g.tiles(lambda w, s, e, n: w < near[2] and e > near[0] and s < near[3] and n > near[1]):
