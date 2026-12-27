@@ -32,7 +32,7 @@ type Boxes = { pins: React.RefObject<HTMLDivElement | null>; marks: React.RefObj
 
 function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks }: Omit<Props, 'children'> & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
-  const { items, selected, tool } = usePlan()
+  const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool)
   const hidden = useMemo(() => new Set(later.keys()), [later])
   const planet = useMemo(() => new Planet(src, innerWidth < 800 ? 320 : 700, Math.min(8, gl.capabilities.getMaxAnisotropy())), [src, gl])
   const plan = useMemo(() => new PlanView(gl, scene), [gl, scene])
@@ -204,7 +204,7 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
 export function MarsView({ children, ...props }: Props) {
   const pins = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null)
   const { open, mission, trip, stop } = useMissions()
-  const { items, selected, tool, select } = usePlan(), { later, building } = props.now
+  const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool), select = usePlan((s) => s.select), { later, building } = props.now
   return (
     <div className="map">
       <Canvas
