@@ -39,11 +39,11 @@ function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
   const zone = src.zones.find(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3])
-  const step = r.level >= 17 ? '1 m' : r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 11 ? '40 m or more' : r.level >= 10 ? '160 m' : r.level >= 9 ? '330 m' : r.level >= 8 ? '650 m' : r.level >= 7 ? '1.3 km' : '2.6 km or more'
+  const step = r.level >= 17 ? '1 m' : r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 12 ? '40 m' : r.level >= 11 ? '80 m' : r.level >= 10 ? '160 m' : r.level >= 9 ? '330 m' : r.level >= 8 ? '650 m' : r.level >= 7 ? '1.3 km' : '2.6 km or more'
   if (zone && !zone.place) return `Mission site: sharp photo from orbit, a height every ${step}`
   if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${step}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
   if (zone) return `Sharp photo from orbit, a height every ${step}`
-  if (r.level >= 11) return 'Medium detail: a height every 22 m, photo dots 5 m wide'
+  if (r.level >= 11) return `Medium detail: a height every ${step}, photo dots 5 m wide`
   if (r.level >= 7) return `Medium detail: 5 m photos up close, a height every ${step}`
   return 'Low detail: a height every 2.6 km or more. Zoom in for more'
 }

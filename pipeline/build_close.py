@@ -15,10 +15,11 @@ import time
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from functools import lru_cache
 
 import rasterio
-from PIL import Image
+from PIL import Image, ImageFile
 from rasterio.windows import Window
 from scipy import ndimage as nd
 
@@ -26,6 +27,7 @@ from build_phone import read_pack
 from common import *
 from grid import Grid, packed_heights, sample_planet
 
+ImageFile.LOAD_TRUNCATED_IMAGES = True                   # a few 5 m tiles are cut off on the server itself
 SRC = ROOT.parent / "mars-data" / "close"
 CACHE = ROOT / "data" / "close"
 M = np.pi / 180 * 3396190
@@ -181,7 +183,10 @@ class Under:
             b = own.get(f"12/{x}/{y}")
             if area == "base" and not b:
                 return t, None
-            return t, np.asarray(Image.open(io.BytesIO(b[0] if b else fetch(ESRI.format(y, x), CACHE / "ctx" / f"{x}-{y}.jpg"))).convert("RGB"))[..., 0]
+            v = np.array(Image.open(io.BytesIO(b[0] if b else fetch(ESRI.format(y, x), CACHE / "ctx" / f"{x}-{y}.jpg"))).convert("RGB"))[..., 0]
+            if (v[-1] == 128).all():                     # the missing end of a cut-off tile is plain grey: leave it out
+                v[max((v == 128).all(1).argmax() - 16, 0):] = 0
+            return t, v
         with ThreadPoolExecutor(4) as ex:
             for (x, y), t in ex.map(one, [(x, y) for y in range(self.y0, y1) for x in range(self.x0, x1)]):
                 if t is not None:
@@ -189,6 +194,15 @@ class Under:
         self.ok = nd.binary_erosion(self.a > .03, iterations=2)
         H, W = self.a.shape
         self.lons, self.lats = -180 + self.x0 * width(12) + (np.arange(W) + .5) * FLAT, 90 - self.y0 * width(12) - (np.arange(H) + .5) * FLAT
+
+    def coarser(self, n):
+        """The same sheet with n by n dots averaged into one."""
+        if n == 1:
+            return self
+        g, (H, W) = copy(self), (q // n for q in self.a.shape)
+        g.a, k = (q[:H * n, :W * n].reshape(H, n, W, n).mean((1, 3), dtype=np.float32) for q in (self.a, self.ok))
+        g.ok, g.lons, g.lats = k > .99, self.lons[:W * n].reshape(W, n).mean(1), self.lats[:H * n].reshape(H, n).mean(1)
+        return g
 
     def soft(self, field, lons, lats, order=1):
         r, c = (self.lats[0] - lats) / FLAT, (lons - self.lons[0]) / FLAT
@@ -256,29 +270,32 @@ def matches(a, b, reach, size=160, step=96):
 def line_up(src, under, band=1):
     """Finds how a file has to move to lie on the 5 m photo, and prints how well it then fits."""
     mk = M * np.cos(np.radians(src.n))
-    for reach in (70, 14):                               # first anywhere within 350 m, then again more finely
-        s = under.part(src.box)
+    n = 4 if src.dy > 2 * FLAT else 1                    # 20 m files are compared in 20 m steps, and may lie 500 m off
+    under, step = under.coarser(n), FLAT * n
+    s = under.part(src.box)
+    ground = edges(under.a[s], under.ok[s])
+    for reach in (70, 14):                               # first anywhere within 350 m, or 1400 m, then again more finely
         a, ok = sheet(src, under, s, band)
-        m = matches(edges(a, ok), edges(under.a[s], under.ok[s]), reach)
+        m = matches(edges(a, ok), ground, reach)
         if len(m) < 6:
             print(f"  {src.name}: only {len(m)} squares to compare, not moved", flush=True)
             return
         m = m[m[:, 4] > max(.25, np.percentile(m[:, 4], 25))]
-        lon, lat = under.lons[s[1]][0] + m[:, 1] * FLAT, under.lats[s[0]][0] - m[:, 0] * FLAT
-        east, north = m[:, 3] * FLAT, -m[:, 2] * FLAT
-        good = (abs(east - np.median(east)) < 10 * FLAT) & (abs(north - np.median(north)) < 10 * FLAT)
+        lon, lat = under.lons[s[1]][0] + m[:, 1] * step, under.lats[s[0]][0] - m[:, 0] * step
+        east, north = m[:, 3] * step, -m[:, 2] * step
+        good = (abs(east - np.median(east)) < 10 * step) & (abs(north - np.median(north)) < 10 * step)
         u, v = (lon - src.w) / (src.W * src.dx) * 2 - 1, (src.n - lat) / (src.H * src.dy) * 2 - 1
         full = np.stack([np.ones_like(u), u, v, u * v, u * u, v * v], 1)
         for _ in range(5):
-            n = 6 if good.sum() > 40 else 3 if good.sum() > 14 else 1
-            fit = [np.linalg.lstsq(full[good][:, :n], q[good], rcond=None)[0] for q in (east, north)]
-            off = np.hypot((full[:, :n] @ fit[0] - east) * mk, (full[:, :n] @ fit[1] - north) * M)
+            k = 6 if good.sum() > 40 else 3 if good.sum() > 14 else 1
+            fit = [np.linalg.lstsq(full[good][:, :k], q[good], rcond=None)[0] for q in (east, north)]
+            off = np.hypot((full[:, :k] @ fit[0] - east) * mk, (full[:, :k] @ fit[1] - north) * M)
             good = off < max(3 * np.median(off[good]), 6)
-        src.move = tuple(old + np.pad(f, (0, 6 - n)) for old, f in zip(src.move, fit))
+        src.move = tuple(old + np.pad(f, (0, 6 - k)) for old, f in zip(src.move, fit))
     a, ok = sheet(src, under, s, band)
-    m = matches(edges(a, ok), edges(under.a[s], under.ok[s]), 14)
+    m = matches(edges(a, ok), ground, 14)
     m = m[m[:, 4] > .3]
-    left = np.hypot(m[:, 3] * FLAT * mk, m[:, 2] * FLAT * M)
+    left = np.hypot(m[:, 3] * step * mk, m[:, 2] * step * M)
     print(f"  {src.name}: moved {src.move[0][0] * mk:+.0f} m east, {src.move[1][0] * M:+.0f} m north. After that {len(m)} squares are off by {np.median(left):.1f} m (middle), {np.percentile(left, 90):.1f} m (worst tenth), {(left > 15).sum()} left out", flush=True)
     src.bad = [(int(q[0]), int(q[1])) for q in m[left > 15]]  # hills seen from the side can't be put right by moving the photo
 
@@ -469,6 +486,13 @@ def heights(area, box):
 
     for name, photo, fade in cfg["heights"]:
         lay(reg, lined_up(name, photo), fade)
+    # Fade back to the planet map at the edge of the tiles that are kept, so that no step shows.
+    x0, y0, x1, y1 = tile_range(13, *box)
+    fr, fc = (np.clip(np.minimum(np.arange(n) - 2 - (lo - o) * CELLS, (hi - o) * CELLS - np.arange(n)) / 60, 0, 1).astype(np.float32)
+              for n, lo, hi, o in zip(reg.v.shape, (y0, x0), (y1, x1), (reg.y0, reg.x0)))
+    for i in range(0, len(fr), 512):
+        f, land = np.minimum.outer(fr[i:i + 512], fc), sample_planet(reg.lons, reg.lats[i:i + 512])
+        reg.v[i:i + 512] = land + (reg.v[i:i + 512] - land) * (f * f * (3 - 2 * f))
 
     def put(g, near):
         for x, y, t in g.tiles(lambda w, s, e, n: w < near[2] and e > near[0] and s < near[3] and n > near[1]):
