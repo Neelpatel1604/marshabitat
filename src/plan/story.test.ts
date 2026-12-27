@@ -17,8 +17,8 @@ describe('the story of a plan', () => {
   it('tells the example year by year', () => {
     const t = tell(example())
     expect(t.steps.map((s) => s.year)).toEqual([2031, 2033, 2035, 2039, 2041])
-    expect(t.steps[0].text).toBe('robots, power and water'); expect(t.steps[3].text).toBe('first 4 people')
-    expect(t.steps[1].text).toBe('fuel plant, more power and water')
+    expect(t.steps[0].text).toBe('robots and rover'); expect(t.steps[3].text).toBe('first 4 people')
+    expect(t.steps[1].text).toBe('power, water and more robots')
     expect(t.supplies).toEqual({ ok: true, text: 'Enough food, water, air and power' })
   })
   it('only says ready when every check passes', () => {
