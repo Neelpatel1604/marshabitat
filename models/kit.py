@@ -1083,7 +1083,8 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0, tracks=(), stones=46)
         a, b = k * n, (k + 1) * n
         f += [(a + i, a + (i + 1) % n, b + (i + 1) % n, b + i) for i in range(n)]
     tops = len(f)
-    levels = [(.35, top - .05), (.75, top - .30), (1.3, top - .72), (1.9, top - 1.2), (2.6, top - 1.8), (3.6, top - 2.6), (4.8, top - 3.7), (6.2, top - 5.0), (7.8, top - 6.6), (9 * spread, -9)]
+    # A soft shoulder, then about 33 degrees, which is as steep as loose soil stays.
+    levels = [(.4, top - .05), (.9, top - .24), (1.5, top - .62), (2.2, top - 1.15), (3.0, top - 1.8), (4.0, top - 2.6), (5.2, top - 3.6), (6.6, top - 4.8), (8.4, top - 6.4), (11.4, -9)]
     if Q.level:
         levels = levels[1::2]
     last = 0
@@ -1092,11 +1093,11 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0, tracks=(), stones=46)
         for x, y in pts:
             r = math.hypot(x, y)
             soft = min(1, out / 1.5)
-            q = out * (spread if out < 9 else 1) + hill(x * 1.7 + 40, y * 1.7) * .75 * soft
-            v.append((x + x / r * q, y + y / r * q, z + (hill(x * 2.6, y * 2.6 + 9 + k) * .22 * soft if out < 9 else 0)))
+            q = out * spread + hill(x * .8 + 40, y * .8) * .9 * soft + hill(x * 2.1 + 40, y * 2.1) * .3 * soft
+            v.append((x + x / r * q, y + y / r * q, z + (hill(x * 1.6, y * 1.6 + 9 + k * .5) * .2 * soft if out < 9 else 0)))
         f += [(last + i, m + i, m + (i + 1) % n, last + (i + 1) % n) for i in range(n)]
         last = m
-    mesh("Levelled ground", v, f, [soil2(), soil()], lambda i, c: 0 if i < tops else 1, angle=70, uv=[[(v[j][0] + (0 if i < tops else v[j][2] * .5), v[j][1] + (0 if i < tops else v[j][2] * .5)) for j in q] for i, q in enumerate(f)])
+    mesh("Levelled ground", v, f, [soil2(), soil()], lambda i, c: 0 if i < tops else 1, angle=70, uv=[[(v[j][0], v[j][1]) for j in q] for q in f])
     for i in range(stones if Q.level == 0 else stones // 4 if Q.level == 1 else 0):   # loose stones pushed to the edge
         x, y = rnd.choice(pts)
         r, out = math.hypot(x, y), rnd.uniform(-.8, 2.2)
