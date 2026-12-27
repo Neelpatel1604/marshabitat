@@ -88,6 +88,14 @@ export function same(a: Uint8ClampedArray, b: Uint8ClampedArray, least = 0.35, p
   return va < n || vb < n / 4 ? plain : (ab - (sa * sb) / n) / Math.sqrt(va * vb) > least
 }
 
+/**
+ * Level 6 tiles near the base, the other places for a base and two rovers whose photo was compared beforehand, on
+ * 26 December 2026, as first and last column, first and last row. Those in WRONG hold a photo of another place.
+ */
+const COMPARED = [[0, 1, 14, 19], [2, 9, 14, 21], [10, 11, 14, 19], [88, 89, 22, 27], [90, 93, 22, 29], [94, 95, 22, 27], [110, 115, 30, 37], [118, 119, 16, 21], [120, 123, 16, 23], [124, 125, 16, 21]]
+const WRONG = new Set(['6/2/21', '6/4/16', '6/5/16', '6/6/15', '6/6/16', '6/6/17', '6/6/19', '6/7/16', '6/7/17', '6/8/17'])
+const compared = ({ z, x, y }: TileId) => z === 6 && COMPARED.some(([a, b, c, d]) => x >= a && x <= b && y >= c && y <= d)
+
 interface Seen { pic: ImageBitmap; small: Uint8ClampedArray; old: boolean }
 
 /**
@@ -136,9 +144,12 @@ function ctxPhotos(newer: (t: TileId) => string, older: (t: TileId) => string): 
   }
   const load = async (t: TileId): Promise<ImageBitmap | null> => {
     if (t.z >= LAST) return first.load(t)
-    // When it shows the same ground as the tile above, there is no need to fetch the other copy.
-    const known = above(t), p = known && await first.load(t), quick = see(p, false)
-    if (quick && !gappy(quick.small) && same(quick.small, known!, 0.7, false)) { keep(t, quick.pic); return quick.pic }
+    // A tile compared beforehand, or one that shows the same ground as the tile above, needs no second copy.
+    const told = compared(t), known = above(t)
+    const joined = told && WRONG.has(tileKey(t)) ? await join(t, false, (k) => first.load(k)) : null
+    if (joined) { keep(t, joined.pic); return joined.pic }
+    const p = told || known ? await first.load(t) : null, quick = see(p, false)
+    if (quick && !gappy(quick.small) && (told ? !WRONG.has(tileKey(t)) : same(quick.small, known!, 0.7, false))) { keep(t, quick.pic); return quick.pic }
     const [n, q] = await Promise.all([p ?? first.load(t), second.load(t)]), b = see(q, true), { top, sure } = await pick(t, quick ?? see(n, false), b)
     if (!top) return null
     const fill = !top.old && gappy(top.small) && b && same(top.small, b.small)
