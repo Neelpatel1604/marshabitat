@@ -116,6 +116,10 @@ const corners = /* glsl */ `
   float open = mix(0.30, 1.0, smoothstep(0.0, 0.92, vFx.r));
   reflectedLight.indirectDiffuse *= open;
   reflectedLight.indirectSpecular *= open;
+  #ifdef LEAF
+    // Leaves let light through, so their shaded side is never dark.
+    reflectedLight.indirectDiffuse *= 1.7;
+  #endif
   reflectedLight.directDiffuse *= mix(0.6, 1.0, smoothstep(0.3, 0.6, open));
   reflectedLight.directSpecular *= smoothstep(0.25, 0.6, open);
 `
