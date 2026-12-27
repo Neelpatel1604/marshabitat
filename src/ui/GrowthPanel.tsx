@@ -102,13 +102,14 @@ export function GrowthPanel({ stages, lat, safe, onSafety, onLand, onClose }: { 
       {s ? <Window s={s} safe={safe} onSafety={onSafety} onLand={onLand} /> : <>
         <p className="soft">Ships can leave for Mars about every 26 months, and as many as you like can go at once. Choose a year to see what its ships bring. To change a year, open its ship.</p>
         <ul className="windows">
-          {stages.filter((x) => x.ships || x.late.length || x.refill > 0.05).map((x) => {
+          {stages.filter((x) => x.ships).map((x, i, all) => {
+            const gap = stages.slice(x.window + 1, all[i + 1]?.window ?? stages.length), food = Math.max(0, ...gap.map((g) => g.refill))
             const bad = safe.crews.find((c) => c.window === x.window)?.checks.filter((c) => !c.ok).length ?? 0
             return <li key={x.window}><button onClick={() => look(x.window)}>
               <b>{WINDOWS[x.window].year}</b>
               <span>{many(x.ships + x.extra, 'ship')}, {short(x.cargo + x.refill)} t{x.landing ? `, ${many(x.landing, 'person', 'people')}` : ''}</span>
               {x.missing?.length ? <span className="bad">not safe to land</span> : x.heavy ? <span className="bad">ship too heavy</span> : x.late.length ? <span className="bad">{x.late.length} not finished</span> : bad ? <span className="bad">{many(bad, 'check')} {bad === 1 ? 'fails' : 'fail'}</span> : <span className="fine">ready</span>}
-            </button></li>
+            </button>{food > 0.05 && <p className="soft">{gap.length === 1 ? 'The next launch date has' : `The next ${gap.length} launch dates have`} no ship, but the people there need up to {short(food)} tonnes of food from Earth each time.</p>}</li>
           })}
         </ul>
         <Town lat={lat} />
