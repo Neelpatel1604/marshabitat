@@ -62,10 +62,12 @@ function basic(k: Kind, weather: Weather, s: Settings) {
   if (k === 'habitat') return s.habitat * (storm ? KEEP_ALIVE : 1)
   if (k === 'storage') return 1
   if (k === 'garage') return storm ? 0 : 1
+  // Our guess. The base has to be able to call for help in a storm too.
+  if (k === 'antenna') return 2
   if (k === 'well') return storm ? 0 : WELL_KW
   return 0
 }
-const charging: Partial<Record<Kind, number>> = { rover: 4.85, robot: 1, digger: 1 }
+const charging: Partial<Record<Kind, number>> = { rover: 4.85, truck: 3, robot: 1, digger: 1 }
 
 export interface Power {
   /** kW made and kW needed to keep the base running, over the whole base. */

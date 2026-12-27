@@ -27,7 +27,7 @@ export function windowNear(year: number): number {
 }
 /** One Starship flight. window is its place in WINDOWS, and crew is how many people it brings. payload is what it can carry, if not the usual. */
 export interface Ship { id: string; window: number; crew: number; payload?: number }
-export const MAX_CREW = 100, MIN_PAYLOAD = 20, MAX_PAYLOAD = 200
+export const MAX_CREW = 100, MIN_PAYLOAD = 10, MAX_PAYLOAD = 300
 /** Tonnes this ship can carry. */
 export const payloadOf = (ship: Ship | undefined, s: Pick<Settings, 'payload'>) => ship?.payload ?? s.payload
 /** The Starship on the map that is this ship. Ships without one are not on the map yet. */
@@ -54,6 +54,8 @@ export function tonnes(k: Kind, s: Pick<Settings, 'packed'> = START): number {
     case 'tanks': return 12
     case 'garage': return 8
     case 'rover': return 5.2
+    case 'truck': return 3
+    case 'antenna': return 1.5
     case 'digger': return 0.5
     case 'robot': return 0.3
     default: return 0
@@ -80,8 +82,8 @@ export const people = (ships: Ship[], window: number) => ships.reduce((a, s) => 
 
 /** The window of the first ship that brings cargo, or null before there is any. */
 export function firstCargo(items: Placed[], ships: Ship[]) { return items.length ? Math.min(...items.map((p) => windowOf(p, ships))) : null }
-/** Where a new plan starts: the 2031 window. In December 2026 Musk said a first landing, without people, would come within five or six years. */
-export const FIRST_CARGO = 1
+/** Where a new plan starts: the 2028 window. SpaceX says that cargo flights to Mars start no earlier than that. */
+export const FIRST_CARGO = 0
 /** Moves the first crew to another window. Later crews that would now go before it go with it, and cargo stays on its ship. */
 export function moveCrew(items: Placed[], ships: Ship[], to: number, first: number): Ship[] {
   const crewed = ships.filter((s) => s.crew)
@@ -135,7 +137,7 @@ export const shipName = (s: Ship, ships: Ship[]) => `${WINDOWS[s.window].year}, 
 
 interface Job { id: string; name: string; hours: number; soil: number; rank: number }
 /** What gets built first: power, then water, then homes. */
-const ORDER: Kind[] = ['reactor', 'solar', 'well', 'habitat', 'storage', 'garage', 'greenhouse', 'tanks', 'fuel', 'pad']
+const ORDER: Kind[] = ['reactor', 'solar', 'well', 'antenna', 'habitat', 'storage', 'garage', 'greenhouse', 'tanks', 'fuel', 'pad']
 
 export interface Stage {
   window: number

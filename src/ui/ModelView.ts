@@ -79,6 +79,8 @@ export class ModelView {
   private async load(kind: Kind) {
     // The middle version is sharp enough at this size. The map uses the same file, so the browser often has it already.
     const poses = [...(await readModel(modelFile(kind, 1), `${kind}/preview`)).values()]
+    // The lift is a model of its own, because it moves.
+    if (kind === 'starship') poses[0] = [...poses[0], ...[...(await readModel(modelFile('lift', 1), 'lift/preview')).values()][0]]
     for (const pieces of poses) for (const p of pieces) this.trash.push(p.geometry)
     while (!picturesReady() && !this.gone) await new Promise((r) => setTimeout(r, 60))
     if (this.gone) { this.empty(); return }

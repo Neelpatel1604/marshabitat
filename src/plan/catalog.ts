@@ -1,7 +1,7 @@
 import type { Vec3 } from '../mars/geo'
 
 export type Kind = 'starship' | 'pad' | 'habitat' | 'greenhouse' | 'storage' | 'solar' | 'reactor'
-  | 'well' | 'fuel' | 'tanks' | 'garage' | 'rover' | 'digger' | 'robot'
+  | 'well' | 'fuel' | 'tanks' | 'garage' | 'rover' | 'digger' | 'robot' | 'truck' | 'antenna'
 
 export interface Placed { id: string; kind: Kind; n: number; lon: number; lat: number; heading: number; /** The Starship that brings it. */ ship?: string }
 
@@ -36,7 +36,7 @@ const bar = (a: Vec3, b: Vec3, r: number) => ({ a, b, r })
 
 export const CATALOG: Record<Kind, KindInfo> = {
   starship: {
-    name: 'Starship', note: '52 m tall and 9 m wide. The legs and cargo lift are our own design.',
+    name: 'Starship', note: '52 m tall and 9 m wide. The legs, cargo door and lift are our own design. SpaceX hasn’t shown how it will unload on Mars.',
     radius: 8, height: 54, foot: { w: 11, d: 11, round: true }, landing: true, slope: landing('It could tip over when landing.'),
     shadow: [bar([0, 6, 0], [0, 46, 0], 4.5), bar([0, 46, 0], [0, 52, 0], 2)],
   },
@@ -94,6 +94,15 @@ export const CATALOG: Record<Kind, KindInfo> = {
     name: 'Crew rover', note: '6 m long, 5.2 m wide and 3.8 m tall, the size planned for Toyota’s moon rover. Our own design.',
     radius: 4, height: 3.9, mobile: true, slope: null, shadow: [bar([0, 2.1, 1.6], [0, 2.1, -1.6], 1.6)],
   },
+  truck: {
+    name: 'Cargo truck', note: '6 m long and 3.6 m wide. It drives itself, and carries one cargo box from a Starship to the base. Our own design.',
+    radius: 4, height: 3.1, mobile: true, slope: null, shadow: [bar([0, .9, 2.4], [0, .9, -2.4], 1)],
+  },
+  antenna: {
+    name: 'Antenna', note: 'A 5 m dish to talk to Earth, and a mast for radio round the base. Our own design.',
+    radius: 5, height: 9.3, foot: { w: 7, d: 7 }, slope: building,
+    shadow: [bar([0, .8, 0], [0, 4.2, 0], .5), bar([-1.2, 4.6, -.6], [1.2, 4.6, -.6], 1.3)],
+  },
   digger: {
     name: 'Digger', note: 'Digging robot with two drums that balance each other, like NASA’s RASSOR but larger. Our own design.',
     radius: 3, height: 2.3, mobile: true, slope: null, shadow: [bar([0, .8, 1.6], [0, .8, -1.6], .6)],
@@ -108,10 +117,10 @@ export const CATALOG: Record<Kind, KindInfo> = {
 export const KINDS = Object.keys(CATALOG) as Kind[]
 export const GROUPS: { name: string; kinds: Kind[] }[] = [
   { name: 'Landing', kinds: ['starship', 'pad'] },
-  { name: 'Living', kinds: ['habitat', 'greenhouse', 'storage'] },
+  { name: 'Living', kinds: ['habitat', 'greenhouse', 'storage', 'antenna'] },
   { name: 'Power', kinds: ['solar', 'reactor'] },
   { name: 'Supplies', kinds: ['well', 'fuel', 'tanks'] },
-  { name: 'Robots', kinds: ['robot', 'digger', 'rover', 'garage'] },
+  { name: 'Robots', kinds: ['robot', 'digger', 'truck', 'rover', 'garage'] },
 ]
 export const title = (p: Placed) => `${CATALOG[p.kind].name} ${p.n}`
 

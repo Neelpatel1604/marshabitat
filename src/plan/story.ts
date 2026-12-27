@@ -28,7 +28,7 @@ const some = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 /** Everyday words for cargo, the most important first. */
 const WORDS: { word: string; kinds: Kind[] }[] = [
   { word: 'homes', kinds: ['habitat'] }, { word: 'fuel plant', kinds: ['fuel'] }, { word: 'greenhouse', kinds: ['greenhouse'] }, { word: 'robots', kinds: ['robot', 'digger'] },
-  { word: 'power', kinds: ['reactor', 'solar'] }, { word: 'water', kinds: ['well'] }, { word: 'storage', kinds: ['storage'] }, { word: 'fuel tanks', kinds: ['tanks'] }, { word: 'rover', kinds: ['rover', 'garage'] }, { word: 'landing pad', kinds: ['pad'] },
+  { word: 'power', kinds: ['reactor', 'solar'] }, { word: 'water', kinds: ['well'] }, { word: 'antenna', kinds: ['antenna'] }, { word: 'storage', kinds: ['storage'] }, { word: 'fuel tanks', kinds: ['tanks'] }, { word: 'rover', kinds: ['rover', 'truck', 'garage'] }, { word: 'landing pad', kinds: ['pad'] },
 ]
 /** One line for each launch year that has ships. */
 export function stepsOf(items: Placed[], ships: Ship[]): Step[] {

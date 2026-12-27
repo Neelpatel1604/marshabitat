@@ -73,7 +73,7 @@ export const FACTS: { text: string; link?: string; guess?: boolean }[] = [
   { text: 'Greenhouse equipment has a mass of 101.5 kg per m² of beds, or 29 tonnes. The building itself is not counted.', link: BVAD },
   { text: 'A fuel plant has a mass of 63 tonnes, scaled from 75 kg for every 2 kg made a day, plus 10%.', link: MAIWALD },
   { text: 'A crew rover has a mass of 5.2 tonnes.', link: 'https://ntrs.nasa.gov/api/citations/20210022250/downloads/MarsSurfacePowerOps_IEEE_final.pdf' },
-  { text: 'Other masses in tonnes: solar field 5.5, tanks 12, garage 8, empty storage 5, digger 0.5, robot team 0.3. Cables and pipes are not counted.', guess: true },
+  { text: 'Other masses in tonnes: solar field 5.5, tanks 12, garage 8, empty storage 5, cargo truck 3, antenna 1.5, digger 0.5, robot team 0.3. Cables and pipes are not counted.', guess: true },
   { text: 'Sites are levelled by moving a layer of soil 0.3 m deep. Covering a habitat takes 225 tonnes more for each metre of depth. Roads take 1.2 tonnes a metre. Pads are made from local soil.', guess: true },
   { text: 'With a quiet sun, it takes about 1.5 m of soil to bring radiation down to 100 mSv a year, and 2.1 m for 50. At 30 to 40 cm it can be worse than with no soil. We count no benefit until about 0.8 m.', link: ZHANG },
   { text: 'Each person does 4 hours of building work a day. Cables and pipes take 6 minutes a metre.', guess: true },

@@ -22,6 +22,8 @@ const DOES: Record<Kind, string> = {
   tanks: 'Holds the fuel for the trip home.',
   garage: 'Charges and shelters rovers and robots.',
   rover: 'Drives people around on Mars.',
+  truck: 'Carries cargo from Starships to your base.',
+  antenna: 'Keeps the base in touch with Earth.',
   digger: 'Moves soil to level the ground and cover habitats.',
   robot: 'Builds and looks after the base.',
 }
@@ -31,6 +33,7 @@ const num = (v: number) => v.toLocaleString('en', { maximumFractionDigits: v < 1
 function size(k: Kind) {
   if (k === 'starship') return '52 m tall, 9 m wide'
   if (k === 'rover') return '6 m long, 3.8 m tall'
+  if (k === 'truck') return '6 m long, 3.6 m wide'
   if (k === 'robot') return '1.73 m tall'
   const { foot, height } = CATALOG[k]
   return `${!foot ? '' : foot.round ? `${foot.w} m across, ` : `${foot.w} × ${foot.d} m, `}${height} m tall`

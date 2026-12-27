@@ -30,7 +30,7 @@ export const LINKS: Record<LinkKind, LinkInfo> = {
   },
   cable: {
     name: 'Power cable', note: 'Two armoured cables on stands, clear of the cold ground. It dives under roads. Our own design.',
-    carries: 'power', makes: ['solar', 'reactor'], uses: ['habitat', 'greenhouse', 'storage', 'well', 'fuel', 'tanks', 'garage'], joins: ['pad'],
+    carries: 'power', makes: ['solar', 'reactor'], uses: ['habitat', 'greenhouse', 'storage', 'well', 'fuel', 'tanks', 'garage', 'antenna'], joins: ['pad'],
     fix: 'Join it to a solar field or reactor with a power cable.', colour: 0xffc93c, side: -7.5,
   },
   water: {
