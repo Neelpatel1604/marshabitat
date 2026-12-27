@@ -4,7 +4,7 @@
 //   node scripts/upload-tiles.mjs --check <url>   compares the public address with this computer
 // Other options: --from <folder>, --bucket <name>.
 // Log in first with `npx wrangler login`. This script never sees or asks for a key.
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,7 +17,9 @@ export const KINDS = [
   { end: '.bin', type: 'application/octet-stream', cache: 'public, max-age=86400' },
   { end: '.json', type: 'application/json', cache: 'public, max-age=300' },
 ]
-export const BATCH = 250
+// Small, because connections to Cloudflare break now and then, and wrangler gives up on the whole batch when one does.
+export const BATCH = 10
+const TURNS = 10, HUNG = 3 * 60_000
 // Cloudflare blocks an account for five minutes after 1,200 requests in five minutes. This leaves room for the dashboard.
 export const LIMIT = 1000, WINDOW = 5 * 60_000
 
@@ -71,12 +73,13 @@ function table(files) {
 /** Runs wrangler, shows what it says, and gives back whether it worked. */
 export function wrangler(args) {
   return new Promise((done) => {
-    // npx itself stays without quotes: with them, Windows looks for npm in this folder.
-    const p = spawn(`npx --yes wrangler ${args.map((a) => `"${a}"`).join(' ')}`, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+    const p = spawn(process.execPath, [path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js'), ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' } })
+    // It sometimes hangs. Its helper program has to be stopped too.
+    const hung = setTimeout(() => { text += '\nNo answer for 3 minutes.'; if (process.platform === 'win32') execFile('taskkill', ['/T', '/F', '/PID', String(p.pid)], () => {}); else p.kill() }, HUNG)
     let text = ''
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text = (text + d).slice(-20000) })
-    p.on('error', (e) => done({ ok: false, text: e.message }))
-    p.on('close', (code) => done({ ok: code === 0, text }))
+    p.on('error', (e) => { clearTimeout(hung); done({ ok: false, text: e.message }) })
+    p.on('close', (code) => { clearTimeout(hung); done({ ok: code === 0, text }) })
   })
 }
 
@@ -94,14 +97,16 @@ export async function upload(todo, bucket, sent, save, run = wrangler, sleep = w
         const r = await run(['r2', 'bulk', 'put', bucket, '--filename', listFile, '--content-type', kind.type, '--cache-control', kind.cache, '--concurrency', '6', '--remote', '--force'])
         past.push([Date.now(), files.length])
         if (r.ok) break
-        console.log(r.text.trim().split('\n').slice(-12).join('\n'))
-        if (turn === 3 || /not (logged in|authenticated)|wrangler login|does not exist|more than one account|CLOUDFLARE_ACCOUNT_ID/i.test(r.text)) {
+        const lost = /fetch failed|ECONNRESET|No answer/i.test(r.text)
+        if (!lost || turn === TURNS) console.log(r.text.trim().split('\n').slice(-12).join('\n'))
+        if (turn === (lost ? TURNS : 3) || /not (logged in|authenticated)|wrangler login|does not exist|more than one account|CLOUDFLARE_ACCOUNT_ID/i.test(r.text)) {
           console.log(`\nStopped after ${done} of ${total} files. Fix what it says above, then run the same command to carry on.`)
           return false
         }
         const busy = /\b429\b|too many requests/i.test(r.text)
-        console.log(`  that batch failed, trying again in ${busy ? '5 minutes' : '15 seconds'}`)
-        await sleep(busy ? WINDOW : 15_000)
+        const rest = busy ? WINDOW : lost ? 2000 * turn : 15_000
+        console.log(`  ${lost ? 'the connection broke' : 'that batch failed'}, trying again in ${rest / 1000} s`)
+        await sleep(rest)
       }
       for (const f of files) sent[f.key] = f.md5
       save()
