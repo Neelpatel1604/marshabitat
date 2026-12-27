@@ -1,5 +1,6 @@
 /** Everything on Mars that Explore can find: base sites, NASA's landing zones, named places, ice finds and rover stops. */
 import type { Mission } from '../missions/missions'
+import { DUNDAS, GLACIERS, ICY, NAMES, record, SOUNESS, STUDY, TREK, WORKSHOP, type Ref } from './cite'
 import { SITES } from '../places'
 
 export type Kind = 'mission' | 'site' | 'zone' | 'name' | 'ice' | 'glacier' | 'land' | 'target' | 'spot'
@@ -14,19 +15,19 @@ export interface Item {
   group?: Group
   /** Where the name comes from. */
   origin?: string
-  /** A page about it, and what to call the link. */
-  page?: [url: string, text: string]
+  /** Where the name, the position and the text come from. */
+  refs?: readonly Ref[]
   note?: string
   mission?: Mission
 }
 
 export interface Pack {
-  names: [name: string, code: string, lon: number, lat: number, km: number, origin: string][]
+  names: [name: string, code: string, lon: number, lat: number, km: number, origin: string, id: number][]
   zones: { id: string; name: string; lon: number; lat: number; page: string; swapped: boolean }[]
-  ice: [lon: number, lat: number][]
-  glaciers: [lon: number, lat: number, km: number][]
+  ice: [lon: number, lat: number, id: number][]
+  glaciers: [lon: number, lat: number, km: number, id: number][]
   stops: [mission: string, stop: string, name: string][]
-  covers: Record<string, [stop: string, title: string, credit: string]>
+  covers: Record<string, [stop: string, title: string, credit: string, page: string]>
   lands: Trek[]; targets: Trek[]
 }
 interface Trek { id: string; name: string; line: string; note: string; lon: number; lat: number; page: string }
@@ -55,33 +56,33 @@ export const km = (v: number) => (v >= 10 ? Math.round(v).toLocaleString('en') :
 /** "39.85° N, 192.06° E", east up to 360 like the rest of the app. */
 export const short = (lon: number, lat: number, d = 2) => `${Math.abs(lat).toFixed(d)}° ${lat < 0 ? 'S' : 'N'}, ${((lon + 360) % 360).toFixed(d)}° E`
 
-export const sites: Item[] = SITES.map((s) => ({ ...s, kind: 'site', page: ['https://www.hou.usra.edu/meetings/lpsc2021/pdf/2420.pdf', 'Read the 2021 study'] }))
+export const sites: Item[] = SITES.map((s) => ({ ...s, kind: 'site', refs: [STUDY] }))
 
 export const missionItem = (m: Mission): Item => ({ id: m.id, kind: 'mission', name: m.name, lon: m.lon, lat: m.lat, line: m.kind, mission: m })
 
 export function unpack(p: Pack): Places {
-  const trek = (list: Trek[], kind: Kind) => list.map((t): Item => ({ ...t, kind, page: [t.page, 'See it on Mars Trek'] }))
+  const trek = (list: Trek[], kind: Kind) => list.map((t): Item => ({ ...t, kind, refs: [[t.page, TREK[1]]] }))
   // The crater itself is on the list of names already, so its name there gets the fuller page and its measured middle.
   const lands = trek(p.lands, 'land'), jezero = p.names.find((n) => n[0] === 'Jezero')
-  if (jezero) Object.assign(lands[0], { lon: jezero[2], lat: jezero[3], size: jezero[4], origin: jezero[5], group: 'crater', id: 'name-Jezero', kind: 'name' })
+  if (jezero) Object.assign(lands[0], { refs: [...lands[0].refs!, record(NAMES, jezero[6])], lon: jezero[2], lat: jezero[3], size: jezero[4], origin: jezero[5], group: 'crater', id: 'name-Jezero', kind: 'name' })
   return {
     lands, targets: trek(p.targets, 'target'),
     stops: p.stops, covers: p.covers,
-    names: p.names.map(([name, code, lon, lat, size, origin]): Item => {
+    names: p.names.map(([name, code, lon, lat, size, origin, id]): Item => {
       if (name === 'Jezero') return lands[0]
       const [what, group] = KIND[code] ?? ['Named place', 'other' as Group]
-      return { id: `name-${name}`, kind: 'name', name: code === 'AA' ? `${name} Crater` : name, lon, lat, size, group, origin, line: `${what}, ${km(size)} km across` }
+      return { id: `name-${name}`, kind: 'name', name: code === 'AA' ? `${name} Crater` : name, lon, lat, size, group, origin, refs: [record(NAMES, id)], line: `${what}, ${km(size)} km across` }
     }),
     zones: p.zones.map((z) => ({
-      id: z.id, kind: 'zone', name: z.name, lon: z.lon, lat: z.lat, line: 'Suggested to NASA in 2015', page: [z.page, 'Read the proposal'],
+      id: z.id, kind: 'zone', name: z.name, lon: z.lon, lat: z.lat, line: 'Suggested to NASA in 2015', refs: [[z.page, z.page.endsWith('.pdf') ? 'the proposal' : 'NASA’s record of this place'], WORKSHOP],
       note: `One of the areas suggested at NASA’s 2015 workshop on where people could land and explore. Each one is a circle 200 km across.${z.swapped ? ' In NASA’s list this name looks swapped with another one, so trust the position more than the name.' : ''}`,
     })),
-    ice: p.ice.map(([lon, lat], i) => ({
-      id: `ice-${i}`, kind: 'ice', name: `Icy crater at ${short(lon, lat)}`, lon, lat, line: 'A new crater that uncovered ice',
+    ice: p.ice.map(([lon, lat, id], i) => ({
+      id: `ice-${i}`, kind: 'ice', name: `Icy crater at ${short(lon, lat)}`, lon, lat, line: 'A new crater that uncovered ice', refs: [DUNDAS, record(ICY, id)],
       note: 'An icy impact site: a new crater where ice was seen from orbit. Listed by Dundas and others, 2014.',
     })),
-    glaciers: p.glaciers.map(([lon, lat, long], i) => ({
-      id: `glacier-${i}`, kind: 'glacier', name: `Glacier-like shape at ${short(lon, lat)}`, lon, lat, line: `${long} km long`,
+    glaciers: p.glaciers.map(([lon, lat, long, id], i) => ({
+      id: `glacier-${i}`, kind: 'glacier', name: `Glacier-like shape at ${short(lon, lat)}`, lon, lat, line: `${long} km long`, refs: [SOUNESS, record(GLACIERS, id)],
       note: `Ground that looks like a glacier from orbit. It comes from a 2012 list of ${p.glaciers.length.toLocaleString('en')} of them.`,
     })),
   }

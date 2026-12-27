@@ -21,6 +21,8 @@ import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
 import { ExplorePanel } from './ExplorePanel'
 import { GrowthPanel } from './GrowthPanel'
+import { CTX, CTX_HEIGHTS, DUNDAS, GROUND, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SOUNESS, STUDY, SWIM, TREK, WORKSHOP } from '../explore/cite'
+import { From } from './From'
 import { IcePanel } from './IcePanel'
 import { Icon, type IconName } from './Icons'
 import { LightPanel } from './LightPanel'
@@ -318,23 +320,23 @@ export function App() {
             <h2>What you’re looking at</h2>
             <p>All the ground here comes from spacecraft data. None of it has been invented, so ground outside the detailed area looks soft up close.</p>
             <dl>
-              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'}</dd>
-              <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
-              {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
-              <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground.</dd>
-              <dt>Rovers and landers</dt><dd>Paths, stops and pictures from NASA/JPL-Caltech, the Planetary Data System and NASA’s Mars Trek. Every picture shows its own credit. Ground photos there are HiRISE, NASA/JPL-Caltech/University of Arizona, and CTX, NASA/JPL-Caltech/MSSS, with mosaics and heights by USGS Astrogeology.</dd>
+              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'} <From refs={[PLANET_HEIGHTS]} /></dd>
+              <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek <From refs={[PLANET_COLOUR]} /></dd>
+              {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri <From refs={[CTX]} /></dd></>}
+              <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground. <From refs={[CTX_HEIGHTS]} /></dd>
+              <dt>Rovers and landers</dt><dd>Paths, stops and pictures from NASA/JPL-Caltech, the Planetary Data System and NASA’s Mars Trek. Every picture shows its own credit. Ground photos there are HiRISE, NASA/JPL-Caltech/University of Arizona, and CTX, NASA/JPL-Caltech/MSSS, with mosaics and heights by USGS Astrogeology. <From refs={[MISSION_PAGE, TREK]} /></dd>
               <dt>Sky colours</dt><dd>Matched to pictures from NASA’s rovers: a clear day from Perseverance, NASA/JPL-Caltech/ASU/MSSS, and a sunset and a dust storm from Curiosity, NASA/JPL-Caltech/MSSS/Texas A&M Univ.</dd>
-              <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map.</dd>
-              <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit.</dd>
+              <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map. <From refs={GROUND.base.photo} /></dd>
+              <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit. <From refs={SWIM} /></dd>
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Safety check</dt><dd>Radiation measured by NASA’s Curiosity rover, with soil depths from Zhang and others, 2022. The 600 mSv limit is NASA’s. The other five rules are our own choice.</dd>
               <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
               <dt>Growth over time</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
-              <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice. The 48 other areas are from NASA’s 2015 exploration zone workshop, listed by NASA/JPL Mars Trek.</dd>
-              <dt>Place names</dt><dd>Names adopted by the International Astronomical Union, listed by NASA/JPL Mars Trek and USGS.</dd>
-              <dt>Icy craters and glaciers</dt><dd>Icy impact sites from Dundas and others, 2014, and glacier-like forms from a 2012 list, both from NASA/JPL Mars Trek.</dd>
+              <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice. The 48 other areas are from NASA’s 2015 exploration zone workshop, listed by NASA/JPL Mars Trek. <From refs={[STUDY, WORKSHOP]} /></dd>
+              <dt>Place names</dt><dd>Names adopted by the International Astronomical Union, listed by NASA/JPL Mars Trek and USGS. <From refs={[NAME_LIST]} /></dd>
+              <dt>Icy craters and glaciers</dt><dd>Icy impact sites from Dundas and others, 2014, and glacier-like forms from a 2012 list, both from NASA/JPL Mars Trek. <From refs={[DUNDAS, SOUNESS]} /></dd>
             </dl>
             <button autoFocus onClick={() => setAbout(false)}>Close</button>
           </section>
