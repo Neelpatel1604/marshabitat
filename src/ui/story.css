@@ -27,8 +27,6 @@
 @media (max-width: 700px) {
   .card.told { justify-self: stretch; max-height: 46vh; }
   .story h2 { font-size: 18px; }
-  /* While it plays, the card shrinks to one year, so that the base can be seen. */
-  .playing :is(.plan-top, .story-fix, li:not(:has(.on))), .playing > p, .playing ~ .story-more, .playing ~ .bad { display: none; }
 }
 @media (max-height: 700px) { .card.told { max-height: 52vh; } .story-more { padding: 6px 14px 10px; } }
 .story-end { display: block; }

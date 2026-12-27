@@ -1,0 +1,12 @@
+/* The step that is playing. The colours and the rest come from app.css. */
+.play h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+.play h2 small { font-size: 14.5px; font-weight: 500; color: var(--soft); }
+.play p { min-height: 2.7em; margin: 2px 0 8px; font-size: 17px; line-height: 1.35; }
+.play progress { display: block; width: 100%; height: 5px; margin: 0 0 10px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: #ffffff24; }
+.play progress::-webkit-progress-bar { background: #ffffff24; }
+.play progress::-webkit-progress-value { background: var(--sky); transition: width .3s; }
+.play progress::-moz-progress-bar { background: var(--sky); }
+.play .row { flex-wrap: nowrap; }
+.play .row button { flex: 1; min-height: 44px; }
+.play .row button:disabled { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .play progress::-webkit-progress-value { transition: none; } }

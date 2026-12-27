@@ -49,6 +49,8 @@ export const NEW = 'in-hand'
 const FINE = 0x8fd4f5, STEEP = 0xf6a83a
 export function tooSteep({ kind, ground }: Hand) { const { slope } = CATALOG[kind]; return !!slope && !!ground && ground.rough === undefined && ground.slope > slope.limit }
 
+/** While the plan plays, a Starship can still be on its way down: lift is its height above the ground. */
+type Posed = Placed & { lift?: number }
 export interface Shown { p: Placed; h: number; base: Vec3; top: Vec3; up: Vec3; /** From the camera. */ rel: Vec3 }
 
 /** Draws the placed objects. Positions are worked out relative to the camera, like the ground. */
@@ -101,7 +103,7 @@ export class PlanView {
     return null
   }
 
-  update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Placed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>, hand: Hand | null = null) {
+  update(planet: Planet, eye: Vec3, sun: Vec3, sky: Sky | null, items: Posed[], ground: GroundOf, focus: Kind | null, focusId: string | null, later: Set<string>, hand: Hand | null = null) {
     const held = hand && (hand.id ?? NEW)
     if (hand) {
       this.tint.color.setHex(tooSteep(hand) ? STEEP : FINE); this.tint.emissive.copy(this.tint.color)
@@ -131,7 +133,7 @@ export class PlanView {
       if (!later.has(p.id)) this.load(p.kind)
       const on = padUnder(p, present), info = CATALOG[p.kind]
       // Things on wheels, feet or separate posts follow the ground as it is drawn.
-      const h = on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1
+      const h = (on ? seat(on) + PAD_TOP : info.mobile || info.parts ? floor(p.lon, p.lat) : seat(p) + 0.1) + (p.lift ?? 0)
       const base = toXYZ(p.lon, p.lat, h)
       return { p, h, base, rel: [base[0] - eye[0], base[1] - eye[1], base[2] - eye[2]] as Vec3, top: toXYZ(p.lon, p.lat, h + CATALOG[p.kind].height), up: localFrame(p.lon, p.lat).up }
     })

@@ -57,10 +57,10 @@ function DrawingCard({ tool, high }: { tool: Drawing; high: boolean }) {
   )
 }
 
-interface Props { stages: Stage[]; /** Opens a group of things to build. */ onBuild: (group: string) => void; /** Flies to the base. */ onShow: () => void; warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void; /** Puts a new Starship on the map. */ onLand: () => void; /** Whether the card is folded away, to free the map. */ folded: boolean; onFold: (folded: boolean) => void }
+interface Props { stages: Stage[]; /** Opens a group of things to build. */ onBuild: (group: string) => void; /** Shows step by step how the base gets built. */ onPlay: () => void; warnings: Map<string, Warning[]>; high: boolean; goTo: (p: Placed) => void; goToLink: (l: Link) => void; steep: (l: Link) => Profile | null | undefined; short: number; safe: Safety; onSafety: () => void; onSupplies: () => void; now: Now; onGrowth: () => void; onExample: () => void; onPlans: () => void; /** Puts a new Starship on the map. */ onLand: () => void; /** Whether the card is folded away, to free the map. */ folded: boolean; onFold: (folded: boolean) => void }
 
 /** Card in the corner of the map: placing help, the selected object, or the whole plan. */
-export function PlanPanel({ stages, onBuild, onShow, warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans, onLand, folded, onFold }: Props) {
+export function PlanPanel({ stages, onBuild, onPlay, warnings, high, goTo, goToLink, steep, short, safe, onSafety, onSupplies, now, onGrowth, onExample, onPlans, onLand, folded, onFold }: Props) {
   const { items: every, links: lines, ships, view, settings, tool, selected, kept, note, loading, pick, select, turn, remove, loadExample, loadOn, look } = usePlan()
   const held = useHand((s) => (s.hand?.id ? s.hand.id : null))
   const [open, setOpen] = useState(false)
@@ -154,7 +154,7 @@ export function PlanPanel({ stages, onBuild, onShow, warnings, high, goTo, goToL
   }
   return (
     <section className={open ? 'card told' : 'card small told'} aria-label="Your plan">
-      <Story stages={stages} safe={safe} warnings={warnings} fold={fold} onFix={fix} onPlay={() => { if (high) onShow() }} />
+      <Story stages={stages} safe={safe} warnings={warnings} fold={fold} onFix={fix} onPlay={onPlay} />
       {!kept && <p className="bad">This browser won’t store your plan, so it will be lost when you close the page.</p>}
       {open && <>
         <i className="story-end" ref={toDetails} />

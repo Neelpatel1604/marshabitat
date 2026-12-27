@@ -10,6 +10,7 @@ import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
 import { useExplore } from '../explore/store'
 import type { Item } from '../explore/places'
+import { FLY, scenes, sceneOf, usePlay, type Scene } from '../plan/play'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { hasStarship, linkWindow, loadingShip, standing, tonnes, stages, windowOf, WINDOWS } from '../plan/growth'
@@ -29,6 +30,7 @@ import { LightPanel } from './LightPanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { Markers, type Frame } from './Markers'
 import { PlanPanel } from './PlanPanel'
+import { PlayCard } from './PlayCard'
 import { PlansPanel, useBaseLinks } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
 import { SupplyPanel } from './SupplyPanel'
@@ -83,8 +85,8 @@ export function App() {
   const [noIce, setNoIce] = useState(false)
   /** A chosen time of day, or null for the usual light. */
   const [light, setLight] = useState<Light | null>(null)
-  const { items, links, settings, ships, view, tool, past, future, loading, pick, select, undo, redo, remove, selected } = usePlan()
-  const ground = useGround(src, items)
+  const { items, links, settings, ships, view, tool, past, future, loading, look, pick, select, undo, redo, remove, selected } = usePlan()
+  const ground = useGround(src, items), scene = usePlay(sceneOf)
   const steep = useRoads(src, links, items)
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
   // The safety check is the slowest sum, so it may follow a moving slider a little late.
@@ -99,12 +101,13 @@ export function App() {
   const late = view === null ? '' : steps[view].late.map((l) => l.id).join(' ')
   /** What has landed and what works in the year being looked at. */
   const now = useMemo((): Now => {
+    if (scene) return { later: new Map(items.filter((p) => !scene.shown.has(p.id)).map((p) => [p.id, 0])), links: scene.links, building: new Set(), quiet: true }
     if (view === null) return { later: new Map(), links, building: new Set() }
     return {
       later: new Map(items.filter((p) => windowOf(p, ships) > view).map((p) => [p.id, WINDOWS[windowOf(p, ships)].year])),
       links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(late.split(' ')),
     }
-  }, [items, links, ships, late, view])
+  }, [items, links, ships, late, view, scene])
   // Spacing counts everything planned, so that nothing gets built where something comes later.
   // It is slow to measure, so it is kept apart from what changes with the year or a slider.
   const spacing = useMemo(() => new Map<string, Warning[]>([
@@ -122,7 +125,7 @@ export function App() {
   const onModelError = useCallback(() => setNoModels(true), [])
 
   useEffect(() => { openSources().then(setSrc, (e: Error) => setError(e.message)) }, [])
-  useEffect(() => { orbit.onUser = () => { setTarget(null); setGroup(null) } }, [orbit])
+  useEffect(() => { orbit.onUser = () => { setTarget(null); setGroup(null); usePlay.getState().run(false) } }, [orbit])
   useEffect(() => { loadMissions(); loadNames() }, [loadMissions, loadNames])
   const onRead = useCallback((r: Reading) => setRead(r), [])
 
@@ -130,7 +133,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
+      else if (e.key === 'Escape' && !about) { if (usePlay.getState().list) { usePlay.getState().stop(); look(null) } else if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
@@ -173,6 +176,14 @@ export function App() {
     setTarget(null)
     orbit.flyTo({ ...orbit.view, lon, lat, range: Math.min(6000, Math.max(620, far * 3)), tilt: 52 }, 3000)
   }
+  /** Shows how the base gets built, one step at a time, with the view on what is happening. */
+  const play = () => { setTarget(null); setSide(null); select(null); setLight(null); setIce(null); usePlay.getState().start(scenes(items, links, ships, steps)) }
+  const endPlay = () => { usePlay.getState().stop(); look(null) }
+  const follow = useRef<(s: Scene) => void>(() => {})
+  follow.current = (s) => { look(s.window); if (s.view) orbit.flyTo({ ...s.view, heading: 0, tilt: Math.min(s.view.tilt, maxTilt(s.view.range)) }, FLY); else goToPlan({ items: items.filter((p) => s.shown.has(p.id) && p.kind !== 'starship') } as Plan) }
+  useEffect(() => { if (scene) follow.current(scene) }, [scene])
+  // Another plan, or a change to this one, no longer matches what plays.
+  useEffect(() => { if (usePlay.getState().list) { usePlay.getState().stop(); look(null) } }, [items, links, ships, look])
   const goToExample = () => { setTarget(null); orbit.flyTo({ ...orbit.view, lon: -167.94, lat: 39.8505, range: 620, heading: 0, tilt: 52 }, 3000) }
   /** Each step of the tour sets up all it needs, so that Back works too. */
   const goTour = (step: number) => {
@@ -322,7 +333,7 @@ export function App() {
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onShow={() => goToPlan({ name: '', items, links, ships, settings })} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
+          {scene ? <PlayCard onEnd={endPlay} /> : group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onPlay={play} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
         </div>
       )}
       {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
