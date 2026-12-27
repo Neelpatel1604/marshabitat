@@ -108,7 +108,7 @@ def pad():
         t = TAU * i / 24
         painted(20.9, 21.2, t, t + TAU / 48, mark, 3)
     if Q.level < 2:
-        number((0, 14.8, TOP + .014), (0, 0, 1), "1", 4.2, (0, -1, 0))
+        number((5.2, 14.4, TOP + .014), (0, 0, 1), "1", 4.2, (0, -1, 0))
         for i in range(16):             # rings that hold cargo and hoses down
             t, r = TAU * (i + .5) / 16, 16.3
             x, y = r * math.cos(t), r * math.sin(t)
@@ -149,7 +149,7 @@ def pad():
                 r = 23.0 + (row % 2) * .4
                 while r < 32.5:
                     if height(r) > z - .1:
-                        q = t - s * (.10 - row * .012) / 1.0 * .3
+                        q = t - s * (.34 - row * .05) / r       # each row leans a little further back into the bank
                         bag((r * math.cos(q), r * math.sin(q), z + .1), (.98, .62, .42), q + rnd.uniform(-.07, .07), row * 97 + int(r * 10) + (s > 0) * 7)
                     r += .92
     for i in range((190, 60, 0)[Q.level]):
