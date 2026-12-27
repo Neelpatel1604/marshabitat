@@ -5,6 +5,7 @@ dist-phone/
 .env.*
 !.env.example
 !.env.phone
+!.env.hosted
 *.log
 .DS_Store
 .claude/settings.local.json
