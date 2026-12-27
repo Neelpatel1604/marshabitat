@@ -1,0 +1,39 @@
+.story { width: 100%; }
+.story h2 { margin: 0; font-size: 20px; line-height: 1.25; padding: 10px 0 6px; }
+.story h2.fine { color: var(--sky); }
+.story > p { margin: 0 0 8px; }
+.story-fix { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 8px 8px 8px 12px; border-radius: 10px; background: #f2b54a24; }
+.story-fix.add { background: #9fd0e81f; }
+.story-fix p { margin: 0; font-size: 15px; line-height: 1.35; }
+.story-fix b { display: block; }
+.story-fix button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--rust); font-weight: 700; }
+.story-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.story-bar h3 { margin: 0; font-size: 16px; }
+.story-bar > div { display: flex; gap: 6px; }
+.story-bar button { min-height: 44px; padding: 0 14px; border-radius: 10px; background: #ffffff1c; font-weight: 700; }
+.story-bar button:hover { background: #ffffff30; }
+.card .story-years { margin: 0 -8px 6px; padding: 0; list-style: none; }
+.story-years button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 4px 8px; border-radius: 8px; background: none; text-align: left; line-height: 1.25; }
+.story-years button:hover { background: #ffffff1c; }
+.story-years button.on { background: var(--ink); color: var(--ground); }
+.story-years button.later { opacity: .6; }
+.story-years b { flex: none; font-variant-numeric: tabular-nums; }
+.card.told { max-height: min(66vh, 620px); }
+/* Stays in sight under a long list of years. */
+.story-more { position: sticky; bottom: -4px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -14px; padding: 8px 14px 12px; background: var(--ground); }
+.story-more button { flex: 1 1 auto; min-height: 44px; padding: 0 12px; border-radius: 10px; background: #ffffff1c; font-weight: 600; }
+.story-more button:hover { background: #ffffff30; }
+.panel-for { color: var(--soft); font-size: 15px; }
+@media (max-width: 700px) {
+  .card.told { justify-self: stretch; max-height: 46vh; }
+  .story h2 { font-size: 18px; }
+  /* While it plays, the card shrinks to one year, so that the base can be seen. */
+  .playing :is(.plan-top, .story-fix, li:not(:has(.on))), .playing > p, .playing ~ .story-more, .playing ~ .bad { display: none; }
+}
+@media (max-height: 700px) { .card.small .story-more { position: static; } }
+.story-end { display: block; }
+.card .story-row { width: 100%; min-height: 44px; margin: 0 0 6px; justify-content: space-between; }
+.card.told:not(.small) .story-more { bottom: -12px; margin-bottom: -12px; }
+
+/* The time of day and the ice view need the room above. The card comes back when they close. */
+.corner:has(.light, .ice) > .told { display: none; }

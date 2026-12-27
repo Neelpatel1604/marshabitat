@@ -29,7 +29,7 @@ import { LightPanel } from './LightPanel'
 import { MarsView, PLACE_RANGE, type Now, type Reading } from './MarsView'
 import { Markers, type Frame } from './Markers'
 import { PlanPanel } from './PlanPanel'
-import { PlansPanel } from './PlansPanel'
+import { PlansPanel, useBaseLinks } from './PlansPanel'
 import { SafetyPanel } from './SafetyPanel'
 import { SupplyPanel } from './SupplyPanel'
 import { Tour } from './Tour'
@@ -185,6 +185,8 @@ export function App() {
     if (id === 'check') foldCard(false)
     tour.to(step)
   }
+  // The end of the tour can take back the example and all that came after it, so a link that opens a base ends the tour first.
+  useBaseLinks(!!read?.ready, (p) => { if (p && tour.before !== null) tour.end(); if (p) goToPlan(p); setGroup(null); pick(null); select(null); missions.hide(); explore.hide(); setSide('plans') })
   /** Takes back the example that the tour loaded, and nothing older. */
   const startEmpty = () => {
     pick(null); select(null)
@@ -320,7 +322,7 @@ export function App() {
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
+          {group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onShow={() => goToPlan({ name: '', items, links, ships, settings })} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
         </div>
       )}
       {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
@@ -368,8 +370,8 @@ export function App() {
               <dt>Roads and lines</dt><dd>Road width and packed soil from a 1990 study of Moon roads for NASA. The 15° limit is what JPL gives for today’s Mars rovers on loose soil. We found no limit for loaded trucks. Cables and pipes are our own design.</dd>
               <dt>Warnings</dt><dd>Landing slope from Golombek and others, 2021. Building slope and the 1 km landing distance from NASA’s exploration zone paper. The 1 km between people and the reactor from NASA’s 40 kW reactor paper.</dd>
               <dt>Safety check</dt><dd>Radiation measured by NASA’s Curiosity rover, with soil depths from Zhang and others, 2022. The 600 mSv limit is NASA’s. The other five rules are our own choice.</dd>
-              <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open the supply check, then “Change the numbers”, to see the source of each one.</dd>
-              <dt>Growth over time</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
+              <dt>Supplies</dt><dd>Mostly NASA studies of life support, power and ice wells, and a 2024 study of SpaceX’s plans. Open “More details”, then the supply check and “Change the numbers”, to see the source of each one.</dd>
+              <dt>Ships and cargo</dt><dd>Launch dates from NASA’s handbook of Mars launch windows, 2010. Cargo weights mostly from NASA studies. How long building takes is our own guess, which you can change.</dd>
               <dt>Landing sites</dt><dd>2021 Starship shortlist, Golombek and others. Not a final choice. The 48 other areas are from NASA’s 2015 exploration zone workshop, listed by NASA/JPL Mars Trek. <From refs={[STUDY, WORKSHOP]} /></dd>
               <dt>Place names</dt><dd>Names adopted by the International Astronomical Union, listed by NASA/JPL Mars Trek and USGS. <From refs={[NAME_LIST]} /></dd>
               <dt>Icy craters and glaciers</dt><dd>Icy impact sites from Dundas and others, 2014, and glacier-like forms from a 2012 list, both from NASA/JPL Mars Trek. <From refs={[DUNDAS, SOUNESS]} /></dd>
