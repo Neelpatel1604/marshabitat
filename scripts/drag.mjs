@@ -44,7 +44,32 @@ await page.mouse.up()
 check('no jumps near the pole', most < 3, `largest step ${most.toFixed(2)}° for 5 px`)
 await fly(globe); const w0 = await view()
 await page.mouse.move(80, 420); await page.mouse.down(); await page.mouse.move(80, 300, { steps: 8 }); await page.mouse.up(); await calm(); const w1 = await view()
-check('dragging from empty space also moves up and down', Math.abs(w1.lat - w0.lat) > 5, `${w0.lat.toFixed(0)}° to ${w1.lat.toFixed(0)}°`)
+check('dragging from empty space also moves up and down', Math.abs(w1.lat - w0.lat) > 5 && Math.abs(w1.lat - w0.lat) < 60, `${w0.lat.toFixed(0)}° to ${w1.lat.toFixed(0)}°`)
+// Letting go while moving glides on and stops by itself. Pausing first stops at once.
+const base = { ...site, range: 900, heading: 20, tilt: 55 }
+const flick = async (button, pause = 0) => {
+  await fly(base); await page.mouse.move(640, 420); await page.mouse.down({ button })
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(640 + i * 12, 420 + i * 3); await wait(12) }
+  if (pause) await wait(pause)
+  const a = await view(); await page.mouse.up({ button }); await calm()
+  const b = await view()
+  return { metres: angle(a, b) * 59274, turned: Math.abs(b.heading - a.heading), tilt: b.tilt }
+}
+let f = await flick('left')
+check('the ground glides on after a flick', f.metres > 20 && f.metres < 900, `${f.metres.toFixed(0)} m on`)
+f = await flick('left', 150)
+check('no glide after a pause', f.metres < 2, `${f.metres.toFixed(1)} m on`)
+f = await flick('right')
+check('turning glides on too', f.turned > 2 && f.turned < 90, `${f.turned.toFixed(0)}° on`)
+await fly(base); const spot = await under(700, 460)
+await page.mouse.move(700, 460); await page.mouse.down({ button: 'right' }); await page.mouse.move(800, 440, { steps: 12 }); await wait(120)
+const at = await page.evaluate((a, b) => window.mars.at(a, b), spot.lon, spot.lat)
+await page.mouse.up({ button: 'right' })
+check('turning goes around the spot under the pointer', Math.hypot(at[0] - 700, at[1] - 460) < 30, `${Math.hypot(at[0] - 700, at[1] - 460).toFixed(0)} px off`)
+await page.click('[aria-label="Drag to turn the view"]'); await fly(base)
+await page.mouse.move(640, 420); await page.mouse.down(); await page.mouse.move(740, 420, { steps: 8 }); await wait(120); const tv = await view(); await page.mouse.up()
+check('the Turn button makes a plain drag turn', Math.abs(tv.heading - 20) > 15, `${(tv.heading - 20).toFixed(0)}°`)
+await page.click('[aria-label="Drag to turn the view"]')
 // A touchpad swipe is a burst of many small scroll events that fades out.
 const swipe = async (total, ctrl = false) => {
   await page.evaluate(async (sum, ctrlKey) => {
