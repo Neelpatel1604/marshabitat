@@ -3,7 +3,7 @@ import { padUnder } from './checks'
 import { firstCargo, moveCrew, people, stages, windowOf, WINDOWS, type Ship, type Stage } from './growth'
 import type { Link } from './links'
 import type { SettingKey, Settings } from './settings'
-import { networks, PACKED, report, SHIP_FUEL, supplies, WINDOW, type Line } from './supply'
+import { networks, PACKED, report, SHIP_FUEL, supplies, WINDOW, type Line, type Supply } from './supply'
 
 /** Mars radiation under this much soil, compared with open ground.
  *  From Zhang and others, 2022, with a quiet sun: 250 mSv a year in the open, 100 at 1.55 m and 50 at 2.15 m.
@@ -32,8 +32,23 @@ function by(day: number, { items, links }: Plan, done: Map<string, number>) {
   const ok = (o: { id: string }) => (done.get(o.id) ?? Infinity) <= day + 1e-6
   return { items: items.filter(ok), links: links.filter(ok) }
 }
-const vital = (b: { items: Placed[]; links: Link[] }, s: Settings, crew: number): Line[] =>
-  report(supplies(b.items, b.links, { ...s, crew })).filter((l) => VITAL.includes(l.name) && l.state === 'short')
+/** Settings that change when things are finished, or the trip, but not what a finished base makes. */
+const NOT_SUPPLY: SettingKey[] = ['flight', 'cover', 'setup', 'dig', 'payload', 'first', 'stay', 'shelter', 'space', 'ground', 'limit']
+let kept: { items: Placed[]; links: Link[]; sums: Map<string, { supply: Supply; short?: Line[] }> } | null = null
+/** Supplies with one part of a plan finished, and one thing broken if asked. The same part comes up again and again, so each is worked out once. */
+function sumsOf(plan: Plan, b: { items: Placed[]; links: Link[] }, crew: number, broken?: Placed) {
+  if (kept?.items !== plan.items || kept.links !== plan.links || kept.sums.size > 2000) kept = { items: plan.items, links: plan.links, sums: new Map() }
+  const set = Object.entries(plan.s).flatMap(([k, v]) => (NOT_SUPPLY.includes(k as SettingKey) ? [] : [k, v]))
+  const key = JSON.stringify([crew, broken?.id, set, b.items.map((p) => p.id), b.links.map((l) => l.id)])
+  let one = kept.sums.get(key)
+  // A broken thing still passes on power and water, like a pad would.
+  if (!one) kept.sums.set(key, (one = { supply: supplies(broken ? b.items.map((o) => (o === broken ? { ...o, kind: 'pad' as const } : o)) : b.items, b.links, { ...plan.s, crew }) }))
+  return one
+}
+function vital(plan: Plan, b: { items: Placed[]; links: Link[] }, crew: number, broken?: Placed): Line[] {
+  const one = sumsOf(plan, b, crew, broken)
+  return (one.short ??= report(one.supply).filter((l) => VITAL.includes(l.name) && l.state === 'short'))
+}
 
 /** A Starship that can be filled: one that landed on a finished pad, which fuel pipes join to a fuel plant and tanks. */
 function filling(b: { items: Placed[]; links: Link[] }, done: Map<string, number>) {
@@ -45,7 +60,7 @@ const known = new WeakMap<Map<string, number>, { from: number; perDay?: number }
 function made(from: number, plan: Plan, done: Map<string, number>) {
   const b = by(from, plan, done)
   if (!b.items.some((p) => p.kind === 'fuel') || !filling(b, done)) return 0
-  return supplies(b.items, b.links, { ...plan.s, crew: people(plan.ships, Math.floor(from / WINDOW)) }).fuel.perDay
+  return sumsOf(plan, b, people(plan.ships, Math.floor(from / WINDOW))).supply.fuel.perDay
 }
 /** Tonnes of fuel made for the trip home by a certain day. */
 function fuelBy(day: number, plan: Plan, done: Map<string, number>) {
@@ -60,7 +75,7 @@ function fuelBy(day: number, plan: Plan, done: Map<string, number>) {
 
 const BREAKS: Kind[] = ['reactor', 'solar', 'habitat', 'well']
 /** Everything the base cannot do without. A broken thing still passes on power and water. */
-function weak(b: { items: Placed[]; links: Link[] }, s: Settings, crew: number) {
+function weak(plan: Plan, b: { items: Placed[]; links: Link[] }, crew: number) {
   // Two of a kind on the same cables and pipes are interchangeable, so one test answers for both.
   const group = new Map<string, string>(), tested = new Map<string, boolean>()
   for (const line of ['cable', 'water'] as const) networks(line, b.items, b.links).forEach((l, i) => l.forEach((p) => group.set(p.id, `${group.get(p.id) ?? ''} ${i}`)))
@@ -68,7 +83,7 @@ function weak(b: { items: Placed[]; links: Link[] }, s: Settings, crew: number) 
     if (!BREAKS.includes(p.kind)) return false
     const key = `${p.kind}${group.get(p.id)}`
     let bad = tested.get(key)
-    if (bad === undefined) tested.set(key, (bad = vital({ ...b, items: b.items.map((o) => (o === p ? { ...o, kind: 'pad' as const } : o)) }, s, crew).length > 0))
+    if (bad === undefined) tested.set(key, (bad = vital(plan, b, crew, p).length > 0))
     return bad
   })
 }
@@ -84,7 +99,7 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
   add('Landing works', landed.length >= 2, landed.length ? `Cargo ships land here in ${and(landed.map((w) => `${WINDOWS[w].year}`))} before people leave. All of them have to land well.` : 'No cargo ships land here before people leave.',
     'Send cargo in at least two earlier windows.')
 
-  const old = vital(by(leaves - WINDOW, plan, done), s, crew), now = vital(by(leaves, plan, done), s, crew), bad = old.length ? old : now
+  const old = vital(plan, by(leaves - WINDOW, plan, done), crew), now = vital(plan, by(leaves, plan, done), crew), bad = old.length ? old : now
   const late = !now.length
   add('The base ran empty', !bad.length, bad.length
     ? late ? `${and(old.map((l) => l.name))} ${old.length > 1 ? 'are' : 'is'} ready before people leave, but not for a full ${WINDOW} days first.` : `${and(now.map((l) => l.name))} ${now.length > 1 ? 'are' : 'is'} not enough for ${some(crew)} when they leave.`
@@ -96,13 +111,13 @@ export function checksFor(window: number, crew: number, plan: Plan, steps: Stage
     : !pipes ? 'The fuel plant can’t fill a Starship yet.' : `The base makes ${n0(Math.min(fuel, full))} of the ${n0(full)} tonnes that one Starship needs before people leave.`,
   !pipes ? 'It needs a fuel plant, tanks, and a Starship on a landing pad, all joined by fuel pipes. The pad has to be finished before that ship lands, so build it one window earlier.' : 'Add reactors and ice wells so it makes fuel faster, or send people later.')
 
-  const lost = now.length ? null : weak(ready, s, crew)
+  const lost = now.length ? null : weak(plan, ready, crew)
   add('Something can break', !!lost && !lost.length, !lost ? 'The base has to work before it can be tested with something broken.'
     : lost.length ? `Losing ${lost.length > 1 ? 'any one of these' : 'this'} leaves the crew short: ${lost.slice(0, 4).map(title).join(', ')}${lost.length > 4 ? ` and ${lost.length - 4} more` : ''}.` : 'Everyone still has room, oxygen, power and water if any one reactor, solar field, habitat or ice well fails.',
   lost ? `Add a spare ${and([...new Set(lost.map((p) => ({ reactor: 'reactor', solar: 'reactor', habitat: 'habitat', well: 'ice well' } as Partial<Record<Kind, string>>)[p.kind]!))])}, joined to the rest.` : 'Fix the check above first.')
 
   const pantry = items.filter((p) => p.kind === 'storage' && windowOf(p, ships) === window && !ready.items.includes(p))
-  const food = supplies([...ready.items, ...pantry], ready.links, { ...s, crew }).food, need = 2 * WINDOW
+  const food = sumsOf(plan, { items: [...ready.items, ...pantry], links: ready.links }, crew).supply.food, need = 2 * WINDOW
   add('A supply ship can be lost', food.days >= need, food.days === Infinity ? 'Greenhouses grow everything the crew eats.' : `Food lasts ${n0(food.days)} days. Missing one delivery means waiting ${n0(need)}.`,
     `Bring ${n0(Math.max(1, ((crew - food.fed) * PACKED * need - food.packed) / 1000))} more tonnes of packed food.`)
 
