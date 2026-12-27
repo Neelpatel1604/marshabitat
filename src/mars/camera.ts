@@ -13,7 +13,10 @@ export const maxTilt = (range: number) => clamp(88 - Math.max(0, Math.log10(rang
 /** Nearer the poles than this, dragging may turn the view, so that it can pass over the top. */
 const FREE_LAT = 70
 
-/** Orbits a point on the ground: drag to grab the ground and move it, pinch or scroll to zoom, two fingers to turn and tilt. */
+/** How long the view glides on after a drag, in milliseconds. Larger is longer. */
+const GLIDE = 200
+
+/** Orbits a point on the ground: drag to grab the ground and move it, pinch or scroll to zoom, two fingers or the right button to turn and tilt. */
 export class OrbitView {
   view: View = { ...GLOBE }
   onChange = () => {}
@@ -38,14 +41,19 @@ export class OrbitView {
   private held: { spot: Vec3; x: number; y: number } | null = null
   private zoomRate = 5
   private last = 0
+  /** Dragging with one finger or the left button turns the view instead of moving the ground. */
+  turns = false
+  /** How the view moves on after letting go, for each millisecond: around the planet, or turning and tilting. */
+  private glide: { axis: Vec3; angle: number; head: number; tilt: number } | null = null
+  private speed = { axis: [0, 1, 0] as Vec3, angle: 0, head: 0, tilt: 0, at: 0 }
   private press: { x: number; y: number; at: number } | null = null
 
-  get moving() { return this.settling || this.flight !== null || this.goal !== null }
+  get moving() { return this.settling || this.flight !== null || this.goal !== null || this.glide !== null }
 
   flyTo(to: View, ms = 3200) {
     const from = { ...this.view }
     const d = Math.acos(clamp(dot(localFrame(from.lon, from.lat).up, localFrame(to.lon, to.lat).up), -1, 1)) * RADIUS
-    this.goal = this.held = null
+    this.goal = this.held = this.glide = null
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || ms === 0) { this.view = { ...to }; this.flight = null; this.onChange(); return }
     const peak = Math.max(from.range, to.range, Math.min(d * 1.4, 9e6))
     this.flight = { from, to, start: performance.now(), ms, hop: Math.log(peak / Math.max(from.range, to.range)) }
@@ -53,7 +61,7 @@ export class OrbitView {
   }
 
   zoomBy(factor: number) {
-    this.flight = this.held = null
+    this.flight = this.held = this.glide = null
     this.zoomRate = 5
     this.goal = this.limit((this.goal ?? this.view.range) * factor)
     this.onChange()
@@ -61,7 +69,7 @@ export class OrbitView {
 
   /** Scrolling or pinching at a pixel. Zooms towards it, at a steady top speed. */
   zoomAt(x: number, y: number, amount: number) {
-    this.flight = null
+    this.flight = this.glide = null
     this.zoomRate = 2.6
     if (this.goal === null || !this.held || Math.hypot(this.held.x - x, this.held.y - y) > 3) this.grab(x, y)
     // Never get far ahead of the view, so that it stops soon after the fingers do.
@@ -159,7 +167,7 @@ export class OrbitView {
     // Near the edge of the planet or the horizon, one pixel covers a lot of ground. A speed limit
     // keeps that calm, and the hand then holds the new spot instead of racing to catch up.
     const lean = Math.max(0.12, Math.cos(Math.min(this.view.tilt, maxTilt(this.view.range)) * RAD))
-    const most = (moved * size * 2.5) / lean
+    const most = (moved * size * 5) / lean
     if (!from) { this.held = null; return }
     const start = unit(from), far = angleTo(start, goal)
     const capped = far > most
@@ -179,6 +187,28 @@ export class OrbitView {
       if (far > 1e-12) this.turn(unit(cross(start, goal)), angleTo(start, goal), false)
     }
     if (capped) held.spot = goal.map((q) => q * radius) as Vec3
+  }
+
+  /** Turns and tilts by degrees, around the held spot if there is one. */
+  private swing(head: number, tilt: number) {
+    const v = this.view, most = maxTilt(v.range)
+    v.heading = wrapLon(v.heading + head)
+    v.tilt = clamp(Math.min(v.tilt, most) + tilt, 0, most)
+    this.hold()
+  }
+
+  /** Notes how fast a drag moves the view, evened out over the last few steps. */
+  private measureSpeed(from: View) {
+    const now = performance.now(), s = this.speed, ms = now - s.at, a = localFrame(from.lon, from.lat).up, b = localFrame(this.view.lon, this.view.lat).up
+    s.at = now
+    // A pause means the hand stopped, so older speed no longer counts.
+    const old = ms > 60 ? 0 : 0.6, dt = clamp(ms, 4, 60), k = (1 - old) / dt
+    const way = cross(a, b), angle = angleTo(a, b), axis = unit(way)
+    const w = [0, 1, 2].map((i) => s.axis[i] * s.angle * old + axis[i] * angle * k) as Vec3
+    s.angle = Math.hypot(...w)
+    if (s.angle) s.axis = unit(w)
+    s.head = s.head * old + wrapLon(this.view.heading - from.heading) * k
+    s.tilt = s.tilt * old + (this.view.tilt - from.tilt) * k
   }
 
   /** Metres on the ground across one pixel in the middle of the map. */
@@ -211,9 +241,17 @@ export class OrbitView {
       this.settling = Math.abs(d) >= v.range * 0.0005 && Math.abs(d) <= v.range
       this.targetHeight += this.settling ? d * (1 - Math.exp(-dt / 58)) : d
     }
+    if (this.glide) {
+      const s = this.glide, k = Math.exp(-dt / GLIDE)
+      if (s.angle) this.turn(s.axis, s.angle * dt)
+      else this.swing(s.head * dt, s.tilt * dt)
+      s.angle *= k; s.head *= k; s.tilt *= k
+      // Under a twentieth of a pixel a frame nobody sees it any more.
+      if (s.angle * 16 * RADIUS < this.perPixel() * 0.05 && Math.hypot(s.head, s.tilt) * 16 < 0.01) this.glide = this.held = null
+    }
     // Zooming and settling shift the view a little, so put the held spot back.
     if (this.held && !this.flight) this.hold()
-    if (this.held && this.goal === null && !this.pointers.size && !this.settling) this.held = null
+    if (this.held && this.goal === null && !this.pointers.size && !this.settling && !this.glide) this.held = null
     const pose = this.pose()
     this.position = pose.eye
     this.altitude = pose.altitude
@@ -229,8 +267,8 @@ export class OrbitView {
       const [a, b] = [...this.pointers.values()], r = el.getBoundingClientRect()
       this.grab((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
     }
-    const turning = (e: PointerEvent) => this.button === 2 || e.shiftKey || e.ctrlKey
-    const begin = () => { measure(); this.flight = this.goal = this.held = null; this.onUser() }
+    const turning = (e: PointerEvent) => this.turns || this.button === 2 || this.button === 1 || e.shiftKey || e.ctrlKey
+    const begin = () => { measure(); this.flight = this.goal = this.held = this.glide = null; this.speed.angle = this.speed.head = this.speed.tilt = 0; this.onUser() }
     const down = (e: PointerEvent) => {
       // Names of objects lie on top of the map. They keep the press until it turns into a drag.
       if (e.target === el) el.setPointerCapture(e.pointerId)
@@ -238,7 +276,11 @@ export class OrbitView {
       this.button = e.button
       this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, at: performance.now() } : null
       begin()
-      if (this.pointers.size === 1 && !turning(e)) this.grab(...spot(e))
+      if (this.pointers.size === 1) {
+        this.grab(...spot(e))
+        // Turning around ground far beyond the middle of the view would throw it about.
+        if (turning(e) && this.held && Math.hypot(...[0, 1, 2].map((i) => this.held!.spot[i] - this.position[i])) > this.view.range * 2.5) this.held = null
+      }
       if (this.pointers.size === 2) between()
     }
     const move = (e: PointerEvent) => {
@@ -250,17 +292,15 @@ export class OrbitView {
         el.setPointerCapture(e.pointerId)
       }
       const dx = e.clientX - p.x, dy = e.clientY - p.y
-      const v = this.view
+      const v = this.view, was = { ...v }
       if (this.pointers.size === 1) {
-        if (turning(e)) {
-          this.held = null
-          v.heading = wrapLon(v.heading + dx * 0.3)
-          v.tilt = clamp(Math.min(v.tilt, maxTilt(v.range)) - dy * 0.3, 0, maxTilt(v.range))
-        } else {
+        if (turning(e)) this.swing(dx * 0.3, -dy * 0.3)
+        else {
           // From empty space there is nothing to hold, so move at the speed of the middle of the map.
           if (this.held) this.drag(...spot(e))
           else { const s = this.perPixel(); this.pan(-dx * s, dy * s) }
         }
+        this.measureSpeed(was)
       } else if (this.pointers.size === 2) {
         const o = [...this.pointers].find(([id]) => id !== e.pointerId)![1]
         const a = { x: p.x - o.x, y: p.y - o.y }, b = { x: e.clientX - o.x, y: e.clientY - o.y }
@@ -273,8 +313,15 @@ export class OrbitView {
       this.onChange()
     }
     const lift = (e: PointerEvent) => {
-      this.pointers.delete(e.pointerId)
-      this.held = null
+      if (!this.pointers.delete(e.pointerId)) return
+      const s = this.speed, turned = turning(e)
+      if (!turned) this.held = null
+      if (!this.pointers.size && !this.press && e.type === 'pointerup' && performance.now() - s.at < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // At most about half a screen or 25 degrees of the planet, so that a flick never loses the place.
+        const most = Math.min((this.perPixel() * this.frame.h * 0.5) / RADIUS, 25 * RAD) / GLIDE
+        this.glide = turned ? { axis: s.axis, angle: 0, head: clamp(s.head, -0.15, 0.15), tilt: clamp(s.tilt, -0.1, 0.1) } : { axis: s.axis, angle: Math.min(s.angle, most), head: 0, tilt: 0 }
+        this.onChange()
+      } else this.held = null
       if (this.pointers.size) this.button = 0
       // The finger that stays down takes hold again.
       if (this.pointers.size === 1) {
