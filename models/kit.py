@@ -30,6 +30,7 @@ class Q:
     """How much detail to make. size is the rough scale of the object, and sets what counts as small."""
     level = 0
     size = 1.0
+    off = 0.0       # metres that a round side may be off. Small pipes and bolts then get fewer sides
 
 
 class Look:
@@ -54,6 +55,7 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     LOOKS.clear()
     PARTS.clear()
+    Q.off = 0.0
 
 
 def white(): return look("White", (0.70, 0.69, 0.66))
@@ -125,6 +127,12 @@ def sides(n, least=5):
     return n if Q.level == 0 else max(min(least, n), round(n * (.5 if Q.level == 1 else .3)))
 
 
+def enough(n, r):
+    """Fewer sides for a thin round part, as long as it stays within Q.off of the true circle."""
+    least = 5 if r < .015 else 6
+    return n if not Q.off or n <= least else min(n, max(least, math.ceil(math.pi / math.acos(max(0, 1 - Q.off / max(r, Q.off))))))
+
+
 def add(p, keep=False):
     if len(p.v) and (keep or not small(float(np.linalg.norm(p.v.max(0) - p.v.min(0))))):
         PARTS.append(p)
@@ -184,6 +192,8 @@ def mesh(name, verts, faces, mats, pick=None, smooth=True, angle=38, uv=None, we
 def lathe(name, profile, mats, seg=48, pick=None, arc=(0, TAU), wobble=None, angle=38, uvr=None):
     """Spins (radius, z) points, listed from bottom to top, around the z axis."""
     seg = max(3, sides(seg, 8) if seg >= 8 else seg) if not pick and not wobble else seg
+    if not pick and not wobble and abs(arc[1] - arc[0] - TAU) < 1e-6:
+        seg = enough(seg, max(r for r, _ in profile))
     full = abs(arc[1] - arc[0] - TAU) < 1e-6
     cols = seg if full else seg + 1
     v = []
@@ -223,7 +233,7 @@ def along(a, b, profile, mats, seg=24, pick=None, angle=38):
     """Like lathe, but around the line from a to b. Profile points are (distance from a, radius)."""
     a, b = Vector(a), Vector(b)
     if pick:
-        seg = sides(seg, 8)
+        seg = enough(sides(seg, 8), max(r for _, r in profile))
     q = lathe("Round", [(max(r, .0008), z) for z, r in profile], mats, seg, pick and (lambda i, c: pick(i // seg, i % seg)), angle=angle)
     d = (b - a).normalized()
     s, t = frame(d)
@@ -279,7 +289,7 @@ def rounded(points, bend):
     """The same path with rounded corners."""
     p = [Vector(q) for q in points]
     out = [p[0]]
-    n = 6 if Q.level == 0 else 3 if Q.level == 1 else 1
+    n = (4 if Q.off else 6) if Q.level == 0 else 3 if Q.level == 1 else 1
     for i in range(1, len(p) - 1):
         a, b = p[i - 1] - p[i], p[i + 1] - p[i]
         la, lb = a.length, b.length
@@ -303,7 +313,7 @@ def sweep(pts, r, mat, seg=10, caps=True, rib=0):
     pts = [Vector(p) for p in pts]
     if Q.level and not rib and len(pts) > 6:
         pts = pts[:-1][::Q.level + 1] + [pts[-1]]
-    seg = sides(seg, 4 if Q.level == 2 else 5)
+    seg = enough(sides(seg, 4 if Q.level == 2 else 5), max(r) if isinstance(r, (list, tuple)) else r)
     v, side, run, d0 = [], None, [0.0], None
     for i, p in enumerate(pts):
         d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
@@ -1074,7 +1084,8 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0, tracks=(), stones=46)
         a, b = k * n, (k + 1) * n
         f += [(a + i, a + (i + 1) % n, b + (i + 1) % n, b + i) for i in range(n)]
     tops = len(f)
-    levels = [(.35, top - .05), (.75, top - .30), (1.3, top - .72), (1.9, top - 1.2), (2.6, top - 1.8), (3.6, top - 2.6), (4.8, top - 3.7), (6.2, top - 5.0), (7.8, top - 6.6), (9 * spread, -9)]
+    # A soft shoulder, then about 33 degrees, which is as steep as loose soil stays.
+    levels = [(.4, top - .05), (.9, top - .24), (1.5, top - .62), (2.2, top - 1.15), (3.0, top - 1.8), (4.0, top - 2.6), (5.2, top - 3.6), (6.6, top - 4.8), (8.4, top - 6.4), (11.4, -9)]
     if Q.level:
         levels = levels[1::2]
     last = 0
@@ -1083,15 +1094,19 @@ def mound(w, d, top=0.25, seed=1, spread=1.25, corner=3.0, tracks=(), stones=46)
         for x, y in pts:
             r = math.hypot(x, y)
             soft = min(1, out / 1.5)
-            q = out * (spread if out < 9 else 1) + hill(x * 1.7 + 40, y * 1.7) * .75 * soft
-            v.append((x + x / r * q, y + y / r * q, z + (hill(x * 2.6, y * 2.6 + 9 + k) * .22 * soft if out < 9 else 0)))
+            q = out * spread + hill(x * .8 + 40, y * .8) * .9 * soft + hill(x * 2.1 + 40, y * 2.1) * .3 * soft
+            v.append((x + x / r * q, y + y / r * q, z + (hill(x * 1.6, y * 1.6 + 9 + k * .5) * .2 * soft if out < 9 else 0)))
         f += [(last + i, m + i, m + (i + 1) % n, last + (i + 1) % n) for i in range(n)]
         last = m
-    mesh("Levelled ground", v, f, [soil2(), soil()], lambda i, c: 0 if i < tops else 1, angle=70, uv=[[(v[j][0] + (0 if i < tops else v[j][2] * .5), v[j][1] + (0 if i < tops else v[j][2] * .5)) for j in q] for i, q in enumerate(f)])
+    mesh("Levelled ground", v, f, [soil2(), soil()], lambda i, c: 0 if i < tops else 1, angle=70, uv=[[(v[j][0], v[j][1]) for j in q] for q in f])
     for i in range(stones if Q.level == 0 else stones // 4 if Q.level == 1 else 0):   # loose stones pushed to the edge
         x, y = rnd.choice(pts)
         r, out = math.hypot(x, y), rnd.uniform(-.8, 2.2)
-        rock((x + x / r * out * spread, y + y / r * out * spread, top - max(0, out) * .62 - .04), rnd.choice((.05, .07, .08, .11, .16, .26)), seed * 100 + i)
+        soft = max(0, min(1, out / 1.5))        # the same shape as the slope, so that no stone floats
+        q = out * spread + (hill(x * .8 + 40, y * .8) * .9 + hill(x * 2.1 + 40, y * 2.1) * .3) * soft
+        z = float(np.interp(out, [0] + [a for a, _ in levels], [top] + [b for _, b in levels])) + hill(x * 1.6, y * 1.6 + 9) * .2 * soft
+        size = rnd.choice((.05, .07, .08, .11, .16, .26))
+        rock((x + x / r * q, y + y / r * q, z - .04 - size * .15), size, seed * 100 + i)
 
 
 # ------------------------------------------------------------ Finishing
@@ -1545,6 +1560,13 @@ def studio(clear=True):
     for p, c in ((.485, (.22, .10, .055, 1)), (.51, (.85, .62, .42, 1)), (.62, (.62, .42, .27, 1))):
         k = e.new(p); k.color = c
     bg.inputs[1].default_value = .9
+    # Metal mirrors a paler, brighter sky than the one that lights the rest, as in the app. See mirror in surfaces.ts.
+    path, grey_, lift, mix = (t.nodes.new(f"ShaderNode{n}") for n in ("LightPath", "RGBToBW", "Math", "MixRGB"))
+    lift.operation = "MULTIPLY_ADD"
+    lift.inputs[1].default_value, lift.inputs[2].default_value = .85, .27
+    t.links.new(ramp.outputs[0], grey_.inputs[0]); t.links.new(grey_.outputs[0], lift.inputs[0])
+    t.links.new(path.outputs["Is Glossy Ray"], mix.inputs[0]); t.links.new(ramp.outputs[0], mix.inputs[1]); t.links.new(lift.outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], bg.inputs[0])
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     sun.data.energy, sun.data.angle, sun.data.color = 4.6, .009, (1, .92, .82)
     sun.rotation_euler = (math.radians(52), 0, math.radians(142))

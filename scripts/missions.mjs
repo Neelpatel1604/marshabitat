@@ -1,10 +1,12 @@
 // Checks rovers and landers: paths, stops, pictures. Usage: node scripts/missions.mjs <url> [laptop|phone] [picture folder]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop', shot] = process.argv.slice(2), phone = size === 'phone'
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
@@ -31,6 +33,11 @@ check('shows a real picture from the stop', await photo()); await save('stop')
 check('shows the exact position', /\d\.\d{5}° S, 137\.\d{5}° E/.test(await text()), await text())
 const first = await text(); await press('Next', '.steps'); await wait(2200); await calm()
 check('next goes to the next place', await text() !== first && /place 2 of/.test(await text()), await text()); await save('next')
+await page.focus('.steps .main'); await page.keyboard.press('Enter'); await wait(500); await page.keyboard.press('Enter'); await wait(2200); await calm()
+check('Enter on Next works again and again', /place 4 of/.test(await text()) && await page.evaluate(() => document.activeElement?.textContent === 'Next'), (await text()).slice(0, 80))
+await page.focus('.steps button'); for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await wait(400) }
+check('at the first place the keyboard moves to the title', /place 1 of/.test(await text()) && await page.evaluate(() => document.activeElement?.tagName === 'H2'), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)))
+await press('Next', '.steps'); await wait(2200); await calm()
 const seen = await page.evaluate(() => { const c = document.querySelector('.explore').getBoundingClientRect(), b = document.querySelector('.marks .on')?.getBoundingClientRect(); return b && !(b.x + 22 > c.left && b.x + 22 < c.right && b.y + 22 > c.top) })
 check('the stop is not hidden behind the card', seen)
 const fit = await page.evaluate(() => { const c = document.querySelector('.explore'), r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && c.scrollWidth <= c.clientWidth + 1 })
@@ -40,12 +47,15 @@ check('opens the picture full size with a link to NASA', await page.$eval('.view
 await page.keyboard.press('Escape'); await wait(200)
 check('escape closes only the picture', !(await page.$('.viewer')) && !!(await page.$('.missions.stop')))
 await page.keyboard.press('Escape'); await wait(200); check('then goes back to the mission', !!(await page.$('.places-list')))
-await page.click('.explore .back'); await wait(300); await press('Perseverance', '.mission-list'); await wait(3600); await calm(); await press('Van Zyl', '.places-list'); await wait(2200); await photo()
+await page.click('.explore .back'); await wait(300); await press('Perseverance', '.mission-list'); await wait(3600); await calm()
+await page.$eval('.explore .scroll', (e) => { e.scrollTop = 700 }); await wait(200); await press('Van Zyl', '.places-list'); await wait(2200); await photo()
+check('a stop opened from down the list starts with its picture in sight', await page.evaluate(() => { const a = document.querySelector('.explore .scroll').getBoundingClientRect(), b = document.querySelector('.shot').getBoundingClientRect(); return b.top >= a.top && b.top < a.top + 110 }))
 await page.click('.shot'); await page.waitForSelector('.viewer .pan img'); await wait(700)
 const turn = async (f) => { await page.$eval('.pan', (e, f) => { e.scrollLeft = f * (e.scrollWidth - e.clientWidth) }, f); await wait(200); return page.$eval('.facing', (e) => e.innerText) }
 const from = await turn(0), half = await turn(0.5)
 check('looking around names the direction', /^Looking (north|east|south|west)/.test(from) && from !== half, `${from}, ${half}`); await save('around')
 await page.keyboard.press('Escape'); await wait(200); await page.keyboard.press('Escape'); await wait(200)
+check('and going back returns to that part of the list', await page.$eval('.explore .scroll', (e) => e.scrollTop > 500))
 await page.keyboard.press('Escape'); await wait(200); check('then to all missions', !!(await page.$('.mission-list')))
 await page.keyboard.press('Escape'); await wait(200); await page.keyboard.press('Escape'); await wait(200); check('then closes', !(await page.$('.explore')) && !(await page.$('.marks button')))
 check('no page errors', !errors.length, errors.join())

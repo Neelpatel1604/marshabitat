@@ -49,10 +49,10 @@ export function lampPower(lat: number, weather: Weather, s: Settings = START) {
 /** Groups of objects joined by one kind of line. Anything not joined is a group of its own. */
 export function networks(kind: LinkKind, items: Placed[], links: Link[]): Placed[][] {
   const root = new Map(items.map((p) => [p.id, p.id]))
-  const find = (id: string): string => { const r = root.get(id)!; return r === id ? id : find(r) }
+  const find = (id: string): string => { let r = root.get(id)!; if (r !== id) { r = find(r); root.set(id, r) } return r }
   for (const l of links) if (l.kind === kind && l.from && l.to && root.has(l.from) && root.has(l.to)) root.set(find(l.from), find(l.to))
   const out = new Map<string, Placed[]>()
-  for (const p of items) { const r = find(p.id); out.set(r, [...(out.get(r) ?? []), p]) }
+  for (const p of items) { const r = find(p.id), list = out.get(r); if (list) list.push(p); else out.set(r, [p]) }
   return [...out.values()]
 }
 
@@ -85,11 +85,11 @@ export interface Power {
 }
 type Net = { items: Placed[]; reactors: number; suns: number; basic: number; share: number; night: boolean; lamps: number; left: number; fields: number }
 
-function power(items: Placed[], links: Link[], weather: Weather, s: Settings) {
+function power(items: Placed[], cabled: Placed[][], weather: Weather, s: Settings) {
   const of = (list: Placed[], k: Kind) => list.filter((p) => p.kind === k)
   const garages = of(items, 'garage').length
   const charge = weather === 'storm' || !garages ? 0 : items.reduce((a, p) => a + (charging[p.kind] ?? 0), 0) / garages
-  const nets = networks('cable', items, links).map((list): Net => {
+  const nets = cabled.map((list): Net => {
     const lat = (of(list, 'solar')[0] ?? list[0]).lat, dark = light(lat, weather, s.haze).dark
     const need = list.reduce((a, p) => a + basic(p.kind, weather, s), 0) + of(list, 'garage').length * charge
     const lamps = weather === 'storm' ? 0 : of(list, 'greenhouse').reduce((a, p) => a + lampPower(p.lat, weather, s), 0)
@@ -100,8 +100,9 @@ function power(items: Placed[], links: Link[], weather: Weather, s: Settings) {
       return { share: Math.min(1, all, night), night: night < all && night < 1 }
     }
     const reactors = of(list, 'reactor').length, now = met(reactors, solar)
-    let fields = 0
-    if (now.share < 1) while (fields < 400 && met(reactors, solar + fields).share < 1) fields++
+    // A field has to cover its share of the need on average and through the night.
+    const field = Math.min(each, (s.battery * BATTERY_USE) / dark)
+    const fields = now.share >= 1 ? 0 : field > 0 ? Math.min(400, Math.max(0, Math.ceil((need - reactors * REACTOR) / field - 1e-9) - solar)) : 400
     const made = reactors * REACTOR + solar * each
     return { items: list, reactors, suns: solar * each, basic: need, ...now, lamps, left: Math.max(0, made - need), fields }
   })
@@ -130,8 +131,7 @@ export interface Supply {
 
 export function supplies(items: Placed[], links: Link[], change: Partial<Settings & { crew: number }> = {}): Supply {
   const s = { ...START, crew: 12, ...change }, count = (k: Kind) => items.filter((p) => p.kind === k).length
-  const by = Object.fromEntries(WEATHERS.map((w) => [w, power(items, links, w, s)])) as Record<Weather, ReturnType<typeof power>>
-  const year = by.year.nets, netOf = new Map(year.flatMap((n) => n.items.map((p) => [p.id, n] as const)))
+  const cabled = networks('cable', items, links), { nets: year, total } = power(items, cabled, 'year', s), netOf = new Map(year.flatMap((n) => n.items.map((p) => [p.id, n] as const)))
 
   // Grow lights take power before fuel plants do.
   const lit = new Map<Net, number>()
@@ -176,9 +176,11 @@ export function supplies(items: Placed[], links: Link[], change: Partial<Setting
   const tanks = networks('gas', items, links).some((l) => l.some((p) => p.kind === 'fuel') && l.some((p) => p.kind === 'tanks'))
   const short = people + cropWater - made
   const store = plants > 0 && !tanks
+  let winter: Power | undefined, storm: Power | undefined
   return {
     crew: s.crew, beds,
-    power: Object.fromEntries(WEATHERS.map((w) => [w, by[w].total])) as Record<Weather, Power>,
+    // Only worked out when asked for, because the safety check looks at a hundred versions of a base.
+    power: { year: total, get winter() { return (winter ??= power(items, cabled, 'winter', s).total) }, get storm() { return (storm ??= power(items, cabled, 'storm', s).total) } },
     water: { made, people, crops: cropWater, fuel: wantWater, wells: Math.max(0, Math.ceil(short / WELL - 1e-6)), ok: beds > 0 && !dry && made >= people + cropWater - 1e-6 },
     oxygen: { people: Math.min(s.crew, breathing), need: s.crew * OXYGEN, ok: breathing >= s.crew - 1e-6 },
     food: { fed, could: (count('greenhouse') * BEDS_AREA) / s.area, grown, packed, days, ok: days >= WINDOW, tending: count('greenhouse') * BEDS_AREA * TENDING, robots: count('robot') * 4 * s.robot },
@@ -192,7 +194,7 @@ export function supplies(items: Placed[], links: Link[], change: Partial<Setting
 
 export interface Line { name: string; state: 'ok' | 'short'; text: string; fix?: string; have: number; need: number }
 
-const n0 = (v: number) => Math.round(v).toLocaleString('en')
+const plain = new Intl.NumberFormat('en'), n0 = (v: number) => plain.format(Math.round(v))
 const kw = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} MW` : `${n0(v)} kW`)
 const many = (n: number, one: string) => `${n} more ${one}${n === 1 ? '' : 's'}`
 const span = (d: number) => (d >= 1500 ? `${n0(d / 365)} years` : `${n0(d)} days`)
@@ -202,7 +204,7 @@ const WHEN: Record<Weather, string> = { year: 'On an average day', winter: 'In m
 export function report(s: Supply): Line[] {
   const out: Line[] = []
   const add = (name: string, ok: boolean, have: number, need: number, text: string, fix?: string) => out.push({ name, state: ok ? 'ok' : 'short', have, need, text, fix: ok ? undefined : fix })
-  add('Room', s.beds >= s.crew, s.beds, s.crew, `Space for ${s.beds} of ${s.crew} people.`, `Add ${many(Math.ceil((s.crew - s.beds) / BEDS), 'habitat')}.`)
+  add('Room', s.beds >= s.crew, s.beds, s.crew, `Beds for ${s.beds}. The crew is ${s.crew}.`, `Add ${many(Math.ceil((s.crew - s.beds) / BEDS), 'habitat')}.`)
 
   const o = s.oxygen
   add('Oxygen', o.ok, o.people, s.crew, `Made from water in the habitats, for ${Math.floor(o.people + 1e-6)} of ${s.crew} people. They breathe ${o.need.toFixed(1)} kg a day.`,

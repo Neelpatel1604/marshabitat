@@ -1,5 +1,6 @@
 // Checks saving, opening and comparing plans. Usage: node scripts/plans.mjs <url> [laptop|phone]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = [], dir = mkdtempSync(join(tmpdir(), 'mars-'))
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
@@ -40,7 +42,8 @@ await press('Close plans')
 await page.evaluate(() => [...document.querySelectorAll('.supplies')].find((b) => b.textContent.includes('Safe to send')).click()); await wait(300)
 await press('Change the trip')
 await page.$eval('#set-flight', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 120); e.dispatchEvent(new Event('input', { bubbles: true })) }); await wait(400)
-await press('Save, open or compare'); t = await text()
+// One panel at a time: the plan and its buttons come back when the safety check closes.
+await press('Close safety check'); await press('Save, open or compare'); t = await text()
 check('shows what a change did', /Safety checks passed \| ?6 of 6 \| ?5 of 6/.test(t.replace(/ (\d of)/g, ' | $1').replace(/\| \|/g, '|')) && /Flight time each way/.test(t), t)
 const fit = await page.evaluate(() => { const c = document.querySelector('.card'), r = c.getBoundingClientRect(); return c.scrollWidth <= c.clientWidth + 1 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 })
 check('the comparison fits the screen', fit)

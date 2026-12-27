@@ -43,15 +43,16 @@ def at(s):
 def skin():
     """The steel hull, with a real opening for the cargo door."""
     tones = [(.600, .603, .615), (.570, .575, .590), (.625, .627, .635), (.590, .590, .598), (.560, .562, .575), (.610, .608, .612)]
-    mats = [look(f"Hull {i}", q, "hull") for i, q in enumerate(tones)] + [look("Hull hot", (.50, .465, .43), "hull")]
+    mats = [look(f"Hull {i}", q, "hull") for i, q in enumerate(tones)] + [look("Hull hot", (.545, .495, .43), "hull"), look("Hull hot 2", (.555, .555, .585), "hull")]
     seg = 96 if Q.level == 0 else 48 if Q.level == 1 else 24
     lo, hi = STRAIGHT - 9.5, STRAIGHT - 5.3
     rnd = random.Random(2)
     marks = [BASE + i * RING for i in range(int((STRAIGHT - BASE) / RING) + 1)] + [STRAIGHT]
     prof, tone = [], []
     for i, (a, b) in enumerate(zip(marks, marks[1:])):
-        t = 6 if i < 2 else rnd.randrange(6)
-        cuts = [a, a + .05, (a + b) / 2, b - .05] if Q.level == 0 else [a]
+        t = 6 if i == 0 else 7 if i == 1 else rnd.randrange(6)
+        # Never a corner right under a weld: it would be baked black, and with it the whole ring.
+        cuts = [a, a + .05, (a + b) / 2, b - .05] if Q.level == 0 else [a + .05, b - .05] if Q.level == 1 else [a]
         for z in sorted({*cuts, *(q for q in (lo, hi) if a < q < b)}):
             prof.append((R - .014 * abs(2 * (z - a) / (b - a) - 1) ** 6, z)); tone.append(t)
     m = 22 if Q.level == 0 else 11 if Q.level == 1 else 6

@@ -1,12 +1,16 @@
 """Sharp photos and heights round the base and the other candidate sites.
 
 Usage: python pipeline/build_close.py [base|ap1|ap9|pm1 ...] then python pipeline/build_close.py join
+Set TRY=longitude,latitude,metres to cut only the tiles near one place, for a quick look. A stopped run goes on where it was.
 Fetch the files first with pipeline/get_close.py. Every photo is moved to line up with the 5 m photo under it, and takes
 over that photo's broad light and dark, so that no edges show. Nothing is drawn in: a pixel is always a measured one.
 """
 import io
 import json
+import os
+import struct
 import sys
+import threading
 import time
 import urllib.request
 from collections import defaultdict
@@ -29,18 +33,19 @@ PX, GRAYMEAN, MEAN = 512, .56, .5709
 DETAILMEAN = MEAN * .8                                   # what the app divides by
 FLAT = width(12) / PX                                    # degrees per dot of the 5 m photo
 DETAIL = [(13, 14, 11), (15, 15, 12), (16, 16, 13), (17, 17, 14)]
-HEIGHTS = [(7, 10, 7), (11, 13, 10)]
+HEIGHTS = [(7, 10, 7), (11, 13, 10), (14, 15, 12), (16, 16, 13)]
 ESRI = "https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer/tile/12/{}/{}"
 
+# fine: 1 m heights and their photo, in the same way.
 # photos: least sharp first, as (file, deepest level). colour: orbit colour strip. heights: as (heights, photo that goes with them, fade in metres).
 AREAS = {
-    "base": dict(at=(-167.95, 39.845), photos=[("base-056908.tif", 15), ("base-093278.tif", 15), ("base-093858.tif", 15), ("base-094135.tif", 15), ("strip", 16)], colour="base-060363-colour.tif", deep=1200, heights=[]),
+    "base": dict(at=(-167.95, 39.845), photos=[("base-056908.tif", 15), ("base-093278.tif", 15), ("base-093858.tif", 15), ("base-094135.tif", 15), ("strip", 17)], colour="base-060363-colour.tif", deep=1200, heights=[]),
     "ap1": dict(at=(-157.9, 39.8), photos=[("ap1-052701.tif", 15), ("ap1-052490.tif", 15), ("ap1-052490-core.tif", 16)], colour="ap1-052490-colour.tif",
                 heights=[("J16_050868_dtm.tif", "J16_050868_orthoimage.tif", 1500), ("J19_052068_dtm.tif", "J19_052068_orthoimage.tif", 1500), ("J20_052424_dtm.tif", "J20_052424_orthoimage.tif", 1500)]),
     "ap9": dict(at=(-156.65, 40.02), photos=[("ap9-060811.tif", 15), ("ap9-060811-core.tif", 16)], colour="ap9-060811-colour.tif",
                 heights=[("K19_060811_dtm.tif", "K19_060811_orthoimage.tif", 1500)]),
     "pm1": dict(at=(163.95, 35.23), photos=[("pm1-059507.tif", 15), ("pm1-059507-core.tif", 16)], colour="pm1-059507-colour.tif",
-                heights=[("K16_059507_dtm.tif", "K16_059507_orthoimage.tif", 1500)]),
+                heights=[("K16_059507_dtm.tif", "K16_059507_orthoimage.tif", 1500)], fine=("pm1-1m_dtm.tif", "pm1-1m_orthoimage.tif", 400)),
 }
 
 
@@ -65,7 +70,7 @@ class Raster:
         self.box = (self.w, self.n - self.H * self.dy, self.w + self.W * self.dx, self.n)
         self.bad = []
         self.move = (np.zeros(6), np.zeros(6))           # degrees, as a gentle curve over the file
-        self.flat = self.tiny = None
+        self.flat, self.tiny, self.one = None, {}, threading.Lock()
         if path.suffix == ".jp2":                        # slow to open piece by piece, so it is unpacked once
             f = ROOT / "data" / "red_a.npy" if name == "strip" else CACHE / f"{name}.npy"
             if not f.exists():
@@ -84,11 +89,12 @@ class Raster:
     def read(self, band, r0, c0, h, w):
         if self.flat is not None:
             return np.asarray(self.flat[r0:r0 + h, c0:c0 + w]).astype(np.float32)
-        return self.d.read(band, window=Window(c0, r0, w, h)).astype(np.float32)
+        with self.one:                                   # a file can't be read from two places at once
+            return self.d.read(band, window=Window(c0, r0, w, h)).astype(np.float32)
 
     def little(self, n):
         """The whole file in one band, n by n dots averaged into one, kept on disk. Read in thin rows to stay small in memory."""
-        if self.tiny is None:
+        if n not in self.tiny:
             f = CACHE / f"{self.name}-{n}.npy"
             if not f.exists():
                 f.parent.mkdir(parents=True, exist_ok=True)
@@ -100,9 +106,11 @@ class Raster:
                     ok = (a > self.low) & (a < 65535) & (a > -20000)
                     k = ok.mean((1, 3), dtype=np.float32)
                     rows.append(np.where(k > .99, np.where(ok, a, 0).mean((1, 3)) / np.maximum(k, 1e-6), 0))
-                np.save(f, np.concatenate(rows).astype(np.float32))
-            self.tiny = (n, np.load(f))
-        return self.tiny
+                part = f.with_suffix(".tmp.npy")
+                np.save(part, np.concatenate(rows).astype(np.float32))
+                part.replace(f)
+            self.tiny[n] = np.load(f)
+        return n, self.tiny[n]
 
     def curve(self, lon, lat):
         u, v = (lon - self.w) / (self.W * self.dx) * 2 - 1, (self.n - lat) / (self.H * self.dy) * 2 - 1
@@ -148,7 +156,9 @@ def fetch(url, f):
         f.parent.mkdir(parents=True, exist_ok=True)
         for i in range(4):
             try:
-                f.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mars-data-collector"}), timeout=60).read())
+                part = f.with_suffix(".tmp")
+                part.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mars-data-collector"}), timeout=60).read())
+                part.replace(f)
                 break
             except OSError:
                 time.sleep(2 + 3 * i)
@@ -273,6 +283,17 @@ def line_up(src, under, band=1):
     src.bad = [(int(q[0]), int(q[1])) for q in m[left > 15]]  # hills seen from the side can't be put right by moving the photo
 
 
+def placed(src, under, band=1):
+    """Lines a file up, or takes the answer kept from an earlier run."""
+    f = CACHE / f"{src.name}.move.json"
+    if f.exists():
+        q = json.loads(f.read_text())
+        src.move, src.bad = tuple(np.array(m) for m in q["move"]), q["bad"]
+        return
+    line_up(src, under, band)
+    write_text(f, json.dumps({"move": [list(map(float, m)) for m in src.move], "bad": src.bad}))
+
+
 def prepare(src, under):
     """Broad light and dark of a file and of the photo under it, and where the file may be used."""
     s = src.s = under.part(src.box)
@@ -315,21 +336,24 @@ def photos(area):
     colour = Raster(cfg["colour"]) if cfg.get("colour") else None
     for s, _ in srcs:
         if s.name != "strip":                            # the first base's own strip is where everything else was put
-            line_up(s, under)
+            placed(s, under)
         prepare(s, under)
         s.view = View(under, s.s)
     if colour:
-        line_up(colour, under, 1)
+        placed(colour, under)
         colour.s = under.part(colour.box)
         r, ok = sheet(colour, under, colour.s, 2)
         b, ok2 = sheet(colour, under, colour.s, 3)
         ok &= ok2
         # The blue-green values don't start at zero. Their line against red gives both the start and the usual share, so what
         # is left is how the ground differs in colour from its surroundings, not its exact colour.
-        colour.ratio, colour.zero = (float(q) for q in np.polyfit(r[ok], b[ok], 1))
+        u, v = r[ok].astype(np.float64), b[ok].astype(np.float64)
+        colour.ratio = float(((u - u.mean()) * (v - v.mean())).mean() / u.var())
+        colour.zero = float(v.mean() - colour.ratio * u.mean())
         d = nd.distance_transform_edt(np.pad(nd.binary_erosion(ok), 1))[1:-1, 1:-1]
         colour.use, colour.view = (np.clip((d - 1) / 20, 0, 1) * 255).astype(np.uint8), View(under, colour.s)
         print(f"  {colour.name}: blue-green is {colour.ratio:.3f} of red, from {colour.zero:.0f}", flush=True)
+        del r, b, u, v, ok, ok2, d
     lon0, lat0 = cfg["at"]
     k = np.cos(np.radians(lat0))
 
@@ -337,8 +361,8 @@ def photos(area):
         z, x, y = t
         s = width(z) / PX
         lons, lats = -180 + x * width(z) + (np.arange(PX) + .5) * s, 90 - y * width(z) - (np.arange(PX) + .5) * s
-        got, top = 0, None
-        for src, deepest in srcs:
+        got, layers = 0, []
+        for src, deepest in reversed(srcs):              # the sharpest first, until the tile is full
             if lons[-1] < src.box[0] or lons[0] > src.box[2] or lats[0] < src.box[1] or lats[-1] > src.box[3]:
                 continue
             w = src.view(src.use, lons, lats, 0.)
@@ -346,14 +370,16 @@ def photos(area):
                 continue
             a, ok = src.at(lons, lats)
             w = np.where(ok, w, w * 0)
-            v = src.view(src.wide, lons, lats, None) * (1 + src.gain * (a / np.maximum(src.view(src.broad, lons, lats, None), 1) - 1))
-            if top is None:
-                top = under.soft(under.a, lons, lats, 3)
-            top = top * (1 - w) + v * w
+            layers.append((w, src.view(src.wide, lons, lats, None) * (1 + src.gain * (a / np.maximum(src.view(src.broad, lons, lats, None), 1) - 1))))
             if deepest >= z or z <= 15:
                 got = max(got, w.max())
+            if w.min() > .996:
+                break
         if got < .01:
             return None
+        top = 0 if layers[-1][0].min() > .996 else under.soft(under.a, lons, lats, 3)
+        for w, v in reversed(layers):
+            top = top * (1 - w) + v * w
         v = np.clip(top / GRAYMEAN * DETAILMEAN, .165, 1)
         rgb = v
         if colour:
@@ -372,9 +398,11 @@ def photos(area):
         Image.fromarray(im if im.ndim == 2 else np.moveaxis(im, 0, 2)).save(f, "JPEG", quality=80 if z > 15 else 77, optimize=True)
         return f"{z}/{x}/{y}", f.getvalue()
 
-    out = {}
+    out, spot = {}, [float(q) for q in os.environ["TRY"].split(",")] if "TRY" in os.environ else None
     for z in (13, 14, 15, 16, 17):
         todo = set()
+        if whole_pack(CACHE / f"{area}-part-{z}.bin") and not spot:
+            continue
         for src, deepest in srcs:
             b = src.box
             near = cfg.get("deep") if z == 17 and src is srcs[-1][0] else None
@@ -382,12 +410,29 @@ def photos(area):
                 continue
             if near:
                 b = (max(b[0], lon0 - near / M / k), max(b[1], lat0 - near / M), min(b[2], lon0 + near / M / k), min(b[3], lat0 + near / M))
+            if spot:
+                dy = spot[2] / M
+                b = (max(b[0], spot[0] - dy / k), max(b[1], spot[1] - dy), min(b[2], spot[0] + dy / k), min(b[3], spot[1] + dy))
             x0, y0, x1, y1 = tile_range(z, *b)
             todo |= {(z, x, y) for x in range(x0, x1) for y in range(y0, y1)}
-        with ThreadPoolExecutor(1) as ex:                # one at a time: a file can't be read from two places at once
-            tiles = [r for r in ex.map(job, sorted(todo)) if r]
-        out.update({n: (b, []) for n, b in tiles})
-        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for _, b in tiles) / 1e6, 1), flush=True)
+        todo, t0, n, mb = sorted(todo), time.time(), 0, 0
+        for src, _ in srcs:
+            if (n := int(width(z) / PX / src.dy + .3)) >= 8:
+                src.little(2 ** int(np.log2(n)))
+        with ThreadPoolExecutor(3) as ex:
+            for at in range(0, len(todo), 480):          # saved in small parts, so that a stopped run loses little
+                part, tiles = CACHE / f"{area}-part-{z}-{at:05}.bin", {}
+                if whole_pack(part) and not spot:
+                    continue
+                for i in range(at, min(at + 480, len(todo)), 12):
+                    tick()
+                    tiles.update({r[0]: (r[1], []) for r in ex.map(job, todo[i:min(i + 12, at + 480)]) if r})
+                if spot:
+                    out.update(tiles)
+                else:
+                    write_pack(part, tiles)
+                n, mb = n + len(tiles), mb + sum(len(b) for b, _ in tiles.values()) / 1e6
+                print(area, "level", z, f"{min(at + 480, len(todo))} of {len(todo)}: {n} tiles, {mb:.1f} MB in {time.time() - t0:.0f} s", flush=True)
     return out, box
 
 
@@ -415,17 +460,34 @@ def heights(area, box):
         print(f"  {src.name}: {sink:+.1f} m from the ground under it, moved to fit, spread {d.std():.1f} m", flush=True)
         part += np.where(ok, v - sink - part, 0) * w
 
-    for name, photo, fade in cfg["heights"]:
+    def lined_up(name, photo):
         guide = Raster(photo)
-        line_up(guide, Under(area, (guide.box[0] - .01, guide.box[1] - .01, guide.box[2] + .01, guide.box[3] + .01)))
+        placed(guide, Under(area, (guide.box[0] - .01, guide.box[1] - .01, guide.box[2] + .01, guide.box[3] + .01)))
         src = Raster(name)
         src.move = guide.move                            # both files cover the same ground, so they move alike
-        lay(reg, src, fade)
+        return src
+
+    for name, photo, fade in cfg["heights"]:
+        lay(reg, lined_up(name, photo), fade)
 
     def put(g, near):
         for x, y, t in g.tiles(lambda w, s, e, n: w < near[2] and e > near[0] and s < near[3] and n > near[1]):
             out[f"{g.z}/{x}/{y}"] = packed_heights(t)
 
+    if cfg.get("fine"):
+        src = lined_up(*cfg["fine"][:2])
+        g = Grid(16, *[q * 8 for q in tile_range(13, *src.box)])
+        r0, c0 = (g.y0 // 8 - reg.y0) * CELLS, (g.x0 // 8 - reg.x0) * CELLS
+        near = reg.v[max(r0 - 8, 0):r0 + len(g.lats) // 8 + 12, max(c0 - 8, 0):c0 + len(g.lons) // 8 + 12]
+        s = width(13) / CELLS
+        rows = (reg.lats[max(r0 - 8, 0)] - g.lats) / s
+        g.v = np.concatenate([nd.map_coordinates(near, np.meshgrid(q, (g.lons - reg.lons[max(c0 - 8, 0)]) / s, indexing="ij"), order=3, mode="nearest", output=np.float32) for q in np.array_split(rows, 12)])
+        lay(g, src, cfg["fine"][2])
+        while g.z > 13:
+            put(g, src.box)
+            g = g.half()
+        r0, c0 = (g.y0 - reg.y0) * CELLS, (g.x0 - reg.x0) * CELLS
+        reg.v[r0 + 1:r0 + g.v.shape[0] - 1, c0 + 1:c0 + g.v.shape[1] - 1] = g.v[1:-1, 1:-1]
     g = reg
     while True:
         put(g, box if g.z > 10 else (-180, -90, 180, 90))  # whole coarse tiles, so that nothing changes where one ends
@@ -434,39 +496,59 @@ def heights(area, box):
         g = g.half()
 
 
+def built(area, kind):
+    """The files of an area that was built to the end, or None."""
+    files = sorted(CACHE.glob(f"{area}-{'height' if kind == 'height' else 'part-*'}.bin"))
+    levels = {f.stem.split("-")[2] for f in files} if kind == "detail" else {"13", "14", "15"}
+    if not (CACHE / f"{area}.json").exists() or not files or not levels >= {"13", "14", "15"}:
+        return None
+    for f in files:
+        if not whole_pack(f):
+            raise SystemExit(f"{f} is cut off, build {area} again")
+    return files
+
+
 def join():
-    zones, packs = [], {"height": defaultdict(dict), "detail": defaultdict(dict)}
-    for area in AREAS:
-        f = CACHE / f"{area}.json"
-        if area == "base" or not f.exists():
-            continue
-        zones.append(json.loads(f.read_text()))
-        for kind, bands in (("height", HEIGHTS), ("detail", DETAIL)):
-            for key, b, extra in read_pack(CACHE / f"{area}-{kind}.bin"):
-                packs[kind][pack_name(bands, *map(int, key.split("/")))].setdefault(key, (b, extra))
-    man = {"zones": zones}
+    """Puts the areas into the app's files. Tiles are copied one file at a time, so that little memory is needed."""
+    if files := built("base", "detail"):
+        packs = save("detail", DETAIL, files)
+        write_text(OUT / "detail.json", json.dumps({"bands": DETAIL, "packs": packs, "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
+    else:
+        print("the base isn't built to the end, so its photos stay as they are")
+    areas = [a for a in AREAS if a != "base" and built(a, "detail") and built(a, "height")]
+    if not areas:
+        print("none of the other places is built to the end")
+        return
+    man = {"zones": [json.loads((CACHE / f"{a}.json").read_text()) for a in areas]}
     for kind, bands in (("height", HEIGHTS), ("detail", DETAIL)):
-        man[kind] = {"bands": bands, "packs": sorted(packs[kind])}
-        save("close/" + kind, packs[kind])
-    (OUT / "close.json").write_text(json.dumps(man))
-    if (CACHE / "base-detail.bin").exists():
-        base = defaultdict(dict)
-        for key, b, extra in read_pack(CACHE / "base-detail.bin"):
-            base[pack_name(DETAIL, *map(int, key.split("/")))][key] = (b, extra)
-        save("detail", base)
-        (OUT / "detail.json").write_text(json.dumps({"bands": DETAIL, "packs": sorted(base), "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
+        man[kind] = {"bands": bands, "packs": save("close/" + kind, bands, [f for a in areas for f in built(a, kind)])}
+    write_text(OUT / "close.json", json.dumps(man))
 
 
-def save(folder, packs):
-    for old in (OUT / folder).glob("*.bin"):
-        if old.stem not in packs:
-            old.unlink()
-    for name, blobs in packs.items():
-        write_pack(OUT / folder / f"{name}.bin", blobs)
-    print(folder, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
+def save(folder, bands, files):
+    where = defaultdict(dict)
+    for f in files:
+        with open(f, "rb") as d:
+            n = struct.unpack("<I", d.read(4))[0]
+            for key, (off, size, *extra) in json.loads(d.read(n)).items():
+                where[pack_name(bands, *map(int, key.split("/")))].setdefault(key, (f, 4 + n + off, size, extra))
+
+    def tiles():
+        for name, some in where.items():
+            blobs = {}
+            for key, (f, at, size, extra) in some.items():
+                with open(f, "rb") as d:
+                    d.seek(at)
+                    blobs[key] = (d.read(size), extra)
+            yield name, blobs
+    names = write_new(folder, tiles())
+    swap(folder, names)
+    print(folder, "files", len(names), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
+    return names
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("GDAL_CACHEMAX", "96")         # megabytes
     CACHE.mkdir(parents=True, exist_ok=True)
     for area in sys.argv[1:] or [*AREAS, "join"]:
         if area == "join":
@@ -474,10 +556,12 @@ if __name__ == "__main__":
             continue
         t = time.time()
         blobs, box = photos(area)
-        write_pack(CACHE / f"{area}-detail.bin", blobs)
+        if "TRY" in os.environ:
+            write_pack(CACHE / f"{area}-try.bin", blobs)
+            continue
         if AREAS[area]["heights"]:
             hi, box = heights(area, box)
             write_pack(CACHE / f"{area}-height.bin", hi)
             print(area, "heights", len(hi), "MB", round(sum(len(b) for b, _ in hi.values()) / 1e6, 1))
-        (CACHE / f"{area}.json").write_text(json.dumps({"id": area, "box": [round(float(b), 5) for b in box], "max": 16, "place": True}))
+        write_text(CACHE / f"{area}.json", json.dumps({"id": area, "box": [round(float(b), 5) for b in box], "max": 16, "place": True}))
         print(area, "done in", round(time.time() - t), "s", flush=True)

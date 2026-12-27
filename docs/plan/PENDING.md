@@ -1,24 +1,23 @@
 # Pending: start here next time
 
-Paused on 26 December 2026. Branch `feat/detail-and-explore`. The app runs and all 187 unit tests pass.
+Updated on 27 December 2026. Branch `feat/finish-models-and-ground`. The app runs and all 201 unit tests pass.
 
-## 1. 3D models
+## 1. 3D models: done
 
-How to build one is in [models/README.md](../../models/README.md). Limit: 220,000 triangles per object.
+All 14 objects, roads, cables and pipes are detailed models now, and the old `.glb` files are gone. The user has seen them and likes them, so keep the designs. How to build one is in [models/README.md](../../models/README.md).
 
-| Object | State | Next |
-|---|---|---|
-| Starship, robots, habitat | New, seen in the app on a laptop | Starship looks brown and dark, not like steel. The soil block under the habitat looks too large |
-| Solar field | New, seen in the app | Rebuild with the new tint, new button picture |
-| Power cables | New | Check in the app |
-| Reactor | Built | Review it, then update its shadow bars in `catalog.ts` |
-| Landing pad, greenhouse, storage, ice well, rover, digger | Code written | Build and check |
-| Fuel plant, tanks, garage | Code written, too heavy (339k, 241k, 291k) | Trim, build and check |
-| Roads, water and gas pipes | Code written | Build and check |
+Small faults, none urgent:
 
-After that: delete the old `.glb` files, check night, frame rate and the lighter phone set.
+- On rough ground some rover and digger wheels hang in the air.
+- On the ice well, orange heater cables stand up out of their cabinet.
+- At night, soil on the objects looks brighter and more orange than the ground.
+- Engine soot on the landing pad hardly shows.
+- Seen on a phone: habitat and garage only. Seen at night: garage, ice well, Starship, tanks, roads and pipes only.
+- Frame rate not measured. A view of the base draws up to 4 million triangles.
 
-## 2. Clear ground
+## 2. Clear ground: paused
+
+Much of this list may be done already: read `git log` and step 10 first. A half-written test for matching photo brightness is in `data/ground-brightness-test.patch` (not in git).
 
 Details in [step 10](step-10-clear-ground.md).
 
@@ -35,7 +34,12 @@ Details in [step 11](step-11-explore.md).
 - Run the 10 other browser scripts again, since the controls changed.
 - One place picture (EM-15) is black.
 
-## 4. Before merging
+## 4. Online
+
+- Upload the map tiles to the Cloudflare bucket `mars-tiles` once the ground is final: [r2.md](../r2.md). The bucket exists, is private and is empty.
+- Ask the user before uploading and before making it public.
+
+## 5. Last checks
 
 - Run every script in `scripts/`, on laptop and phone. `safety.mjs` was unsteady on phone.
 - Build the phone version (256 MB at most) and update the phone link.

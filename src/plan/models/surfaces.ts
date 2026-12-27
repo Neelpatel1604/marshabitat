@@ -35,14 +35,19 @@ function picture(name: string, colour: boolean) {
 
 const vertexTop = /* glsl */ `
   attribute vec4 _fx;
-  varying vec4 vFx; varying float vUpward;
+  varying vec4 vFx; varying float vUpward; varying vec3 vSpot; varying vec2 vSide;
 `
 // Colours are stored as square roots, which keeps dark ones smooth in 8 bits.
 const vertexColour = /* glsl */ `
   vColor = vec4(color.rgb * color.rgb, 1.0); vFx = _fx; vUpward = normal.y;
+  // Metres in the object's own space, where y is up. The matrix holds the size that the points were packed by.
+  vSpot = position.xyz * length(modelMatrix[1].xyz); vSide = normal.xz;
+  #ifdef USE_INSTANCING
+    vSpot *= length(instanceMatrix[1].xyz);
+  #endif
 `
 const fragmentTop = /* glsl */ `
-  varying vec4 vFx; varying float vUpward;
+  varying vec4 vFx; varying float vUpward; varying vec3 vSpot; varying vec2 vSide;
   uniform sampler2D uGrunge; uniform float uNight;
   const vec3 DUST = vec3(0.50, 0.265, 0.165);
   /** Bright parts bend towards white instead of being cut off. Darker ones stay as they are, like the ground. */
@@ -56,10 +61,15 @@ const surfaceColour = /* glsl */ `
     #if defined(HOLES) || defined(LABEL)
       diffuseColor.a = pattern.a;
     #endif
+    #ifdef SOIL
+      // Measured in the app: the photographed ground is this much lighter than the baked soil colour. Dug soil stays a little darker.
+      diffuseColor.rgb *= vec3(1.36, 1.46, 1.6);
+    #endif
     #if defined(METRES) && !defined(LIT)
       vec3 g1 = texture2D(uGrunge, vMapUv * METRES * 0.21).rgb, g2 = texture2D(uGrunge, vMapUv * METRES * 0.83 + 0.37).rgb;
-      // Faint rain-like streaks down the sides, and blotches everywhere.
-      diffuseColor.rgb *= 1.0 + (g1.g - 0.5) * 0.55 * (1.0 - abs(vUpward)) * BARE + (g2.r - 0.5) * 0.16;
+      // Faint streaks that run down the sides, and blotches everywhere. The streaks lie along the first way of the picture.
+      float run = mix(texture2D(uGrunge, vSpot.yz * 0.14).g, texture2D(uGrunge, vSpot.yx * 0.14 + 0.5).g, smoothstep(0.35, 0.65, vSide.y * vSide.y / max(dot(vSide, vSide), 1e-4)));
+      diffuseColor.rgb *= 1.0 + (run - 0.5) * 0.36 * (1.0 - abs(vUpward)) * BARE + (g2.r - 0.5) * 0.16;
       // Paint rubs off along edges first.
       worn = WEAR * smoothstep(0.98, 1.22, vFx.b + (g2.b - 0.5) * 0.9 + (g1.r - 0.5) * 0.9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.40), worn);
@@ -106,6 +116,10 @@ const corners = /* glsl */ `
   float open = mix(0.30, 1.0, smoothstep(0.0, 0.92, vFx.r));
   reflectedLight.indirectDiffuse *= open;
   reflectedLight.indirectSpecular *= open;
+  #ifdef LEAF
+    // Leaves let light through, so their shaded side is never dark.
+    reflectedLight.indirectDiffuse *= 1.7;
+  #endif
   reflectedLight.directDiffuse *= mix(0.6, 1.0, smoothstep(0.3, 0.6, open));
   reflectedLight.directSpecular *= smoothstep(0.25, 0.6, open);
 `
@@ -117,6 +131,16 @@ const last = /* glsl */ `
   #endif
   outgoingLight = soften(outgoingLight);
   #include <opaque_fragment>
+`
+
+// From above, upright metal mirrors mostly red ground, and the sky picture is dimmed for its other use as soft light.
+// So metal gets that light back, and most of the red is taken out, as an eye or a camera does by itself.
+const mirror = /* glsl */ `
+  #include <lights_fragment_maps>
+  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+    float bright = dot(radiance, vec3(0.3, 0.59, 0.11));
+    radiance = mix(radiance, mix(radiance, vec3(bright), 0.6) * mix(2.05, 0.7, uNight) * mix(1.0, clamp(bright / (0.3 * envMapIntensity + 1e-4), 0.5, 1.9), 0.6), metalnessFactor);
+  #endif
 `
 
 /** The material for a kind of surface. Unknown names give null. */
@@ -131,6 +155,7 @@ export function surface(name: string): THREE.MeshStandardMaterial | null {
   if (s.glow) defines.LIT = ''
   if (s.see) defines.SEE = ''
   if (name === 'leaf') defines.LEAF = ''
+  if (name === 'soil') defines.SOIL = ''
   m = new THREE.MeshStandardMaterial({ name, vertexColors: true, metalness: s.metal, roughness: s.rough })
   if (s.map) {
     m.map = picture(`${s.map}-c`, true)
@@ -152,7 +177,7 @@ export function surface(name: string): THREE.MeshStandardMaterial | null {
       .replace('#include <roughnessmap_fragment>', roughness)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(max(metalness, worn * 0.9), 0.0, dusty);')
       .replace('#include <normal_fragment_maps>', bumps).replace('#include <emissivemap_fragment>', glowing)
-      .replace('#include <aomap_fragment>', corners).replace('#include <opaque_fragment>', last).replace('#include <tonemapping_fragment>', '')
+      .replace('#include <lights_fragment_maps>', mirror).replace('#include <aomap_fragment>', corners).replace('#include <opaque_fragment>', last).replace('#include <tonemapping_fragment>', '')
   }
   m.customProgramCacheKey = () => 'surface'
   made.set(name, m)

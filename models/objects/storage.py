@@ -33,7 +33,7 @@ def net(x, y, z, size, turn):
 def drum(x, y, z, mat, lying=False):
     r, h = .29, .88
     with Group() as g:
-        lathe("Drum", [(r * .92, .02), (r, .0), (r + .012, .012), (r, .03), (r, .27), (r + .014, .29), (r, .31), (r, .56), (r + .014, .58), (r, .60), (r, h - .03), (r + .012, h - .012), (r, h), (r * .93, h - .015), (.001, h - .015)], [mat], 28)
+        lathe("Drum", [(r, 0), (r, h), (.001, h)] if Q.level == 2 else [(r * .92, .02), (r, .0), (r + .012, .012), (r, .03), (r, .27), (r + .014, .29), (r, .31), (r, .56), (r + .014, .58), (r, .60), (r, h - .03), (r + .012, h - .012), (r, h), (r * .93, h - .015), (.001, h - .015)], [mat], 28)
         tube("Bung", (.15, 0, h - .02), (.15, 0, h + .01), .03, steel(), 10)
         decal_round((0, 0, 0), r, math.pi / 2, .43, "code3", .14)
     place(g.objs, (x, y, z), 0, 0)
@@ -43,7 +43,7 @@ def shelter():
     """An open steel frame with folded roof sheets, gutters, bracing and hanging lamps."""
     for x in (.2, 5.4, 10.6):
         for y in (-7, 1.6):
-            z1 = 4.75 + (y + 7.6) * -.03
+            z1 = 4.37 - (y + 2.6) * .03      # up to the roof beam
             for s in (-1, 1):           # posts are real I-beams
                 box("Post flange", (x, y + s * .10, .3 + z1 / 2), (.20, .022, z1 - .3), grey(), .003)
             box("Post web", (x, y, .3 + z1 / 2), (.02, .18, z1 - .3), grey(), 0)
@@ -54,8 +54,8 @@ def shelter():
             box("Post guard", (x, y, .75), (.28, .30, .8), yellow(), .02)
         for s in (-1, 1):
             o = box("Roof beam", (0, 0, s * .12), (.16, 10.2, .022), grey(), .003)
-            place([o], (x, -2.6, 4.66), 0, -.03)
-        place([box("Roof beam web", (0, 0, 0), (.016, 10.2, .24), grey(), 0)], (x, -2.6, 4.66), 0, -.03)
+            place([o], (x, -2.6, 4.50), 0, -.03)
+        place([box("Roof beam web", (0, 0, 0), (.016, 10.2, .24), grey(), 0)], (x, -2.6, 4.50), 0, -.03)
         tube("Brace", (x, 1.5, 3.4), (x, .2, 4.5), .045, grey(), 10)
         tube("Brace", (x, -6.9, 3.4), (x, -5.6, 4.6), .045, grey(), 10)
     for x0, x1 in ((.2, 5.4), (5.4, 10.6)):  # crossed rods in the back wall
@@ -90,7 +90,7 @@ def storage():
     ladder((-4.0, -.24, .28), 2.5, (0, 1))
     shelter()
     colours = [a, b, c, d, pale(), look("Green box", (.06, .16, .09))]
-    for y in (-6.3, -3.2):
+    for y in (-6.3, -3.2) if Q.level < 2 else (-3.2,):      # the back row hides behind the front one
         for k, z in enumerate((.52, 1.80, 3.08)):
             for s in (-1, 1):
                 box("Shelf beam", (5.4, y + s * .66, z - .02), (9.6, .05, .12), rust(), .006)

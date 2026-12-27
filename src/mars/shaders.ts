@@ -101,10 +101,10 @@ export const tileFragment = /* glsl */ `
   ${shadows}
   uniform sampler2D uColor, uGray, uDetail;
   uniform vec3 uColorUv, uGrayUv, uDetailUv;
-  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade;
+  uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade, uBroad;
   // Things placed on the ground: rounded bars that cast shadows, and distance rings.
   uniform int uRings;
-  uniform vec4 uRing[8];
+  uniform vec4 uRing[32];
   // Signs of buried ice, as sharp squares: which depth to show (0 to 2), or -1 for none.
   uniform sampler2D uIce;
   uniform int uIceDepth;
@@ -168,7 +168,7 @@ export const tileFragment = /* glsl */ `
     float close = 1.0 - smoothstep(uFade * 0.5, uFade * 6.0, dist);
     float lum = max(dot(albedo, grey), 0.02);
     // The planet map's colour is much coarser than its light and dark, so under sharp photos only its broad colour is used.
-    vec3 broad = textureLod(uColor, at(uColorUv), 4.0).rgb;
+    vec3 broad = textureLod(uColor, at(uColorUv), uBroad).rgb;
     float wideLum = max(dot(broad, grey), 0.05), broadly = max(photo, close);
     vec3 hue = max(mix(vec3(1.0), mix(albedo / lum, broad / wideLum, broadly), mix(1.32, 1.1, broadly)), 0.0);
     hue = mix(hue, vec3(1.63, 0.80, 0.45), close * 0.72);
@@ -189,11 +189,18 @@ export const tileFragment = /* glsl */ `
     lit = mix(lit, air(normalize(vP)) * day, f * 0.86);
     // Pixel size has to be read outside the loop.
     vec3 stepX = dFdx(vP), stepY = dFdy(vP);
-    for (int i = 0; i < 8; i++) {
+    // Circles that overlap share one outline.
+    float off = 1e9;
+    vec3 out1 = vec3(0.0);
+    for (int i = 0; i < 32; i++) {
       if (i >= uRings) break;
-      vec3 out1 = normalize(vP - uRing[i].xyz);
-      float off = abs(length(vP - uRing[i].xyz) - uRing[i].w), w = max((abs(dot(stepX, out1)) + abs(dot(stepY, out1))) * 1.3, 0.5);
-      lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, off)));
+      vec3 from = vP - uRing[i].xyz;
+      float d = length(from) - uRing[i].w;
+      if (d < off) { off = d; out1 = normalize(from); }
+    }
+    if (uRings > 0) {
+      float w = max((abs(dot(stepX, out1)) + abs(dot(stepY, out1))) * 1.3, 0.5);
+      lit = mix(lit, vec3(0.12, 0.58, 1.0), 0.95 * (1.0 - smoothstep(w, w * 2.0, abs(off))));
     }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>

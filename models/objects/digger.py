@@ -26,6 +26,8 @@ def drum(seed):
     for k in range(rows):
         x0 = -HALF + k * wide
         p = [(.004, DRUM * .90), (.004, DRUM + .012), (.016, DRUM + .018), (.028, DRUM + .012), (.034, DRUM), (wide - .034, DRUM), (wide - .028, DRUM + .012), (wide - .016, DRUM + .018), (wide - .004, DRUM + .012), (wide - .004, DRUM * .90)]
+        if Q.level == 2:
+            p = [(0, DRUM), (wide, DRUM)]
         along((x0, 0, 0), (x0 + 1, 0, 0), p, [skin], 48)
         turn = TAU / n * k / rows * 2 + .3
         for i in range(n):
@@ -69,6 +71,9 @@ def drum(seed):
         for i in range(6):
             a = TAU * i / 6
             c = Vector((x + s * .007, .265 * math.cos(a), .265 * math.sin(a)))
+            if Q.level == 2:
+                along(c, c + Vector((s, 0, 0)), [(.008, .058), (.008, 0)], [dark()], 20)
+                continue
             along(c, c + Vector((s, 0, 0)), [(-.001, .066), (.008, .066), (.010, .058), (.001, .054), (.001, 0)], [skin, dark()], 20, lambda k, j: 1 if k >= 3 else 0)
             b = a + TAU / 12
             tube("Plate rib", (x + s * .010, .15 * math.cos(b), .15 * math.sin(b)), (x + s * .010, DRUM * .9 * math.cos(b), DRUM * .9 * math.sin(b)), .009, skin, 6)
@@ -189,7 +194,7 @@ def digger():
         sweep(rounded([(s * .47, -.80, 1.27), (s * .47, -.80, 1.60), (s * .47, .74, 1.60), (s * .47, .74, 1.27)], .12), .021, i_, 10)
         for q in (-.80, .74):
             along((s * .47, q, 1.284), (s * .47, q, 2), [(0, .045), (.010, .043), (.013, .024)], [i_], 14)
-        lathe("Lift eye", [(.022, 0), (.042, .02), (.042, .04), (.022, .06), (.010, .04), (.010, .02), (.022, 0)], [steel()], 16).matrix_world = Matrix.Translation((s * .47, 0, 1.615))
+        lathe("Lift eye", [(.030, 0), (.044, .008), (.044, .022), (.030, .030), (.024, .022), (.024, .008), (.030, 0)], [steel()], 18).matrix_world = Matrix.Translation((s * .47 - .015, 0, 1.655)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
     tube("Frame bar", (-.47, -.80, 1.52), (.47, -.80, 1.52), .015, i_, 10)
     # Mast: a turning head with two eyes, a laser scanner on top, and a lamp.
     x, q = .30, .56

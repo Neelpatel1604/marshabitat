@@ -13,9 +13,9 @@ import type { Item } from '../explore/places'
 import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { linkWindow, stages, windowOf, WINDOWS } from '../plan/growth'
-import { START } from '../plan/settings'
+import { START, type Settings } from '../plan/settings'
 import { checkLink, course } from '../plan/route'
-import { safety } from '../plan/safety'
+import { DOSE_ONLY, safety, withDose } from '../plan/safety'
 import { supplyOf } from '../plan/summary'
 import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
@@ -39,13 +39,13 @@ function quality(r: Reading, src: Sources) {
   const [w, s, e, n] = src.siteBox
   if (r.level >= 9 && r.level < 14 && r.lon > w && r.lon < e && r.lat > s && r.lat < n) return 'Medium detail: zoom in here for the best detail'
   const zone = src.zones.find(({ box: b }) => r.lon > b[0] && r.lon < b[2] && r.lat > b[1] && r.lat < b[3])
-  const step = r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 11 ? '40 m or more' : r.level >= 10 ? '160 m' : r.level >= 7 ? '300 m or more' : '1.9 km or more'
+  const step = r.level >= 17 ? '1 m' : r.level >= 16 ? '2.5 m' : r.level >= 15 ? '5 m' : r.level >= 14 ? '10 m' : r.level >= 13 ? '20 m' : r.level >= 11 ? '40 m or more' : r.level >= 10 ? '160 m' : r.level >= 9 ? '330 m' : r.level >= 8 ? '650 m' : r.level >= 7 ? '1.3 km' : '2.6 km or more'
   if (zone && !zone.place) return `Mission site: sharp photo from orbit, a height every ${step}`
-  if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${src.streaming ? '1 m' : '2.5 m'}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
+  if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${step}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
   if (zone) return `Sharp photo from orbit, a height every ${step}`
   if (r.level >= 11) return 'Medium detail: a height every 22 m, photo dots 5 m wide'
-  if (r.level >= 7) return `Medium detail: photo dots 5 m wide up close, a height every ${step}`
-  return 'Low detail: a height every 1.9 km or more. Zoom in for more'
+  if (r.level >= 7) return `Medium detail: 5 m photos up close, a height every ${step}`
+  return 'Low detail: a height every 2.6 km or more. Zoom in for more'
 }
 const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
 /** Phones show Explore as a sheet under the map. Matches the width in app.css. */
@@ -81,18 +81,22 @@ export function App() {
   const steps = useMemo(() => stages(items, links, ships, { ...START, ...settings }, view ?? 0), [items, links, ships, settings, view])
   // The safety check is the slowest sum, so it may follow a moving slider a little late.
   const plan = useDeferredValue(useMemo(() => ({ items, links, ships, settings }), [items, links, ships, settings]))
-  const safe = useMemo(() => {
-    const s = { ...START, ...plan.settings }
+  const core = JSON.stringify({ ...plan.settings, ...Object.fromEntries(DOSE_ONLY.map((k) => [k, undefined])) })
+  const checked = useMemo(() => {
+    const s: Settings = { ...START, ...JSON.parse(core) }
     return safety(plan.items, plan.links, plan.ships, s, stages(plan.items, plan.links, plan.ships, s))
-  }, [plan])
+  }, [plan.items, plan.links, plan.ships, core])
+  const safe = useMemo(() => withDose(checked, { ...START, ...plan.settings }), [checked, plan.settings])
+  // Most sliders leave this alone, and then the map has nothing to redraw.
+  const late = view === null ? '' : steps[view].late.map((l) => l.id).join(' ')
   /** What has landed and what works in the year being looked at. */
   const now = useMemo((): Now => {
     if (view === null) return { later: new Map(), links, building: new Set() }
     return {
       later: new Map(items.filter((p) => windowOf(p, ships) > view).map((p) => [p.id, WINDOWS[windowOf(p, ships)].year])),
-      links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(steps[view].late.map((l) => l.id)),
+      links: links.filter((l) => linkWindow(l, items, ships) <= view), building: new Set(late.split(' ')),
     }
-  }, [items, links, ships, steps, view])
+  }, [items, links, ships, late, view])
   // Spacing counts everything planned, so that nothing gets built where something comes later.
   // It is slow to measure, so it is kept apart from what changes with the year or a slider.
   const spacing = useMemo(() => new Map<string, Warning[]>([
@@ -220,13 +224,21 @@ export function App() {
   const place = active === 'planet' ? 'Whole planet' : active?.name
   const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
   const lost = read && !read.ready && read.failed > 2
+  const fromMap = useRef({ one: (_: Item) => {}, many: (_: Item[]) => {} })
+  fromMap.current = { one: (i) => openItem(i, true), many: (g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) } }
+  const colours = useMemo(() => (iceMap && ice !== null ? { map: iceMap, depth: ice } : null), [iceMap, ice])
+  const panels = `${exploring} ${group} ${side} ${selected} ${!!light} ${ice}`, placing = !!tool
+  // The map is slow to go through, so it is left alone while only a number in a panel or the footer changes.
+  const map = useMemo(() => src && (
+    <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={colours}>
+      <Markers link={frame} base={plannedAt} off={placing} panels={panels} redraw={redraw} onItem={(i) => fromMap.current.one(i)} onGroup={(g) => fromMap.current.many(g)} />
+    </MarsView>
+  ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, colours, plannedAt, placing, panels, redraw])
 
   return (
     <main className={exploring ? 'exploring' : ''}>
       <div className="stage">
-      {src && <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={lit} onStop={goStop} onFrame={frame} ice={iceMap && ice !== null ? { map: iceMap, depth: ice } : null}>
-        <Markers link={frame} base={plannedAt} off={!!tool} redraw={redraw} onItem={(i) => openItem(i, true)} onGroup={(g) => { setGroup(null); setSide(null); select(null); explore.go({ at: 'group', items: g }, true) }} />
-      </MarsView>}
+      {map}
       <header>
         <h1>Mars habitat planner</h1>
         <button className="open-explore" ref={opener} onClick={() => openExplore()} disabled={!read?.ready}><i><Icon name="explore" /></i><span>Explore Mars<small>Rovers, landing places and ice</small></span></button>
@@ -284,12 +296,12 @@ export function App() {
         </div>
         {read?.ready && src && (
           <div className="reading">
-            {place && <strong className="at">{place}</strong>}
+            <p>{place && <strong className="at">{place}</strong>}
             <span>{num(Math.abs(read.lat), 3)}° {read.lat < 0 ? 'S' : 'N'}, {num((read.lon + 360) % 360, 3)}° E</span>
-            <span className="height">{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</span>
-            {read.level >= 11 && <span className="slope">Spot slope {num(read.slope, 1)}°</span>}
-            <span className="quality">{quality(read, src)}</span>
-            <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
+            <span className="height">{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</span></p>
+            <p>{read.level >= 11 && <span className="slope">Spot slope {num(read.slope, 1)}°</span>}
+              <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
+              <span className="quality">{quality(read, src)}</span></p>
           </div>
         )}
         <button className="credit" onClick={() => setAbout(true)}>Map data</button>
@@ -301,7 +313,7 @@ export function App() {
             <h2>What you’re looking at</h2>
             <p>All the ground here comes from spacecraft data. None of it has been invented, so ground outside the detailed area looks soft up close.</p>
             <dl>
-              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC</dd>
+              <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'}</dd>
               <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek</dd>
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri</dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground.</dd>

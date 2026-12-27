@@ -1,7 +1,8 @@
-// Takes the small pictures of places that Explore shows, from the map itself. Usage: node scripts/places.mjs <url> <folder>
+// Takes the small pictures of places that Explore shows, from the map itself. Usage: node scripts/places.mjs <url> <folder> [name,name]
 import { writeFile } from 'node:fs/promises'
 import puppeteer from 'puppeteer-core'
-const [url, out] = process.argv.slice(2)
+import { still } from './still.mjs'
+const [url, out, only] = process.argv.slice(2)
 /** Longitude, latitude, metres away, tilt, heading. Positions are those in src/places.ts and src/explore/places.json. */
 const views = {
   'site-EM-16': [-167.97, 39.89, 80000, 40, 0], 'site-AP-1': [-157.9, 39.8, 80000, 40, 0], 'site-AP-9': [-156.65, 40.02, 80000, 40, 0], 'site-PM-1': [163.95, 35.23, 80000, 40, 0],
@@ -12,6 +13,7 @@ const views = {
 const made = []
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage()
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport({ width: 960, height: 700 })
 const calm = async () => { await page.evaluate(() => { window.q = 0 }); await page.waitForFunction(() => { window.q = window.mars?.idle ? window.q + 1 : 0; return window.q > 14 }, { timeout: 40000, polling: 80 }) }
@@ -21,7 +23,7 @@ const open = async () => {
   await page.evaluate(() => { window.same = true })
 }
 await open()
-for (const [name, [lon, lat, range, tilt, heading]] of Object.entries(views)) {
+for (const [name, [lon, lat, range, tilt, heading]] of Object.entries(views).filter(([k]) => !only || only.split(',').includes(k))) {
   for (let tries = 0; ; tries++) {
     if (tries > 4) throw new Error(`${name} never came out`)
     try {

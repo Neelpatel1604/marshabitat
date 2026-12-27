@@ -12,7 +12,7 @@ import { readModel, type Piece } from './models/library'
 import type { Shown } from './PlanView'
 import { corners, course, covers, crossings, inside, lengthOf, nearest, offset, shift, walk, type Profile } from './route'
 
-const FILES = import.meta.glob<string>('./lines/*.{bin,glb}', { query: '?url&no-inline', import: 'default', eager: true })
+const FILES = import.meta.glob<string>('./lines/*.bin', { query: '?url&no-inline', import: 'default', eager: true })
 /** Length of one span, and height of the line above the ground. The Blender script uses the same numbers. */
 const SPAN = { cable: 8, water: 6, gas: 6 }, HIGH = { cable: 1.7, water: 0.95, gas: 0.95 }
 /** How far away each part is still drawn, in metres. Simple versions take over from detailed ones. */
@@ -64,7 +64,19 @@ export class LinkView {
   private wait = { cast: '', since: 0 }
   private bases = ''
 
-  constructor() { this.group.add(this.parts, this.roads, this.thin, this.bold) }
+  /** Where real shadows are drawn: a round column around the sun's target. */
+  private real = { uMid: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uWide: { value: 0 } }
+
+  constructor(private sun: THREE.DirectionalLight) {
+    this.group.add(this.parts, this.roads, this.thin, this.bold)
+    // Painted shadows fade out where real ones are drawn, so that a line never has two.
+    this.shadeMat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.real)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform vec3 uMid, uSun; uniform float uWide;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 q = vAt - uMid; q -= uSun * dot(q, uSun);\ndiffuseColor.a *= uWide > 0.0 ? smoothstep(0.88, 0.97, length(q) / uWide) : 1.0;')
+    }
+  }
 
   private line(width: number) {
     const l = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ linewidth: width, vertexColors: true }))
@@ -76,7 +88,7 @@ export class LinkView {
   private load(k: LinkKind) {
     if (this.models.has(k)) return
     this.models.set(k, null)
-    readModel(FILES[`./lines/${k}.bin`] ?? FILES[`./lines/${k}.glb`], `parts for ${k}`, true).then((m) => {
+    readModel(FILES[`./lines/${k}.bin`], `parts for ${k}`, true).then((m) => {
       this.models.set(k, m)
       this.anchor = null
       this.onChange()
@@ -87,8 +99,10 @@ export class LinkView {
   private build(l: Link, key: string, ground: number[], links: Link[], items: Placed[], paths: Map<string, Spot[]>, height: (s: Spot) => number, planet: Planet, steep: Profile | null): Built {
     const parts: Part[] = [], c = paths.get(l.id)!, first = c[0] ?? { lon: 0, lat: 0 }
     const put = (s: Spot, up: number) => toXYZ(s.lon, s.lat, height(s) + up)
-    const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1) => {
-      const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => f.east[i] * e + f.north[i] * n) as Vec3)).normalize()
+    /** lie tilts a part with the ground along its length. Other parts stand upright. */
+    const add = (name: string, s: Spot, [e, n]: [number, number], up = 0, size = 1, lie = false) => {
+      const l = Math.hypot(e, n), rise = lie ? (height(shift(s, (e / l) * 1.5, (n / l) * 1.5)) - height(shift(s, (-e / l) * 1.5, (-n / l) * 1.5))) / 3 : 0
+      const f = localFrame(s.lon, s.lat), d = new THREE.Vector3(...([0, 1, 2].map((i) => (f.east[i] * e + f.north[i] * n) / l + f.up[i] * rise) as Vec3)).normalize()
       parts.push({ name, at: put(s, up), turn: facing(d, new THREE.Vector3(...f.up)), stretch: 1, size })
     }
     let road: THREE.Mesh | null = null, shade: THREE.Mesh | null = null
@@ -101,7 +115,7 @@ export class LinkView {
       })
       walk(c, 11).forEach(({ at, dir: [e, n] }, i) => {
         const q = (hash(i + l.n * 50) < 0.5 ? -1 : 1) * (4.75 + hash(i + 9) * 0.5), s = shift(at, n * q, -e * q), a = hash(i + 3) < 0.5 ? 1 : -1
-        if (clear(s)) add('rocks', s, [e * a, n * a], 0.1, 0.7 + hash(i + 5) * 0.8)
+        if (clear(s)) add('rocks', s, [e * a, n * a], 0.04, 0.7 + hash(i + 5) * 0.8, true)
       })
     } else if (c.length > 1) {
       const kind = l.kind, H = HIGH[kind], under = crossings(c, others), total = lengthOf(c)
@@ -229,7 +243,7 @@ export class LinkView {
   update(planet: Planet, eye: Vec3, sky: Sky | null, altitude: number, items: Placed[], shown: Shown[], links: Link[], steep: (l: Link) => Profile | null | undefined, selected: string | null, draft: Draft | null) {
     for (const k of LINK_KINDS) if (links.some((l) => l.kind === k) || draft?.kind === k) this.load(k)
     // Building sites are levelled, and lines climb their soft edges.
-    const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship' && s.p.kind !== 'reactor')
+    const sites = shown.filter((s) => CATALOG[s.p.kind].foot && !CATALOG[s.p.kind].parts && s.p.kind !== 'starship')
     const height = (s: Spot) => {
       let h = planet.groundAt(s.lon, s.lat)?.height ?? 0
       for (const { p, h: base } of sites) {
@@ -251,6 +265,10 @@ export class LinkView {
     const paths = new Map(links.map((l) => [l.id, course(l, items)]))
     const roads = links.filter((l) => l.kind === 'road').map((l) => JSON.stringify(paths.get(l.id))).join()
     let changed = false, late = false
+    const { position, target, shadow, castShadow } = this.sun
+    this.real.uMid.value.copy(target.position)
+    this.real.uSun.value.copy(position).sub(target.position).normalize()
+    this.real.uWide.value = castShadow ? shadow.camera.right : 0
     this.shadeMat.visible = this.aim(sky, links.length ? paths.get(links[0].id)![0] : undefined)
     const cast = this.cast.join()
     const live = new Set<string>()
@@ -291,7 +309,7 @@ export class LinkView {
     if (draft) {
       const { marks } = planet, ring = (s: Spot, r: number) => {
         const i = marks.uRings.value
-        if (i >= 8) return
+        if (i >= 32) return
         const p = toXYZ(s.lon, s.lat, height(s))
         marks.uRing.value[i].set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2], r)
         marks.uRings.value = i + 1

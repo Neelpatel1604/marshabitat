@@ -1,5 +1,6 @@
 /** Past rovers and landers: where they stood, and the pictures they took there. Built by pipeline/build_missions.py. */
 import { parsePack } from '../mars/packs'
+import { TILES } from '../tiles'
 
 export interface Mission {
   id: string; name: string; kind: 'rover' | 'lander' | 'helicopter'
@@ -60,7 +61,7 @@ let groups: Promise<Record<string, string>> | null = null
 function groupOf(file: string): Promise<string> | string {
   if (import.meta.env.VITE_BUNDLED !== '1') return file
   if (!groups) {
-    groups = fetch('./tiles/missions.json').then((r) => { if (!r.ok) throw new Error(`missions.json: ${r.status}`); return r.json() })
+    groups = fetch(`${TILES}/missions.json`).then((r) => { if (!r.ok) throw new Error(`missions.json: ${r.status}`); return r.json() })
     groups.catch(() => { groups = null })
   }
   return groups.then((g) => g[file] ?? file)
@@ -73,7 +74,7 @@ export async function pictureUrl(file: string, at: string | number) {
   const pack = await groupOf(file)
   let p = packs.get(pack)
   if (!p) {
-    p = fetch(`./tiles/missions/${pack}.bin`).then((r) => { if (!r.ok) throw new Error(`${pack}: ${r.status}`); return r.arrayBuffer() }).then(parsePack)
+    p = fetch(`${TILES}/missions/${pack}.bin`).then((r) => { if (!r.ok) throw new Error(`${pack}: ${r.status}`); return r.arrayBuffer() }).then(parsePack)
     p.catch(() => packs.delete(pack))
     packs.set(pack, p)
     if (packs.size > 10) packs.delete(packs.keys().next().value!)

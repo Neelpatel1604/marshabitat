@@ -4,6 +4,7 @@ import { cargo, fleet, MAX_CREW, shipName, tonnes, town, WINDOWS, type Stage } f
 import { START } from '../plan/settings'
 import type { Safety } from '../plan/safety'
 import { usePlan } from '../plan/store'
+import { Icon } from './Icons'
 
 const whole = (v: number) => Math.round(v).toLocaleString('en')
 const short = (v: number) => v.toLocaleString('en', { maximumFractionDigits: v < 10 ? 1 : 0 })
@@ -111,7 +112,7 @@ export function GrowthPanel({ stages, lat, safe, onSafety, onClose }: { stages: 
   const { view, look } = usePlan(), s = view === null ? null : stages[view]
   return (
     <section className="card supply growth" aria-label="Growth over time">
-      <div className="top"><h2>Growth over time</h2><button className="x" onClick={onClose} aria-label="Close growth">×</button></div>
+      <div className="top"><h2>Growth over time</h2><button className="x" onClick={onClose} aria-label="Close growth"><Icon name="close" /></button></div>
       <div className="chips years" role="group" aria-label="Launch window">
         <button className={view === null ? 'on' : ''} aria-pressed={view === null} onClick={() => look(null)}>Whole plan</button>
         {WINDOWS.map((w, i) => <button key={w.year} className={view === i ? 'on' : ''} aria-pressed={view === i} onClick={() => look(i)}>{w.year}</button>)}

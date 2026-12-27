@@ -16,7 +16,7 @@
 
 ## Left for later
 
-- [ ] Planet heights every 200 m instead of 1.9 km. Needs an 11.4 GB download
+- [x] Planet heights every 163 m instead of 1.9 km, streamed as you move ([step 10](step-10-clear-ground.md))
 - [ ] Detailed ground at the other candidate sites
 - [ ] Speed check on a real phone
 - [ ] Check Esri's terms for the 5 m photos before any public launch

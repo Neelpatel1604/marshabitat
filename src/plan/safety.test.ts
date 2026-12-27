@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Kind } from './catalog'
 import { example } from './example'
 import { cargo, FIRST_CARGO, firstCargo, moveCrew, soil, stages, WINDOWS } from './growth'
-import { dose, safety, underSoil, type Check } from './safety'
-import { START, type Settings } from './settings'
+import { dose, DOSE_ONLY, safety, underSoil, withDose, type Check } from './safety'
+import { SETTING_KEYS, SETTINGS, START, type Settings } from './settings'
 import { WINDOW } from './supply'
 
 type Base = ReturnType<typeof example>
@@ -30,6 +30,21 @@ describe('radiation', () => {
     expect(dose({ ...START, limit: 100 }).longest).toBe(null)
   })
   it('makes deeper soil cost more digging', () => { expect(soil('habitat', { cover: 3 }) - soil('habitat', { cover: 1 })).toBeCloseTo(450); expect(soil('well', { cover: 3 })).toBe(soil('well')) })
+})
+
+describe('changing only the trip', () => {
+  it('gives the same answers as working everything out again', () => {
+    const values = { stay: 30, shelter: 24, space: 0.5, ground: 0.2, limit: 1500 }, b = without('well', 1), first = run(b)
+    for (const k of DOSE_ONLY) { const set = { [k]: values[k as keyof typeof values] }; expect(withDose(first, { ...START, ...set })).toEqual(run(b, set)) }
+  })
+})
+
+describe('sums kept from before', () => {
+  it('are never used after a setting that changes them', () => {
+    // Each answer is worked out twice: after other settings on the same plan, and on a fresh copy.
+    const b = example()
+    for (const k of SETTING_KEYS) for (const v of [SETTINGS[k].min, SETTINGS[k].max]) expect(run(b, { [k]: v }), `${k} ${v}`).toEqual(run(example(), { [k]: v }))
+  })
 })
 
 describe('the example base', () => {

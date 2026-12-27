@@ -1,10 +1,12 @@
 // Checks the launch windows, ships and growth panel. Usage: node scripts/growth.mjs <url> [laptop|phone]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop'] = process.argv.slice(2), phone = size === 'phone'
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
 await page.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1360, height: 820 })
 page.on('pageerror', (e) => errors.push(e.message))
@@ -38,7 +40,7 @@ check('the ship shows its cargo', /Ship 1 \| 56 of 100 tonnes/.test(t), t.match(
 await send('Habitat 1', 'New ship in 2031'); 
 check('moving the habitat to a later ship is saved', (await saved()).ships.length === 3)
 await press('2031'); t = await text()
-check('people landing with their home get a warning', /Not safe for 4 people to land/.test(t) && /Room\. Space for 0 of 4/.test(t), t.slice(0, 300))
+check('people landing with their home get a warning', /Not safe for 4 people to land/.test(t) && /Room\. Beds for 0\. The crew is 4/.test(t), t.slice(0, 300))
 await press('2028'); await press('Close growth'); await calm()
 check('the plan card counts what has landed', /2028 ships.*7 of 8 objects are there/.test(await text()))
 check('what comes later is a faint name with its year', (await page.$$eval('.pins .later', (l) => l.map((e) => e.textContent).join())) === 'Habitat 1 · 2031')

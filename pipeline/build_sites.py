@@ -264,7 +264,9 @@ def dem(name, g):
                     q = d.read(1, window=((r0 + i * n, r0 + (i + k) * n), (c0, c0 + w * n))).astype(np.float32)
                     q[(q == bad) | (q < -20000) | (q > 30000)] = np.nan
                     parts.append(q.reshape(k, n, w, n).mean((1, 3)))
-                np.save(f, np.concatenate(parts))
+                part = f.with_suffix(".tmp.npy")
+                np.save(part, np.concatenate(parts))
+                part.replace(f)
             v = np.load(f)
             o = nd.map_coordinates(v, [(r[hit] - r0 + .5) / n - .5, (c[hit] - c0 + .5) / n - .5], order=1, mode="nearest", output=np.float32)
             out[hit] = o
@@ -369,7 +371,7 @@ def build(site):
     for kind, blobs in (("gray", gray), ("detail", detail), ("height", hi)):
         if blobs is not None:
             write_pack(CACHE / "built" / f"{site}-{kind}.bin", blobs)
-    (CACHE / "built" / f"{site}.json").write_text(json.dumps({"id": site, "box": [round(float(b), 5) for b in box], "max": FINE}))
+    write_text(CACHE / "built" / f"{site}.json", json.dumps({"id": site, "box": [round(float(b), 5) for b in box], "max": FINE}))
 
 
 def join():
@@ -377,16 +379,16 @@ def join():
     man = {"zones": [json.loads(f.read_text()) for f in sorted((CACHE / "built").glob("*.json"))]}
     for kind, bands in (("height", HEIGHTS), ("gray", GRAY), ("detail", DETAIL)):
         packs = defaultdict(dict)
-        for f in sorted((CACHE / "built").glob(f"*-{kind}.bin")):
+        for z in man["zones"]:
+            f = CACHE / "built" / f"{z['id']}-{kind}.bin"
+            if not whole_pack(f):
+                raise SystemExit(f"{f} is missing or cut off, build that site first")
             for key, b, extra in read_pack(f):
                 packs[pack_name(bands, *map(int, key.split("/")))][key] = (b, extra)
-        for old in (OUT / "sites" / kind).glob("*.bin"):
-            old.unlink()
-        for name, blobs in packs.items():
-            write_pack(OUT / "sites" / kind / f"{name}.bin", blobs)
+        swap(f"sites/{kind}", write_new(f"sites/{kind}", packs.items()))
         man[kind] = {"bands": bands, "packs": sorted(packs)}
         print(kind, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / "sites" / kind).glob("*.bin")) / 1e6, 1))
-    (OUT / "sites.json").write_text(json.dumps(man))
+    write_text(OUT / "sites.json", json.dumps(man))
 
 
 if __name__ == "__main__":

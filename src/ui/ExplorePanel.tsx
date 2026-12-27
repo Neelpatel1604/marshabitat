@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEPTHS, loadIce, words, type IceMap } from '../mars/ice'
 import type { Sources } from '../mars/sources'
 import { FAMOUS, GROUPS, readPosition, search, short, sites, type Group, type Item, type Places } from '../explore/places'
@@ -61,7 +61,7 @@ const mission = (m: Mission): Item => ({ id: m.id, kind: 'mission', name: m.name
 
 /** The home of everything on the map: things to find, and what the map shows. */
 export function ExplorePanel(p: Props) {
-  const ex = useExplore(), { all, mission: chosen, failed: noMissions, load } = useMissions()
+  const ex = useExplore(), { all, mission: chosen, stop, failed: noMissions, load } = useMissions()
   const page = ex.pages[ex.pages.length - 1], failed = ex.failed || noMissions
   const body = chosen ? <MissionsPanel online={p.src.streaming} onStop={p.onStop} onClose={p.onClose} />
     : page.at !== 'home' ? <PageOf page={page} {...p} />
@@ -80,10 +80,14 @@ export function ExplorePanel(p: Props) {
           </div>
         </div>
       )
+  // Going deeper starts at the top, so that a picture is never out of sight. Going back returns to where the list was.
+  const box = useRef<HTMLDivElement>(null), kept = useRef<number[]>([]), was = useRef(0)
+  const depth = ex.pages.length + (chosen ? 1 : 0) + (stop !== null ? 1 : 0), shown = `${depth} ${chosen?.id} ${stop} ${ex.tab}`
+  useLayoutEffect(() => { if (depth >= was.current) kept.current[depth] = 0; was.current = depth; box.current!.scrollTop = kept.current[depth] ?? 0 }, [depth, shown])
   return (
     <section className={ex.small ? 'explore small' : 'explore'} aria-label="Explore Mars">
       <button className="fold" onClick={() => ex.set({ small: !ex.small })} aria-expanded={!ex.small}><Icon name={ex.small ? 'up' : 'down'} />{ex.small ? 'Show the list' : 'Show more map'}</button>
-      <div className="scroll" key={chosen ? chosen.id : `${ex.pages.length}${ex.tab}`}>{body}</div>
+      <div className="scroll" ref={box} key={`${ex.pages.length} ${chosen?.id} ${stop !== null} ${ex.tab}`} onScroll={(e) => { kept.current[depth] = e.currentTarget.scrollTop }}>{body}</div>
     </section>
   )
 }

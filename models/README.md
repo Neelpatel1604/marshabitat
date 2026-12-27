@@ -53,7 +53,7 @@ All full versions together stay under 45 MB. The phone holds only mid, far and t
 
 ## Roads, cables and pipes
 
-`src/plan/LinkView.ts` first looks for `src/plan/lines/<kind>.bin`, then for the old `<kind>.glb`. Write the packed file with `kit.write(path, [("span", corners), ("span_lo", corners), ...])`, where corners comes from `kit.gather(floor, reach)`. The names of the parts stay the same.
+`src/plan/LinkView.ts` reads `src/plan/lines/<kind>.bin`. Write it with `kit.write(path, [("span", corners), ("span_lo", corners), ...])`, where corners comes from `kit.gather(floor, reach)`. The names of the parts stay the same.
 
 ## Still to do
 

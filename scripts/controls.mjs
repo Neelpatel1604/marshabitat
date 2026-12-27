@@ -1,5 +1,6 @@
 // Checks the controls. Usage: node scripts/controls.mjs <url>
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const url = process.argv[2]
 // Each check gets its own browser, because Chrome pauses pages in background tabs.
 const browsers = []
@@ -15,6 +16,7 @@ let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', name, info) }
 const open = async (viewport, offline = false) => {
   const page = await (await launch()).newPage()
+  await still(page)
   await page.setViewport(viewport)
   await page.evaluateOnNewDocument(() => localStorage.setItem('mars-hint', '1'))
   const errors = []

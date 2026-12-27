@@ -1,11 +1,13 @@
 // Checks Explore: that it is easy to find, search, markers, layers, keyboard and fit. Usage: node scripts/explore.mjs <url> [laptop|phone|small] [picture folder]
 import puppeteer from 'puppeteer-core'
+import { still } from './still.mjs'
 const [url, size = 'laptop', shot] = process.argv.slice(2), phone = size !== 'laptop'
 const [width, height] = { laptop: [1360, 820], phone: [390, 844], small: [360, 640] }[size]
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 let bad = 0
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', `${size}: ${name}`, ok ? '' : info) }
 const page = await browser.newPage(), errors = []
+await still(page)
 await page.setViewport({ width, height, ...(phone && { deviceScaleFactor: 2, isMobile: true, hasTouch: true }) })
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error' && /shader|webgl|react/i.test(m.text())) errors.push(m.text().slice(0, 300)) })
@@ -28,6 +30,13 @@ const faults = () => page.evaluate(() => {
     const r = b.getBoundingClientRect()
     if (b.type !== 'checkbox' && (r.height < 43.5 || r.width < 43.5)) out.push(`small: ${b.ariaLabel ?? b.textContent} ${Math.round(r.width)}x${Math.round(r.height)}`)
     if (b.scrollWidth > b.clientWidth + 1 && !b.closest('.markers, .marks, .pins')) out.push(`cut: ${b.textContent}`)
+  }
+  // The words in the bottom bar: none cut short, and none on top of the link beside them.
+  const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, link = document.querySelector('.credit')
+  if (link && on(link)) for (const e of [...document.querySelectorAll('.reading :is(strong, span)')].filter((e) => e.textContent && on(e))) {
+    const a = words(e), b = words(link)
+    if (e.scrollWidth > e.clientWidth + 1 || a.right > e.closest('.reading').getBoundingClientRect().right + 1) out.push(`cut: ${e.textContent}`)
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom - 3 && b.top < a.bottom - 3) out.push(`${e.textContent} runs into the link`)
   }
   if (document.documentElement.scrollWidth > innerWidth) out.push('page is too wide')
   return out

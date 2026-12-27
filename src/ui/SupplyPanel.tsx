@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FACTS, SETTING_KEYS, SETTINGS, START, type SettingKey } from '../plan/settings'
 import { usePlan } from '../plan/store'
 import { report, WEATHERS, type Supply } from '../plan/supply'
+import { Icon } from './Icons'
 
 const SEASON = { year: 'Average day', winter: 'Midwinter', storm: 'Dust storm' }
 const whole = (v: number) => Math.round(v).toLocaleString('en')
@@ -25,7 +26,7 @@ function Numbers({ onBack }: { onBack: () => void }) {
   const { settings, resetSettings } = usePlan(), changed = Object.keys(settings).length > 0
   return (
     <section className="card supply" aria-label="Numbers and sources">
-      <div className="top"><h2>Numbers and sources</h2><button className="x" onClick={onBack} aria-label="Close numbers">×</button></div>
+      <div className="top"><h2>Numbers and sources</h2><button className="x" onClick={onBack} aria-label="Close numbers"><Icon name="close" /></button></div>
       <p className="soft">Move a slider to try a different value. Your changes are saved with the plan.</p>
       <div className="row"><button onClick={onBack}>Back to the check</button><button onClick={resetSettings} disabled={!changed}>Reset all</button></div>
       <ul className="numbers">
@@ -46,7 +47,7 @@ export function SupplyPanel({ supply, year, waiting, onClose }: { supply: Supply
   const top = Math.max(1, ...WEATHERS.flatMap((w) => [supply.power[w].made, supply.power[w].need]))
   return (
     <section className="card supply" aria-label="Supply check">
-      <div className="top"><h2>{waiting ? 'Ready for the next' : 'Supplies for'} {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check">×</button></div>
+      <div className="top"><h2>{waiting ? 'Ready for the next' : 'Supplies for'} {supply.crew} {supply.crew === 1 ? 'person' : 'people'}</h2><button className="x" onClick={onClose} aria-label="Close supply check"><Icon name="close" /></button></div>
       {year && <p className="soft">Counts what is finished before the ships after {year} land.</p>}
       <p role="status" className={short ? 'bad' : 'fine'}>{short ? `${short} of ${lines.length} fall short.` : 'This base has enough of everything we check.'}</p>
       <ul className="checks">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { compass, lookingAt, pictureUrl, type Picture, type Stop } from '../missions/missions'
+import { Icon } from './Icons'
 
 // Archive formats can't be shown by a browser, and mars.nasa.gov limits how often it may be asked: those stay links.
 const shows = /^https:\/\/(?!mars\.nasa\.gov\/).*\.(jpe?g|png|webp)$/i
@@ -57,11 +58,11 @@ export function PhotoViewer({ stop, at, online, onAt, onClose }: { stop: Stop; a
           : url && <img key={url} src={url} alt={p.caption ?? caption(p)} draggable={false} onError={fail} onLoad={() => { const b = box.current; if (b && wide) { b.scrollLeft = (b.scrollWidth - b.clientWidth) / 2; read() } }} />}
       </div>
       {wide && <p className="facing" aria-live="off">{p.az ? `Looking ${compass(lookingAt(p.az, turn))}` : 'Drag sideways to look around'}</p>}
-      <button className="x" onClick={onClose} aria-label="Close picture" autoFocus>×</button>
+      <button className="x" onClick={onClose} aria-label="Close picture" autoFocus><Icon name="close" /></button>
       <div className="under">
         <h2>{caption(p)}</h2>
         {p.caption && <p>{p.caption}</p>}
-        <p className="soft">{[stop.name, p.sol !== null && `Mars day ${p.sol.toLocaleString('en')}`, p.date, p.title && p.camera, p.credit].filter(Boolean).join(' · ')}</p>
+        <p className="soft">{[stop.name, p.sol !== null && `Mars day ${p.sol.toLocaleString('en')}`, p.date, p.title && p.camera, p.credit].filter(Boolean).join(', ')}</p>
         <div className="row">
           {many && <><button onClick={() => go(-1)}>Previous picture</button><button onClick={() => go(1)}>Next picture</button></>}
           <a href={p.page ?? p.url} target="_blank" rel="noreferrer">Full size at NASA</a>

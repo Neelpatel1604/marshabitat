@@ -6,7 +6,7 @@ coolers clean and chill the gases, and two small tanks hold the liquids. A pipe 
 """
 from kit import *
 from objects.shared import saddle
-from objects.works import band, beacon, beam, bollard, cooler, exchanger, foot, girder, lagged, manway, motor, nozzle, post, pump, sensor, shoe, tray
+from objects.works import band, beacon, beam, bollard, cooler, exchanger, foot, girder, lagged, manway, motor, nozzle, post, pump, sensor, shoe, tray, lean, trim
 
 VIEWS = [("whole", (0, 0, 2.6), (.35, 1, .42), 50), ("back", (0, 0, 2.6), (-.4, -1, .4), 48), ("columns", (1.5, -4.6, 4.5), (.5, 1, .25), 19), ("intake", (-9.2, -6, 2.4), (-.4, 1, .45), 14), ("cells", (11.6, -5, 1.6), (.35, 1, .45), 12),
          ("compressors", (-9.5, 8.9, 1.2), (.25, 1, .38), 11), ("coolers", (5, 5, 2), (.5, 1, .35), 15), ("store", (13, 4, 3), (.6, 1, .2), 14), ("rack", (-3, -2, 3.6), (-.6, .8, .35), 12)]
@@ -15,7 +15,7 @@ G = .25
 CLAD = (.72, .72, .71)
 
 
-def clad(): return look("Cladding", CLAD, "foil")
+def clad(): return look("Cladding", CLAD, "metal")
 def orange(): return look("Orange cable", (.55, .16, .02), "rubber")
 def bake(): return look("Heated steel", (.44, .37, .32), "metal")
 
@@ -39,6 +39,18 @@ def intake(x, k):
             bolt_row((x + s * 1.432, y + q - .42, .95), (x + s * 1.432, y + q + .42, .95), (s, 0, 0), 4, .010)
             bolt_row((x + s * 1.432, y + q - .42, 3.52), (x + s * 1.432, y + q + .42, 3.52), (s, 0, 0), 4, .010)
     f = y + 1.64
+    b = y - 1.63                            # the back: stiff ribs, a service door, a vent and a drain
+    for q in (-.62, .62):
+        box("Back rib", (x + q, b - .02, 2.24), (.07, .05, 2.76), pale(), .004)
+    for z in (1.02, 2.62, 3.46):
+        box("Back rib", (x, b - .015, z), (2.74, .04, .07), pale(), .004)
+    box("Back door", (x + 1.01, b - .02, 1.80), (.64, .05, 1.40), pale(), .008)
+    handle((x + .80, b - .045, 1.80), (0, -1, 0), .20, (0, 0, 1), steel(), .012, .05)
+    for z in (1.3, 2.3):
+        tube("Hinge", (x + 1.33, b - .05, z - .06), (x + 1.33, b - .05, z + .06), .018, iron(), 8)
+    decal((x + 1.01, b - .046, 2.22), (0, -1, 0), "danger", .20)
+    louvre((x, b - .01, 1.80), (1.02, 1.24), 9, (0, -1, 0), m)
+    pipe([(x - 1.0, b + .02, 1.25), (x - 1.0, b - .12, 1.25), (x - 1.0, b - .12, .42)], .03, steel(), 8)
     # Filters: folded cloth in six frames, half hidden by slats.
     for i in range(3):
         for j in range(2):
@@ -104,7 +116,7 @@ def column(x, y, h, r, hot, name):
             beam(c + u * r + Vector((0, 0, z)), c + u * r + Vector((0, 0, z + .62)), .03, .008, steel(), 0)
     if hot:                                 # bare hot part with heating coils
         a, b = (z0 - .3 + r * .5 + (h - z0 + .3 - r) * q for q in hot)
-        k = int((b - a) / .11)
+        k = int((b - a) / .13)
         pts = [(x + (r + .02) * math.cos(TAU * i / 20), y + (r + .02) * math.sin(TAU * i / 20), a + .05 + (b - a - .1) * i / (20 * k)) for i in range(20 * k + 1)] if Q.level == 0 else []
         if pts:
             sweep(pts, .018, look("Copper", (.62, .32, .18), "metal"), 6)
@@ -183,7 +195,7 @@ def splitter(x, k):
         for a in range(8):
             t = TAU * (a + .5) / 8
             p = Vector((x + .775 * math.cos(t), y + s * .09, 1.50 + .775 * math.sin(t)))
-            along(p, p + Vector((0, s, 0)), [(0, .075), (.02, .075), (.022, .052), (.05, .052), (.052, .058), (.10, .058), (.10, .030), (.17, .030), (.172, 0)], [iron()], 12, angle=25)
+            along(p, p + Vector((0, s, 0)), [(0, .075), (.02, .075), (.02, .056), (.10, .056), (.10, .030), (.17, .030), (.17, 0)], [iron()], 12, angle=25)
         for a, b in ((-.3, .3), (.3, .3), (-.3, -.3), (.3, -.3)):
             nozzle((x + a, y + s * .07, 1.50 + b), (0, s, 0), .055, .16)
     for a in range(8):
@@ -252,7 +264,7 @@ def rack():
             along((e, y, h), (e + s * .06, y, h), [(0, r * 1.7), (.05, r * 1.7), (.06, 0)], [steel()], 18)
             bolts((e + s * .03, y, h), (1, 0, 0), r * 1.4, 8, max(.009, r * .12), .05, iron())
         for x in range(-14, 16, 4):
-            box("Pipe shoe", (x, y, z), (.22, r * 1.5, .05), iron(), .003)
+            box("Pipe shoe", (x, y, z), (.22, r * 1.5, .05), iron(), 0)
             if Q.level == 0 and not wrap:
                 sweep([(x, y + (r + .01) * math.cos(t), h + (r + .01) * math.sin(t)) for t in np.linspace(-.3, math.pi + .3, 9)], .008, steel(), 5)
         if not wrap:
@@ -261,7 +273,7 @@ def rack():
     tray((-14.4, -1.55, 4.88), (14.4, -1.55, 4.88), .5, 9, 21)
     tray((-14.4, -2.5, 4.88), (14.4, -2.5, 4.88), .34, 5, 22)
     for x in (-11, -3, 5, 13):
-        box("Rack lamp", (x, -.84, 3.36), (.6, .09, .08), lamp(), .01)
+        box("Rack lamp", (x, -.86, 3.41), (.6, .09, .08), lamp(), .01)
 
 
 def compressor(x, y, k):
@@ -271,7 +283,7 @@ def compressor(x, y, k):
     for s in (-1, 1):
         beam((-2.2, s * .80, .12), (2.2, s * .80, .12), .10, .24, grey())
         for q in (-1.7, 1.7):
-            lathe("Lifting eye", [(.03, -.01), (.05, 0), (.03, .01), (.018, 0), (.03, -.01)], [steel()], 12).matrix_world = Matrix.Translation((q, s * .86, .27)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+            lathe("Lifting eye", [(.03, -.01), (.05, 0), (.03, .01), (.018, 0), (.03, -.01)], [steel()], 8).matrix_world = Matrix.Translation((q, s * .86, .27)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
     motor((-.75, 0, .80), (-2.05, 0, .80), .40, look("Motor blue", (.05, .12, .20)))
     for q in (-1.05, -1.75):
         box("Motor foot", (q, 0, .30), (.18, .7, .22), grey(), .01)
@@ -366,13 +378,13 @@ def store():
         lagged([(13.0, y, 1.0), (13.0, y, .62), (11.4, y, .62), (11.4, y, 1.0)], .09, silver())
         valve(12.0, y, .62, .08, m, (1, 0, 0))
         lagged([(11.4, y, 1.0), (11.4, y, 2.9), (11.4, .6, 2.9), (11.4 , -1.08 if y < 4 else -1.62, 2.9), (11.4, -1.08 if y < 4 else -1.62, 3.75)] if y < 4 else [(11.4, y, 1.0), (11.4, y, 3.2), (11.05, y, 3.2), (11.05, -1.62, 3.2), (11.05, -1.62, 3.75)], .075, silver(), .18)
-    walkway((14.62, 4.0, 4.55), (.85, 6.2), 0, "ewns", yellow())
+    walkway((14.74, 4.0, 4.55), (.85, 6.2), 0, "ewns", yellow())
     for y in (1.4, 4.0, 6.6):
-        beam((14.62, y, G), (14.62, y, 4.45), .12, .12, yellow())
-        foot(14.62, y, G, yellow(), .3)
+        beam((14.74, y, G), (14.74, y, 4.45), .12, .12, yellow())
+        foot(14.74, y, G, yellow(), .3)
     for a, b in ((1.4, 4.0), (4.0, 6.6)):
-        beam((14.62, a, .5), (14.62, b, 4.3), .05, .05, yellow(), .003)
-    ladder((14.62, 7.30, G + .05), 4.3, (0, 1), cage=True)
+        beam((14.74, a, .5), (14.74, b, 4.3), .05, .05, yellow(), .003)
+    ladder((14.74, 7.30, G + .05), 4.3, (0, 1), cage=True)
 
 
 def vent():
@@ -395,6 +407,7 @@ def vent():
 
 
 def fuel():
+    lean(.007)
     mound(34, 24, .25, 14, tracks=[(-3.0, 11.5, -2.2, 1.5), (-3, 9.8, 9.6, 10)])
     for k in range(3):
         intake(-12.6 + k * 3.4, k)
@@ -405,6 +418,7 @@ def fuel():
         splitter(9.1 + k * 2.75, k)
     rack()
     chillers()
+    store()
     for k, x in enumerate((-12.4, -7.2)):
         compressor(x, 8.7, k)
     cooler((4.75, 5.0, 1.02), (7.5, 5.0, 3.1), 7)
@@ -431,3 +445,4 @@ def fuel():
     crate((-3.6, 1.2, G), (1.2, .9, .8), look("Tool box", (.40, .06, .03)), .1, "TOOLS")
     light_mast((-15.6, 10.4, G), 7, (.6, -.8))
     light_mast((13.6, 10.6, G), 7, (-.3, -1))
+    trim()

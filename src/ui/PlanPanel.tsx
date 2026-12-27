@@ -80,7 +80,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
           {s && <><br />Climbs up to {s.climb.toFixed(1)}°, leans up to {s.tilt.toFixed(1)}°</>}</p>
         <p className="soft">{info.note}</p>
         <Problems list={warnings.get(line.id) ?? []} fine="No problems found here." />
-        <div className="row"><button onClick={() => goToLink(line)}>See all of it</button><button onClick={() => remove(line.id)}>Delete</button></div>
+        <div className="row acts"><button onClick={() => goToLink(line)}>See all of it</button><button onClick={() => remove(line.id)}>Delete</button></div>
       </section>
     )
   }
@@ -94,7 +94,7 @@ export function PlanPanel({ warnings, high, goTo, goToLink, steep, short, safe, 
         {one.kind !== 'pad' && one.kind !== 'starship' && <p>Mass: {tonnes(one.kind, { ...START, ...settings }).toLocaleString('en', { maximumFractionDigits: 1 })} tonnes.</p>}
         <ShipPicker p={one} label={one.kind === 'pad' ? 'Built after' : 'Comes on'} />
         <Problems list={warnings.get(one.id) ?? []} fine="No problems found here." />
-        <div className="row">
+        <div className="row acts">
           <button onClick={() => goTo(one)}>Look closer</button>
           <button onClick={() => pick({ move: one.id })}>Move</button>
           <button onClick={() => turn(one.id, -15)} aria-label="Turn left">↺</button>

@@ -4,6 +4,7 @@ import type { SettingKey } from '../plan/settings'
 import type { Safety } from '../plan/safety'
 import { usePlan } from '../plan/store'
 import { Slider } from './SupplyPanel'
+import { Icon } from './Icons'
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const TRIP: SettingKey[] = ['flight', 'stay', 'cover', 'shelter', 'limit']
@@ -41,7 +42,7 @@ export function SafetyPanel({ safe, view, onClose }: { safe: Safety; view: numbe
   const list = [...bad, ...shown.checks.filter((c) => c.ok)]
   return (
     <section className="card supply" aria-label="Safety check">
-      <div className="top"><h2>Safe to send people?</h2><button className="x" onClick={onClose} aria-label="Close safety check">×</button></div>
+      <div className="top"><h2>Safe to send people?</h2><button className="x" onClick={onClose} aria-label="Close safety check"><Icon name="close" /></button></div>
       {crews.length > 1 && <div className="chips years" role="group" aria-label="Crew">{crews.map((c) => <button key={c.window} className={c === one ? 'on' : ''} aria-pressed={c === one} onClick={() => setPicked(c.window)}>{WINDOWS[c.window].year}</button>)}</div>}
       <p role="status" className={bad.length ? 'bad' : 'fine'}>{bad.length ? `Not yet. ${bad.length} of 6 checks ${bad.length === 1 ? 'fails' : 'fail'}` : 'All 6 checks pass'} {one ? `for ${people(shown.crew)} on Mars after the ${year} ships land` : `for ${people(shown.crew)} leaving in ${year}`}.</p>
       <div className="when">

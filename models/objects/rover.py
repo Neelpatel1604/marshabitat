@@ -28,8 +28,10 @@ def wheel(r=RAD, w=WIDE, bars=44, spokes=10, wave=.035):
     rows = 6 if Q.level == 0 else 2
     out = [(h + x, crown(x)) for x in np.linspace(-h + .012 * k, h - .012 * k, rows)]
     prof = [(0, r - t * 1.6), (0, r - t * .4)] + out + [(w, r - t * .4), (w, r - t * 1.6), (w - .02 * k, r - t * 1.6), (w - .025 * k, r - t * .7), (.025 * k, r - t * .7), (.02 * k, r - t * 1.6), (0, r - t * 1.6)]
+    if Q.level:                         # from further away only the outline of the rim counts
+        prof = [(0, r - t * 1.6), (0, r - t * .4), (h, r + .012 * k), (w, r - t * .4), (w, r - t * 1.6), (0, r - t * 1.6)]
     along((-h, 0, 0), (h, 0, 0), prof, [skin], 64)
-    n = bars if Q.level == 0 else bars // 2 if Q.level == 1 else 0
+    n = bars if Q.level == 0 else round(bars * .4) if Q.level == 1 else 0
     v, f = [], []
     steps = 10 if Q.level == 0 else 4
     high, thick = .034 * k, .0065 * k
@@ -56,7 +58,7 @@ def wheel(r=RAD, w=WIDE, bars=44, spokes=10, wave=.035):
             rr = hub * .92 + (r - t * 2.7 - hub * .92) * u
             e = a + .52 * math.sin(u * math.pi * .92) * (1 - u * .25)
             return (x0 + (q - .5) * w * (.34 - .10 * math.sin(u * math.pi)), rr * math.cos(e), rr * math.sin(e))
-        s = sheet("Spoke", flat, 12, 2, look("Spring metal", (.40, .39, .385), "metal"), .008 * k, 70)
+        s = sheet("Spoke", flat, 12 if Q.level == 0 else 8, 2 if Q.level < 2 else 1, look("Spring metal", (.40, .39, .385), "metal"), .008 * k, 70)
         if Q.level == 0:
             for q in (.28, .72):        # bolts through the ring
                 p = Vector(flat(.965, q))
@@ -68,7 +70,9 @@ def wheel(r=RAD, w=WIDE, bars=44, spokes=10, wave=.035):
             q = (-.24 + i * .06) * w
             p += [(q, hub * .86), (q, hub * .98), (q + .025 * w, hub * .98), (q + .025 * w, hub * .86)]
     p += [(.08 * w, hub * .94), (.27 * w, hub * .94), (.28 * w, hub * .90), (.28 * w, hub * .62), (.33 * w, hub * .58), (.35 * w, hub * .50), (.35 * w, hub * .28), (.37 * w, hub * .26), (.37 * w, 0)]
-    along((0, 0, 0), (1, 0, 0), p, [iron(), alu()], 32, lambda j, i: 1 if j >= len(p) - 7 else 0)
+    if Q.level:
+        p = [(-.30 * w, 0), (-.30 * w, hub * .86), (.27 * w, hub * .94), (.28 * w, hub * .62), (.35 * w, hub * .50), (.35 * w, 0)]
+    along((0, 0, 0), (1, 0, 0), p, [iron(), alu()], 32, lambda j, i: 1 if j >= len(p) - (7 if Q.level == 0 else 3) else 0)
     bolts((.28 * w, 0, 0), (1, 0, 0), hub * .76, 10, .013 * k, .010 * k)
     bolts((.35 * w, 0, 0), (1, 0, 0), hub * .39, 6, .009 * k, .007 * k)
 
@@ -80,12 +84,13 @@ def spring(a, b, r, wire, turns, mat):
     s, t = frame(d)
     n = (b - a).length
     along(a, b, [(0, 0), (0, r * .55), (n * .52, r * .55), (n * .54, r * .3), (n, r * .3), (n, 0)], [iron(), steel()], 14, lambda k, i: 1 if k >= 3 else 0)
-    for q in (.08, .92):
+    for q in (.08, .92) if Q.level == 0 else ():
         along(a.lerp(b, q) - d * .012, a.lerp(b, q) + d * .012, [(0, 0), (0, r * 1.15), (.024, r * 1.15), (.024, 0)], [iron()], 18)
     if Q.level < 2:
-        k = turns * (12 if Q.level == 0 else 6)
+        turns = turns if Q.level == 0 else 5
+        k = turns * (12 if Q.level == 0 else 8)
         sweep([a.lerp(b, .1 + .8 * i / k) + (s * math.cos(TAU * i * turns / k) + t * math.sin(TAU * i * turns / k)) * r for i in range(k + 1)], wire, mat, 7)
-    for q in (a, b):
+    for q in (a, b) if Q.level == 0 else ():
         tube("Spring eye", q - s * r * .7, q + s * r * .7, r * .36, steel(), 12)
 
 
@@ -180,7 +185,7 @@ def window(a0, a1, y0, y1, corner=.12):
                 pts.append((ca + ra * math.cos(t), cy + ry * math.sin(t)))
         full = []                       # more points on the straight sides, so that they follow the curve of the body
         for p, q in zip(pts, pts[1:] + pts[:1]):
-            m = max(1, round(math.hypot((q[0] - p[0]) * deg, q[1] - p[1]) / .12))
+            m = max(1, round(math.hypot((q[0] - p[0]) * deg, q[1] - p[1]) / (.12 if Q.level == 0 else .3)))
             full += [(p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m) for i in range(m)]
         return full
     base = loop(0, 0)
@@ -252,7 +257,7 @@ def hatch():
     prism("Hatch gap", door(.015), .06, .072, rubber())
     prism("Hatch", door(-.015), .03, .112, w, .022)
     prism("Hatch rib", door(-.10), .10, .128, p, .010)
-    porthole((0, .10, 1.18), (0, 1, 0), .15)
+    porthole((0, .20, 1.18), (0, 1, 0), .15)
     for z in (.30, .78, 1.22):
         tube("Hinge", (-.60, .10, z - .08), (-.60, .10, z + .08), .028, iron(), 12)
         box("Hinge leaf", (-.51, .118, z), (.17, .018, .08), steel(), .003)
@@ -296,20 +301,24 @@ def running_gear():
         along((1.62, 0, RAD), (2.0, 0, RAD), [(0, 0), (0, .17), (.03, .20), (.16, .20), (.18, .16), (.38, .16), (.38, 0)], [i_], 24)
         bolts((1.655, 0, RAD), (1, 0, 0), .165, 8, .014, .015)
         for z0, x0, d, z1 in ((.80, .80, .36, .60), (1.12, .86, .26, 1.13)):
-            ball((1.70, 0, z1), .055, steel(), 14)
+            if Q.level == 0:
+                ball((1.70, 0, z1), .055, steel(), 14)
             for q in (-1, 1):
-                tube("Arm", (x0, q * d, z0), (1.68, q * .035, z1), .043, g, 12, .034)
-                tube("Arm bush", (x0, q * d - .07, z0), (x0, q * d + .07, z0), .058, i_, 14)
-                box("Arm bracket", (x0 - .05, q * d, z0), (.08, .05, .16), g, .008)
-            tube("Arm web", (x0 + .32, d * .62, z0 + (z1 - z0) * .4), (x0 + .32, -d * .62, z0 + (z1 - z0) * .4), .028, g, 10)
+                tube("Arm", (x0, q * d, z0), (1.68, q * .035, z1), .043, g, 12, .034, caps=Q.level == 0)
+                if Q.level == 0:
+                    tube("Arm bush", (x0, q * d - .07, z0), (x0, q * d + .07, z0), .058, i_, 14)
+                box("Arm bracket", (x0 - .05, q * d, z0), (.08, .05, .16), g, .008 if Q.level == 0 else 0)
+            if Q.level < 2:
+                tube("Arm web", (x0 + .32, d * .62, z0 + (z1 - z0) * .4), (x0 + .32, -d * .62, z0 + (z1 - z0) * .4), .028, g, 10)
         for q in (-1, 1):
             spring((1.42, q * .11, .68), (1.16, q * .15, 1.40), .062, .011, 8, rust())
-        box("Spring mount", (1.14, 0, 1.40), (.18, .46, .10), i_, .02)
+        box("Spring mount", (1.14, 0, 1.40), (.18, .46, .10), i_, .02 if Q.level == 0 else 0)
         tube("Steering rod", (1.0, .17, .94), (1.66, .15, .96), .02, steel(), 10)
-        for p in ((1.0, .17, .94), (1.66, .15, .96)):
+        for p in ((1.0, .17, .94), (1.66, .15, .96)) if Q.level == 0 else ():
             ball(p, .034, i_, 12)
-        tube("Steering motor", (1.0, .05, .94), (1.0, .29, .94), .055, dark(), 16)
-        for q in range(3):              # power and data for the wheel motor, with slack for steering
+        if Q.level < 2:
+            tube("Steering motor", (1.0, .05, .94), (1.0, .29, .94), .055, dark(), 16)
+        for q in range((3, 1, 0)[Q.level]):              # power and data for the wheel motor, with slack for steering
             sweep(curve((.86, -.10 - q * .035, 1.20), (1.30, -.22 - q * .05, 1.48), (1.62, -.26 - q * .03, 1.28), (1.66, -.09 - q * .02, 1.02), 16), .011, (rubber(), look("Orange cable", (.55, .16, .02), "rubber"), rubber())[q], 7)
         # Guard over the wheel, rolled at both edges, held by two stays.
         rr = 1.0
@@ -318,8 +327,8 @@ def running_gear():
             e = max(0, abs(v - .5) * 2 - .9) * 10
             q = rr - .035 * e * e
             return (1.80 + .79 * v, q * math.cos(a), RAD + q * math.sin(a))
-        sheet("Wheel guard", guard, 22, 16, cream(), .014, 60)
-        for a in (55, 125):
+        sheet("Wheel guard", guard, (22, 18, 14)[Q.level], (16, 8, 4)[Q.level], cream(), .014, 60)
+        for a in (55, 125) if Q.level < 2 else ():
             a = math.radians(a)
             p = Vector((1.86, rr * .945 * math.cos(a), RAD + rr * .945 * math.sin(a)))
             tube("Guard stay", (1.50, p.y, p.z + .02), p + Vector((.62, 0, 0)), .017, i_, 8)
@@ -360,7 +369,7 @@ def roof():
             box("Radiator end", (0, s * 1.16, .035), (2.10, .05, .10), p, .008)
             tube("Header pipe", (-1.0, s * 1.07, .055), (1.0, s * 1.07, .055), .026, steel(), 12)
             for y in (-.8, 0, .8):
-                box("Radiator foot", (s * .95, y, -.05), (.09, .09, .09), g, .008)
+                box("Radiator foot", (s * .95, y, -.05), (.09, .09, .09), g, .008 if Q.level == 0 else 0)
         n = 46 if Q.level == 0 else 14 if Q.level == 1 else 0
         for i in range(n):
             box("Radiator fin", (0, -1.0 + 2.0 * i / (n - 1), .042), (2.04, .006 if Q.level == 0 else .02, .062), white(), 0)
@@ -392,7 +401,8 @@ def roof():
     along((.85, .95, 3.70), (.85, .95, 3.78), [(0, .035), (.01, .055), (.06, .055), (.07, .035)], [iron()], 18)
     camera((.85, .97, 3.835), -.1, 0, .95)
     along((-.85, 1.05, 3.54), (-.85, 1.05, 4), [(0, .11), (.02, .11), (.03, .085), (.10, .085), (.105, .09), (.185, .09), (.20, .08), (.21, .04), (.21, 0)], [p, glass()], 28, lambda k, i: 1 if k == 5 else 0)
-    dish((-.80, .52, 3.82), .21, .6, .75)
+    if Q.level < 2:
+        dish((-.80, .52, 3.82), .21, .6, .75)
     box("Dish base", (-.80, .52, 3.57), (.22, .22, .06), g, .01)
     for x in (-1.12, 1.12):
         antenna((x, -2.42, 3.44), .46)
@@ -402,7 +412,8 @@ def roof():
     for s in (-1, 1):
         along((s * .5, -2.52, 3.47), (s * .5, -2.52, 4), [(0, .05), (.02, .055), (.05, .05), (.055, .042), (.10, .040), (.115, .02), (.115, 0)], [dark(), redlamp()], 18, lambda k, i: 1 if k >= 3 else 0)
     decal((0, .58, 3.586), (0, 0, 1), "code1", .55, (0, 1, 0), lift=.004)
-    lathe("Lift eye", [(.03, 0), (.055, .025), (.055, .05), (.03, .075), (.012, .05), (.012, .025), (.03, 0)], [steel()], 18).matrix_world = Matrix.Translation((.45, .32, 3.565))
+    box("Lift plate", (.45, .32, 3.585), (.14, .10, .012), steel(), .003)
+    lathe("Lift eye", [(.038, 0), (.054, .008), (.054, .022), (.038, .030), (.031, .022), (.031, .008), (.038, 0)], [steel()], 20).matrix_world = Matrix.Translation((.435, .32, 3.635)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
 
 
 def rover():
@@ -437,13 +448,16 @@ def rover():
         d = Vector((s, 0, 0))
         at = lambda y, z, o=0.0: Vector((s * (1.572 + o), y, z))
         for y in (-1.12, -.13):
-            porthole(at(y, 2.72, .075), d, .22)
+            porthole(at(y, 2.72, .11), d, .22)
         for y in (.80, -2.10):
             handle(at(y, 2.62), d, .72, (0, 0, 1), yellow(), .017, .085)
-        number(at(.32 if s > 0 else .34, 2.72), d, "07", .27)
-        decal(at(-1.62, 2.98, .008), d, "RESCUE", .12)
-        decal(at(-2.1, 3.02, .008), d, "danger", .13)
-        decal(at(.80, 2.14), d, "suit", .13)
+        def stuck(y, z):                # a spot on the curved side, and the direction it faces
+            a = min((q for q in np.linspace(-30, 60, 181)), key=lambda q: abs(on(q, y).z - z))
+            a = a if s < 0 else 180 - a
+            return on(a, y, .024), normal(a, y)
+        number(*stuck(.53, 2.72), "07", .24)
+        decal(*stuck(-1.66, 3.02), "RESCUE", .12)
+        decal(*stuck(-2.28, 2.98), "danger", .13)
         # Service panel with sockets for air, water and power.
         box("Socket panel", at(-1.12, 2.13, .012), (.05, .74, .36), g, .012)
         for i, (r, m) in enumerate(((.055, blue()), (.055, green()), (.075, red()))):

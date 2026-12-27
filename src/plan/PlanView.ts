@@ -170,7 +170,7 @@ export class PlanView {
       }
       // While placing or editing, show how far other things must stay.
       const rule = focus && p.id !== focusId ? gap(focus, p.kind) : null
-      if (rule && rings < 8 && !padUnder(p, items)) marks.uRing.value[rings++].set(...rel, rule.metres)
+      if (rule && rings < 32 && !padUnder(p, items)) marks.uRing.value[rings++].set(...rel, rule.metres)
     }
     marks.uBars.value = bars
     marks.uRings.value = rings
@@ -245,7 +245,8 @@ export class PlanView {
 
   dispose() {
     this.env.dispose()
-    this.scene.environment = null
+    // A newer view may already have put its own sky here.
+    if (this.scene.environment === this.env.texture) this.scene.environment = null
     this.batches.dispose()
     this.sun.shadow.dispose()
     for (const m of this.models.values()) for (const list of m?.values() ?? []) for (const q of list) q.geometry.dispose()
