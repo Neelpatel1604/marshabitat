@@ -26,6 +26,8 @@ def drum(seed):
     for k in range(rows):
         x0 = -HALF + k * wide
         p = [(.004, DRUM * .90), (.004, DRUM + .012), (.016, DRUM + .018), (.028, DRUM + .012), (.034, DRUM), (wide - .034, DRUM), (wide - .028, DRUM + .012), (wide - .016, DRUM + .018), (wide - .004, DRUM + .012), (wide - .004, DRUM * .90)]
+        if Q.level == 2:
+            p = [(0, DRUM), (wide, DRUM)]
         along((x0, 0, 0), (x0 + 1, 0, 0), p, [skin], 48)
         turn = TAU / n * k / rows * 2 + .3
         for i in range(n):
@@ -69,6 +71,9 @@ def drum(seed):
         for i in range(6):
             a = TAU * i / 6
             c = Vector((x + s * .007, .265 * math.cos(a), .265 * math.sin(a)))
+            if Q.level == 2:
+                along(c, c + Vector((s, 0, 0)), [(.008, .058), (.008, 0)], [dark()], 20)
+                continue
             along(c, c + Vector((s, 0, 0)), [(-.001, .066), (.008, .066), (.010, .058), (.001, .054), (.001, 0)], [skin, dark()], 20, lambda k, j: 1 if k >= 3 else 0)
             b = a + TAU / 12
             tube("Plate rib", (x + s * .010, .15 * math.cos(b), .15 * math.sin(b)), (x + s * .010, DRUM * .9 * math.cos(b), DRUM * .9 * math.sin(b)), .009, skin, 6)
