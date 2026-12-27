@@ -1,5 +1,5 @@
 {
-  "hull":   { "map": "hull",   "metres": 3.0,  "metal": 1.0,  "bump": 1.0, "rough": 1.0,  "dust": 0.28, "wear": 0 },
+  "hull":   { "map": "hull",   "metres": 3.0,  "metal": 1.0,  "bump": 1.0, "rough": 0.72, "dust": 0.42, "wear": 0 },
   "tiles":  { "map": "tiles",  "metres": 4.06, "metal": 0.0,  "bump": 1.0, "rough": 1.0,  "dust": 0.55, "wear": 0 },
   "metal":  { "map": "metal",  "metres": 0.6,  "metal": 1.0,  "bump": 1.0, "rough": 1.0,  "dust": 0.7,  "wear": 0.25 },
   "paint":  { "map": "paint",  "metres": 1.0,  "metal": 0.0,  "bump": 1.0, "rough": 1.0,  "dust": 0.8,  "wear": 1 },

@@ -119,6 +119,15 @@ const last = /* glsl */ `
   #include <opaque_fragment>
 `
 
+// From above, upright metal mirrors mostly red ground, and the sky picture is dimmed for its other use as soft light.
+// So metal gets that light back, and most of the red is taken out, as an eye or a camera does by itself.
+const mirror = /* glsl */ `
+  #include <lights_fragment_maps>
+  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+    radiance = mix(radiance, mix(radiance, vec3(dot(radiance, vec3(0.3, 0.59, 0.11))), 0.6) * 2.35, metalnessFactor);
+  #endif
+`
+
 /** The material for a kind of surface. Unknown names give null. */
 export function surface(name: string): THREE.MeshStandardMaterial | null {
   const s = TABLE[name]
@@ -152,7 +161,7 @@ export function surface(name: string): THREE.MeshStandardMaterial | null {
       .replace('#include <roughnessmap_fragment>', roughness)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(max(metalness, worn * 0.9), 0.0, dusty);')
       .replace('#include <normal_fragment_maps>', bumps).replace('#include <emissivemap_fragment>', glowing)
-      .replace('#include <aomap_fragment>', corners).replace('#include <opaque_fragment>', last).replace('#include <tonemapping_fragment>', '')
+      .replace('#include <lights_fragment_maps>', mirror).replace('#include <aomap_fragment>', corners).replace('#include <opaque_fragment>', last).replace('#include <tonemapping_fragment>', '')
   }
   m.customProgramCacheKey = () => 'surface'
   made.set(name, m)
