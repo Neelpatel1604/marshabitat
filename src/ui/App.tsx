@@ -296,12 +296,12 @@ export function App() {
         </div>
         {read?.ready && src && (
           <div className="reading">
-            {place && <strong className="at">{place}</strong>}
+            <p>{place && <strong className="at">{place}</strong>}
             <span>{num(Math.abs(read.lat), 3)}° {read.lat < 0 ? 'S' : 'N'}, {num((read.lon + 360) % 360, 3)}° E</span>
-            <span className="height">{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</span>
-            {read.level >= 11 && <span className="slope">Spot slope {num(read.slope, 1)}°</span>}
-            <span className="quality">{quality(read, src)}</span>
-            <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
+            <span className="height">{Number.isNaN(read.height) ? '' : `${distance(Math.abs(read.height))} ${read.height < 0 ? 'below' : 'above'} Mars datum`}</span></p>
+            <p>{read.level >= 11 && <span className="slope">Spot slope {num(read.slope, 1)}°</span>}
+              <span className="busy" aria-live="polite">{read.busy ? 'Loading detail…' : ''}</span>
+              <span className="quality">{quality(read, src)}</span></p>
           </div>
         )}
         <button className="credit" onClick={() => setAbout(true)}>Map data</button>
