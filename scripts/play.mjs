@@ -27,7 +27,7 @@ await press('Load an example base'); await wait(3300); const plan = await saved(
 await press('Play, beta'); await wait(400)
 check('begins with the landing places, and nothing there yet', !(await names()).length && /2028–29 \| Beta \| The first 5 Starships will land inside the blue rings\. The ground there is flat, and at least 1\.1 km/.test(await text()), await text())
 const buttons = await page.$$eval('button, a', (l) => l.filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.pins')).map((e) => e.ariaLabel || e.textContent.trim()))
-check('there is one button to pause, one to close, and nothing else to press', buttons.sort().join() === 'Map data,Pause,Stop playing', buttons.join())
+check('there is one button to pause, one to close, and nothing else to press', buttons.sort().join() === 'Built by neelbuilds.com,Map data,Pause,Stop playing', buttons.join())
 check('says where the plan comes from', /SpaceX’s plan from May 2025, moved one launch window later/.test(await text()))
 
 // How even the movement is, over the first landing and its unloading.

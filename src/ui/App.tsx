@@ -360,7 +360,10 @@ export function App() {
               <span className="quality">{quality(read, src)}</span></p>
           </div>
         )}
-        <button className="credit" onClick={() => setAbout(true)}>Map data</button>
+        <div className="credits">
+          <button className="credit" onClick={() => setAbout(true)}>Map data</button>
+          <a className="maker" href="https://neelbuilds.com" target="_blank" rel="noopener">Built by neelbuilds.com</a>
+        </div>
       </footer>
 
       {about && (
