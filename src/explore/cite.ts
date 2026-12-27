@@ -24,6 +24,10 @@ export const CTX_HEIGHTS: Ref = ['https://stac.astrogeology.usgs.gov/docs/data/m
 export const PLANET_HEIGHTS: Ref = ['https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m', 'planet heights, USGS']
 export const PLANET_COLOUR: Ref = ['https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m', 'Viking colour map, USGS']
 
+const picture = (pia: string, text: string): Ref => [`https://photojournal.jpl.nasa.gov/catalog/${pia}`, text]
+/** The sun's path and light, then the rover pictures that the sky colours were matched to. */
+export const SKY: Ref[] = [['https://ntrs.nasa.gov/citations/19890018252', 'NASA study of sunlight, 1989'], picture('PIA25830', 'clear day'), picture('PIA19400', 'sunset'), picture('PIA22520', 'dust storm')]
+
 export interface Ground { photo: Ref[]; heights: Ref[] }
 const JEZERO = 'https://astrogeology.usgs.gov/search/map/mars_2020_terrain_relative_navigation_hirise_orthorectified_image_mosaic'
 /** The sharp photos and heights of each area that has its own. The ids are those of the map's areas. */

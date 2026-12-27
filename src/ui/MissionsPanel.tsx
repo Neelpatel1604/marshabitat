@@ -27,7 +27,7 @@ export function MissionsPanel({ src, online, onStop, onClose }: Props) {
     return (
       <section className="card missions path" aria-label={mission.name}>
         <div className="top"><button className="back" onClick={() => choose(null)} aria-label="Back"><Icon name="back" /></button><h2 tabIndex={-1} ref={focus}>{mission.name}</h2><button className="x" onClick={onClose} aria-label="Close Explore"><Icon name="close" /></button></div>
-        {cover && <figure className="cover"><img src={COVERS[mission.id]} alt={cover[1]} width={480} height={360} /><figcaption>{cover[1]}. {cover[2]}. <a href={cover[3]} target="_blank" rel="noreferrer">Picture at NASA</a></figcaption></figure>}
+        {cover && <figure className="cover"><img src={COVERS[mission.id]} alt={cover[1]} width={480} height={360} /><figcaption>{cover[1]}. {cover[2].replace(/\.$/, '')}. <a href={cover[3]} target="_blank" rel="noreferrer">Picture at NASA</a></figcaption></figure>}
         <p>{mission.summary}</p>
         <p className="soft">{mission.other ? `${day(mission.landed)}. ` : `Landed ${day(mission.landed)} at ${position(mission.lon, mission.lat)}. `}{mission.km ? `${mission.kind === 'helicopter' ? 'Flew' : 'Drove'} ${num(mission.km, 1)} km. ` : ''}{mission.status.replace(/\.?$/, '.').replace(/^./, (c) => c.toUpperCase())}</p>
         <From refs={linksTo(mission.refs)} />

@@ -21,7 +21,7 @@ import { useGround, useRoads } from '../plan/useGround'
 import { BuildPicker } from './BuildPicker'
 import { ExplorePanel } from './ExplorePanel'
 import { GrowthPanel } from './GrowthPanel'
-import { CTX, CTX_HEIGHTS, DUNDAS, GROUND, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SOUNESS, STUDY, SWIM, TREK, WORKSHOP } from '../explore/cite'
+import { CTX, CTX_HEIGHTS, DUNDAS, GROUND, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SKY, SOUNESS, STUDY, SWIM, TREK, WORKSHOP } from '../explore/cite'
 import { From } from './From'
 import { IcePanel } from './IcePanel'
 import { Icon, type IconName } from './Icons'
@@ -325,7 +325,7 @@ export function App() {
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri <From refs={[CTX]} /></dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground. <From refs={[CTX_HEIGHTS]} /></dd>
               <dt>Rovers and landers</dt><dd>Paths, stops and pictures from NASA/JPL-Caltech, the Planetary Data System and NASA’s Mars Trek. Every picture shows its own credit. Ground photos there are HiRISE, NASA/JPL-Caltech/University of Arizona, and CTX, NASA/JPL-Caltech/MSSS, with mosaics and heights by USGS Astrogeology. <From refs={[MISSION_PAGE, TREK]} /></dd>
-              <dt>Sky colours</dt><dd>Matched to pictures from NASA’s rovers: a clear day from Perseverance, NASA/JPL-Caltech/ASU/MSSS, and a sunset and a dust storm from Curiosity, NASA/JPL-Caltech/MSSS/Texas A&M Univ.</dd>
+              <dt>Sky colours</dt><dd>Matched to pictures from NASA’s rovers: a clear day from Perseverance, NASA/JPL-Caltech/ASU/MSSS, and a sunset and a dust storm from Curiosity, NASA/JPL-Caltech/MSSS/Texas A&M Univ. <From refs={SKY} /></dd>
               <dt>Erebus Montes detail</dt><dd>HiRISE terrain and photo, NASA/JPL/University of Arizona. The photo is black and white, coloured to match the planet map. <From refs={GROUND.base.photo} /></dd>
               <dt>Buried ice</dt><dd>SWIM project maps from the Planetary Science Institute and NASA/JPL, described by Morgan and others, 2025. They combine several kinds of measurement from orbit. <From refs={SWIM} /></dd>
               <dt>Buildings</dt><dd>Made for this app at real size. The Starship’s 52 m height and 9 m width are published figures. The reactor follows a NASA design for the Moon. The crew rover uses the size planned for Toyota’s moon rover, and the robots use the height reported for Tesla’s Optimus. Everything else is our own design.</dd>

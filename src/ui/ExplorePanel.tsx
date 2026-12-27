@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEPTHS, loadIce, words, type IceMap } from '../mars/ice'
 import type { Sources } from '../mars/sources'
-import { DUNDAS, groundAt, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SOUNESS, STUDY, SWIM, TREK, WORKSHOP, type Ref } from '../explore/cite'
+import { DUNDAS, GROUND, groundAt, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SKY, SOUNESS, STUDY, SWIM, TREK, WORKSHOP, type Ref } from '../explore/cite'
 import { FAMOUS, GROUPS, readPosition, search, short, sites, type Group, type Item, type Places } from '../explore/places'
 import { useExplore, type Layer, type Page } from '../explore/store'
 import { position, type Mission } from '../missions/missions'
@@ -156,6 +156,7 @@ function LayerList({ src, iceOn, ice, onIce, onLight, lightOn }: Props) {
       <Switch on={iceOn} name="Buried ice" line="Signs of ice at three depths" icon="ice" look="heat" onChange={onIce} />
       {iceOn ? <div className="ice inset"><IceKey {...ice} /></div> : <From refs={SWIM} />}
       <Switch on={lightOn} name="Time of day" line="Sun, night, seasons and dust storms" icon="sun" look="sun" onChange={onLight} />
+      <From refs={SKY} />
       <h3>Markers on the map</h3>
       {LAYERS.map((x) => <div key={x.l}><Switch on={layers[x.l]} name={x.name} line={x.line} icon={x.icon} look={x.look} onChange={() => toggle(x.l)} /><From refs={x.refs} /></div>)}
       <h3>The ground itself</h3>
@@ -233,6 +234,9 @@ function PageOf({ page, ...p }: Props & { page: Page }) {
           <Row picture={VIEWS['site-EM-16']} icon="site" look="site" name="Erebus Montes" line={`The first base. A height every ${p.src.streaming ? '1 m' : '2.5 m'}`} onClick={() => p.onSharp(-1)} />
           {p.src.zones.map((z, n) => { const m = all.find((x) => x.id === z.id); return m && <Row key={z.id} picture={COVERS[z.id]} icon={m.kind} look="mission" name={m.name} line={`A height every ${detailOf(z.max)}`} onClick={() => p.onSharp(n)} /> })}
         </ul>
+        <h3>The ground at the first base</h3>
+        <From what="Photos" refs={GROUND.base.photo} />
+        <From what="Heights" refs={GROUND.base.heights} />
       </>}
     </div>
   )
@@ -259,7 +263,7 @@ function ItemCard({ i, src, base, iceOn, onIce, onFly, onClose }: Props & { i: I
       {values ? <dl className="depth-list">{DEPTHS.map((t, n) => <div key={t}><dt>{t}</dt><dd>{words(values[n])}{values[n] !== null && <small>{signed(values[n]!)}</small>}</dd></div>)}</dl>
         : <p className={map ? 'bad' : 'soft'} role="status">{map ? 'The ice map couldn’t load.' : 'Loading the ice map…'}</p>}
       <From refs={SWIM} />
-      <p className="soft small">The study gives each spot a score from −1 (against ice) to +1 (for ice). The words are ours: strong signs start at 0.6, signs at 0.3 and weak signs at 0.1.</p>
+      <p className="soft small">The study gives each spot a score from −1 (against ice) to +1 (for ice). The words are ours: strong signs start at 0.6, signs at 0.3 and weak signs at 0.1. Each spot is a square about 3 km wide, and the square next to it can read differently.</p>
       <h3>The ground you see here</h3>
       <From what="Photo" refs={ground.photo} />
       <From what="Heights" refs={ground.heights} />
