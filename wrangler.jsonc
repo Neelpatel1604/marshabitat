@@ -8,7 +8,9 @@
   // Both addresses stay on. Without workers_dev, having a route would switch the older one off.
   "routes": [{ "pattern": "mars.neelbuilds.com", "custom_domain": true }],
   "workers_dev": true,
-  // Saving bases online stays off until the database is added here. See docs/bases.md.
+  // Bases that people save online, and how many saves a minute one visitor may make. See docs/bases.md.
+  "d1_databases": [{ "binding": "DB", "database_name": "mars-bases", "database_id": "c98947de-e079-4d9b-bc98-4e86365f8b5e", "migrations_dir": "cloudflare/migrations" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
   // Test copies of a branch. They read the same tiles, and the Worker never writes any. Saving online is off there.
   "previews": { "r2_buckets": [{ "binding": "TILES", "bucket_name": "mars-tiles" }] },
 }

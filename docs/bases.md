@@ -6,7 +6,7 @@ Until the database exists, "Save online" says it isn't switched on. Everything e
 
 ## Switch it on
 
-You do this once.
+This is done for mars.neelbuilds.com. For your own copy of the website, do it once with your own database.
 
 1. In the project folder, run this. It asks you to sign in to Cloudflare if you aren't yet. If it offers to add the database to your configuration, answer **No**.
 
@@ -14,7 +14,7 @@ You do this once.
    npx wrangler d1 create mars-bases
    ```
 
-2. It prints a `database_id`. Put it into this block, and add the block to `wrangler.jsonc`, above the comment about test copies:
+2. It prints a `database_id`. Put it into this block in `wrangler.jsonc`, in place of the id that is there:
 
    ```jsonc
    "d1_databases": [{ "binding": "DB", "database_name": "mars-bases", "database_id": "PASTE-THE-ID-HERE", "migrations_dir": "cloudflare/migrations" }],
