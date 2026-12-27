@@ -119,7 +119,7 @@ def ground_shape():
         z = crest - max(0, -1.35 - y) * .80     # down the back
         z = min(z, CREST + .1 - .95 * max(0, math.hypot(max(0, a - 10.7), max(0, y + 1.0) * smoothstep(10.2, 12.4, a)) - .4))   # round the outer end
         if y > EDGE:
-            z -= (1 - smoothstep(10.6, 12.9, a)) * 7
+            z -= (1 - smoothstep(10.6, 12.9, a)) * (7 + (y - EDGE) * .8)   # keeps falling, or it shows where the ground drops
         big = min(1, max(0, z + .6))
         return z + (hill(x * 1.3, y * 1.3) * .22 + hill(x * 4 + 3, y * 4) * .05) * big
 
