@@ -9,9 +9,10 @@ How to build one is in [models/README.md](../../models/README.md). Limit: 220,00
 | Object | State | Next |
 |---|---|---|
 | Starship, robots, habitat | New, seen in the app on a laptop | Look at the last habitat build in the app |
-| Solar field | New, seen in the app | Rebuild with the new tint, new button picture |
+| Solar field | New, seen in the app on a laptop | Check on a phone and at night |
 | Power cables | New, seen in the app by day and night | |
-| Reactor | Built | Review it, then update its shadow bars in `catalog.ts` |
+| Reactor | New, seen in the app on a laptop | Check on a phone and at night |
+| Ice well | New, seen in the app on a laptop | Orange heater cables stand up out of their cabinet. Check on a phone and at night |
 | Landing pad | New, seen in the app on a laptop | Engine soot in the middle hardly shows |
 | Greenhouse, storage, rover, digger | New, seen in the app by day on a laptop | Look at night and on a phone. Drag the rover and digger once. On rough ground some of their wheels hang in the air |
 | Ice well | Code written | Build and check |
