@@ -12,7 +12,7 @@ How to build one is in [models/README.md](../../models/README.md). Limit: 220,00
 | Solar field | New, seen in the app | Rebuild with the new tint, new button picture |
 | Power cables | New, seen in the app by day and night | |
 | Reactor | Built | Review it, then update its shadow bars in `catalog.ts` |
-| Landing pad | Built, checked in Blender only | Look at it in the app |
+| Landing pad | New, seen in the app on a laptop | Engine soot in the middle hardly shows |
 | Greenhouse, storage, ice well, rover, digger | Code written | Build and check |
 | Fuel plant, tanks, garage | Code written, too heavy (339k, 241k, 291k) | Trim, build and check |
 | Roads, water and gas pipes | New, seen in the app by day and night | Soil lumps look brighter than the ground at night |
