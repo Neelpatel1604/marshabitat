@@ -8,6 +8,8 @@ export interface ImageSource {
   minLevel: number
   maxLevel: number
   load(t: TileId): Promise<ImageBitmap | null>
+  /** Whether a loaded photo covers its whole tile, as far as is known. */
+  whole?(t: TileId): boolean
 }
 
 /** Planet heights for any tile, as rows of metres. */
@@ -65,8 +67,11 @@ function paint(size: number, ...parts: [ImageBitmap, x: number, y: number, size:
   return g
 }
 
-/** Whether two small pictures show the same ground. Black means no photo there. */
-export function same(a: Uint8ClampedArray, b: Uint8ClampedArray) {
+/** Whether a small picture has places without a photo. */
+const gappy = (small: Uint8ClampedArray) => small.some((v, i) => i % 4 === 0 && v < 8)
+
+/** Whether two small pictures show the same ground. Black means no photo there. Plain ground without marks counts as the same if plain is set. */
+export function same(a: Uint8ClampedArray, b: Uint8ClampedArray, least = 0.35, plain = true) {
   let n = 0, na = 0, nb = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0
   for (let i = 0; i < a.length; i += 4) {
     const p = a[i], q = b[i]
@@ -80,7 +85,7 @@ export function same(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   if (na < few || nb < few) return na < few && nb < few
   if (n < few) return true
   const va = aa - (sa * sa) / n, vb = bb - (sb * sb) / n
-  return va < n || vb < n / 4 || (ab - (sa * sb) / n) / Math.sqrt(va * vb) > 0.35
+  return va < n || vb < n / 4 ? plain : (ab - (sa * sb) / n) / Math.sqrt(va * vb) > least
 }
 
 interface Seen { pic: ImageBitmap; small: Uint8ClampedArray; old: boolean }
@@ -88,7 +93,7 @@ interface Seen { pic: ImageBitmap; small: Uint8ClampedArray; old: boolean }
 /**
  * Esri has two copies of the Caltech CTX mosaic. The newer one is crisper, but at levels 5 to 11 some of its tiles
  * hold a photo of another place, and so do a few of the older one. A tile is used when a second source agrees with it:
- * the other copy, or the four finer tiles of either copy. The older copy also fills gaps in the newer one.
+ * the tile above it, the other copy, or the four finer tiles of either copy. The older copy also fills gaps in the newer one.
  */
 function ctxPhotos(newer: (t: TileId) => string, older: (t: TileId) => string): ImageSource {
   const first = remote(5, 12, newer), second = remote(5, 12, older), LAST = 12
@@ -101,31 +106,54 @@ function ctxPhotos(newer: (t: TileId) => string, older: (t: TileId) => string): 
     parts.forEach((p) => p?.close())
     return all ? see(await createImageBitmap(all.canvas), old) : null
   }
-  const pick = async (t: TileId, a: Seen | null, b: Seen | null): Promise<Seen | null> => {
-    if (a && b && same(a.small, b.small)) return a
+  /** Small copies of tiles known to be right, and whether they have no gaps. */
+  const right = new Map<string, { data: Uint8ClampedArray; whole: boolean }>()
+  const keep = (t: TileId, pic: ImageBitmap) => {
+    const data = paint(96, [pic, 0, 0, 96]).getImageData(0, 0, 96, 96).data
+    right.set(tileKey(t), { data, whole: !gappy(data) })
+    if (right.size > 1500) right.delete(right.keys().next().value!)
+  }
+  /** What the tile above shows of this one. */
+  const above = (t: TileId) => {
+    const p = right.get(tileKey({ z: t.z - 1, x: t.x >> 1, y: t.y >> 1 }))
+    if (!p) return null
+    const out = new Uint8ClampedArray(48 * 48 * 4)
+    for (let r = 0; r < 48; r++) { const from = ((r + (t.y & 1) * 48) * 96 + (t.x & 1) * 48) * 4; out.set(p.data.subarray(from, from + 192), r * 192) }
+    return out
+  }
+  const pick = async (t: TileId, a: Seen | null, b: Seen | null): Promise<{ top: Seen | null; sure: boolean }> => {
+    const yes = (top: Seen) => ({ top, sure: true })
+    if (a && b && same(a.small, b.small)) return yes(a)
     const c = await join(t, false, (k) => first.load(k))
     // The finest level has been right everywhere it was checked.
-    if (t.z === LAST - 1 && c) return c
-    if (a && c && same(a.small, c.small)) return a
-    if (b && c && same(b.small, c.small)) return c
+    if (t.z === LAST - 1 && c) return yes(c)
+    if (a && c && same(a.small, c.small)) return yes(a)
+    if (b && c && same(b.small, c.small)) return yes(c)
     const d = await join(t, true, (k) => second.load(k))
-    for (const q of [a, c]) if (q && d && same(q.small, d.small)) return q
-    if (t.z === LAST - 2) { const e = await join(t, false, load); if (e) return e }
-    return b ?? d ?? c ?? a
+    for (const q of [a, c]) if (q && d && same(q.small, d.small)) return yes(q)
+    if (t.z === LAST - 2) { const e = await join(t, false, load); if (e) return yes(e) }
+    return { top: b ?? d ?? c ?? a, sure: false }
   }
   const load = async (t: TileId): Promise<ImageBitmap | null> => {
     if (t.z >= LAST) return first.load(t)
-    const [p, q] = await Promise.all([first.load(t), second.load(t)]), b = see(q, true), top = await pick(t, see(p, false), b)
+    // When it shows the same ground as the tile above, there is no need to fetch the other copy.
+    const known = above(t), p = known && await first.load(t), quick = see(p, false)
+    if (quick && !gappy(quick.small) && same(quick.small, known!, 0.7, false)) { keep(t, quick.pic); return quick.pic }
+    const [n, q] = await Promise.all([p ?? first.load(t), second.load(t)]), b = see(q, true), { top, sure } = await pick(t, quick ?? see(n, false), b)
     if (!top) return null
-    const gaps = top.small.some((v, i) => i % 4 === 0 && v < 8), fill = !top.old && gaps && b && same(top.small, b.small)
-    if (!top.old && !fill) return top.pic
-    // The older copy is paler: the same ground varies about half as much around the same grey.
-    const under = paint(SIZE, [(fill ? b : top).pic, 0, 0, SIZE]), d = under.getImageData(0, 0, SIZE, SIZE), over = fill && paint(SIZE, [top.pic, 0, 0, SIZE]).getImageData(0, 0, SIZE, SIZE).data
-    for (let i = 0; i < d.data.length; i += 4) d.data[i] = over && over[i] >= 8 ? over[i] : d.data[i] < 8 ? 0 : 137 + (d.data[i] - 131) * 1.8
-    under.putImageData(d, 0, 0)
-    return createImageBitmap(under.canvas, { colorSpaceConversion: 'none' })
+    const fill = !top.old && gappy(top.small) && b && same(top.small, b.small)
+    let out = top.pic
+    if (top.old || fill) {
+      // The older copy is paler: the same ground varies about half as much around the same grey.
+      const under = paint(SIZE, [(fill ? b : top).pic, 0, 0, SIZE]), d = under.getImageData(0, 0, SIZE, SIZE), over = fill && paint(SIZE, [top.pic, 0, 0, SIZE]).getImageData(0, 0, SIZE, SIZE).data
+      for (let i = 0; i < d.data.length; i += 4) d.data[i] = over && over[i] >= 8 ? over[i] : d.data[i] < 8 ? 0 : 137 + (d.data[i] - 131) * 1.8
+      under.putImageData(d, 0, 0)
+      out = await createImageBitmap(under.canvas, { colorSpaceConversion: 'none' })
+    }
+    if (sure) keep(t, out)
+    return out
   }
-  return { minLevel: 6, maxLevel: LAST, load }
+  return { minLevel: 6, maxLevel: LAST, load, whole: (t) => right.get(tileKey(t))?.whole ?? false }
 }
 
 /** Heights of the whole planet about every 163 m, joined from Mars Express and Mars Global Surveyor. */
@@ -174,13 +202,15 @@ function planetHeights(url: (t: TileId) => string): Relief {
  * Red holds the photo and green how much to use it, so that it fades out at its edge.
  */
 function layered(store: Pick<PackStore, 'get'>, online: ImageSource): ImageSource {
+  const full = new Set<string>()
   return {
+    whole: (t) => full.has(tileKey(t)) || !!online.whole?.(t),
     minLevel: online.minLevel, maxLevel: online.maxLevel,
     async load(t) {
       const p = await store.get(t)
       if (!p) return online.load(t)
       const own = decode(new Blob([p.bytes], { type: 'image/jpeg' }))
-      if (p.extra[0]) return own
+      if (p.extra[0]) { full.add(tileKey(t)); return own }
       const [top, under] = await Promise.all([own, online.load(t)])
       if (!under) { top.close(); return null }
       const read = (b: ImageBitmap) => {
