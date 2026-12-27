@@ -8,7 +8,9 @@ import { canJoin, LINK_KINDS, LINKS, type Link, type LinkKind, type Spot } from 
 import { corners, course, covers, nearest } from './route'
 import { parseSettings, START, type SettingKey, type Settings } from './settings'
 
-const KEY = 'mars-plan', OTHER = 'mars-plan-other'
+const KEY = 'mars-plan', OTHER = 'mars-plan-other', CURRENT = 'mars-current'
+/** A name for one base that nobody can guess, also used in links. */
+export const newBase = () => `b-${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('')}`
 /** Ids are used to find things on the page, so an opened file may only have plain ones. */
 const plain = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{1,80}$/.test(id)
 const VERSION = 1
@@ -79,7 +81,7 @@ export const writePlan = (items: Placed[], links: Link[] = [], settings: Partial
 
 export interface Plan { name: string; items: Placed[]; links: Link[]; settings: Partial<Settings>; ships: Ship[] }
 /** Everything that is saved and undone together. other is the plan this one is compared with. */
-interface Doc extends Plan { other: Plan | null }
+interface Doc extends Plan { other: Plan | null; /** Which base this is. Undone with the rest, so that saving never goes to the wrong one. */ base: string }
 export const NAME_MAX = 60
 const tidy = (name: unknown) => (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
 
@@ -95,13 +97,21 @@ export function openPlan(text: string, fallback = ''): { plan: Plan; dropped: nu
   if (dropped && !items.length && !links.length) return { error: 'Nothing in that plan could be read.' }
   return { plan: { name: tidy(d.name) || tidy(fallback), ...load(items, ships, { ...START, ...settings }), links, settings }, dropped }
 }
-/** The text that goes into a file. */
-export const planText = (p: Plan) => writePlan(p.items, p.links, p.settings, p.ships, p.name)
+/** The plan on one line, for this browser. */
+export const planLine = (p: Plan) => writePlan(p.items, p.links, p.settings, p.ships, p.name)
+/** The text that goes into a file: each object, connection and ship on a line of its own, so that people can read it. */
+export function planText(p: Plan) {
+  const { items, links, settings, ships, ...top } = JSON.parse(planLine(p)) as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) && v.length ? `[\n${v.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]` : '[]')
+  const parts = Object.entries(top).map(([k, v]) => [k, JSON.stringify(v)])
+  parts.push(['items', list(items)], ['links', list(links)], ['settings', JSON.stringify(settings, null, 2).replace(/\n/g, '\n  ')], ['ships', list(ships)])
+  return `{\n${parts.map(([k, v]) => `  ${JSON.stringify(k)}: ${v}`).join(',\n')}\n}\n`
+}
 export interface Drawing { draw: LinkKind; from: string | null; pts: Spot[] }
 
 function read(): Doc {
-  let t: string | null = null, o: string | null = null
-  try { t = localStorage.getItem(KEY); o = localStorage.getItem(OTHER) } catch { /* Not allowed to store anything. */ }
+  let t: string | null = null, o: string | null = null, base: string | null = null
+  try { t = localStorage.getItem(KEY); o = localStorage.getItem(OTHER); base = localStorage.getItem(CURRENT) } catch { /* Not allowed to store anything. */ }
   const settings = readSettings(t), items = parsePlan(t), ships = parseShips(t)
   // Opening the app used to save an empty plan with 12 people on a ship in 2031. Nobody chose that.
   const untouched = !items.length && ships.length === 1 && ships[0].window === 1 && ships[0].crew === FIRST_CREW
@@ -109,17 +119,18 @@ function read(): Doc {
   let name = ''
   try { name = tidy(JSON.parse(t ?? '')?.name) } catch { /* A new plan. */ }
   const other = o ? openPlan(o) : null
-  return { ...d, links: parseLinks(t, d.items), settings, name, other: other && 'plan' in other ? other.plan : null }
+  return { ...d, links: parseLinks(t, d.items), settings, name, other: other && 'plan' in other ? other.plan : null, base: plain(base) ? base : newBase() }
 }
 let written: Plan | null | undefined
 function keep(d: Doc) {
   try {
-    localStorage.setItem(KEY, planText(d))
-    if (d.other !== written) { localStorage.setItem(OTHER, d.other ? planText(d.other) : ''); written = d.other }
+    localStorage.setItem(KEY, planLine(d))
+    localStorage.setItem(CURRENT, d.base)
+    if (d.other !== written) { localStorage.setItem(OTHER, d.other ? planLine(d.other) : ''); written = d.other }
     return true
   } catch { return false }
 }
-const docOf = ({ name, items, links, settings, ships, other }: Doc): Doc => ({ name, items, links, settings, ships, other })
+const docOf = ({ name, items, links, settings, ships, other, base }: Doc): Doc => ({ name, items, links, settings, ships, other, base })
 const planOf = ({ name, items, links, settings, ships }: Plan): Plan => ({ name, items, links, settings, ships })
 
 /** A Starship tapped near the middle of a pad stands exactly on it. */
@@ -138,6 +149,8 @@ export interface PlanState {
   name: string
   /** The plan this one is compared with. */
   other: Plan | null
+  /** Which base is open. It is in the list of saved bases only once someone saves it. */
+  base: string
   /** The launch window being looked at, or null for the whole plan. Not saved. */
   view: number | null
   past: Doc[]
@@ -181,8 +194,8 @@ export interface PlanState {
   /** Fills an empty plan with a base to learn from. */
   loadExample(): void
   rename(name: string): void
-  /** Replaces the plan with one from a file. */
-  open(plan: Plan): void
+  /** Replaces the plan with a saved base, or with one from a file or a link, which is then a new base. */
+  open(plan: Plan, base?: string): void
   /** Sets the plan to compare with. No plan means a copy of this one. */
   compare(plan?: Plan | null): void
   /** Works on the other plan, and compares with this one. */
@@ -341,9 +354,9 @@ export const usePlan = create<PlanState>((set, get) => {
       change({ name })
       sliding = 'name'
     },
-    open: (plan) => change(planOf(plan), { view: null, selected: null, tool: null }),
+    open: (plan, base = newBase()) => change({ ...planOf(plan), base }, { view: null, selected: null, tool: null }),
     compare: (plan) => change({ other: plan === undefined ? planOf(get()) : plan && planOf(plan) }),
-    swap() { const { other } = get(); if (other) change({ ...other, other: planOf(get()) }, { view: null, selected: null, tool: null }) },
+    swap() { const { other } = get(); if (other) change({ ...other, other: planOf(get()), base: newBase() }, { view: null, selected: null, tool: null }) },
     undo() {
       const { tool } = get()
       // While drawing, undo takes back the last tap.
