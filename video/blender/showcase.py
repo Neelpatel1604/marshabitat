@@ -51,7 +51,6 @@ for tag, g in nodes:
         g["dust"] = g["dust"] * (.12 if name == "starship" else .2)
     kit.show(tag, g, Matrix.Translation(spots.get(tag, (0, 0, 0))))
 cam = kit.studio(clear=False)
-if name == "starship":
 s = bpy.context.scene
 s.render.resolution_x, s.render.resolution_y = 1920, 1080
 s.render.image_settings.file_format = "JPEG"
