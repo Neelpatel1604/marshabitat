@@ -1,12 +1,15 @@
 """Sharp photos and heights round the base and the other candidate sites.
 
 Usage: python pipeline/build_close.py [base|ap1|ap9|pm1 ...] then python pipeline/build_close.py join
+Set TRY=longitude,latitude,metres to cut only the tiles near one place, for a quick look. A stopped run goes on where it was.
 Fetch the files first with pipeline/get_close.py. Every photo is moved to line up with the 5 m photo under it, and takes
 over that photo's broad light and dark, so that no edges show. Nothing is drawn in: a pixel is always a measured one.
 """
 import io
 import json
+import os
 import sys
+import threading
 import time
 import urllib.request
 from collections import defaultdict
@@ -34,7 +37,7 @@ ESRI = "https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer/tile
 
 # photos: least sharp first, as (file, deepest level). colour: orbit colour strip. heights: as (heights, photo that goes with them, fade in metres).
 AREAS = {
-    "base": dict(at=(-167.95, 39.845), photos=[("base-056908.tif", 15), ("base-093278.tif", 15), ("base-093858.tif", 15), ("base-094135.tif", 15), ("strip", 16)], colour="base-060363-colour.tif", deep=1200, heights=[]),
+    "base": dict(at=(-167.95, 39.845), photos=[("base-056908.tif", 15), ("base-093278.tif", 15), ("base-093858.tif", 15), ("base-094135.tif", 15), ("strip", 17)], colour="base-060363-colour.tif", deep=1200, heights=[]),
     "ap1": dict(at=(-157.9, 39.8), photos=[("ap1-052701.tif", 15), ("ap1-052490.tif", 15), ("ap1-052490-core.tif", 16)], colour="ap1-052490-colour.tif",
                 heights=[("J16_050868_dtm.tif", "J16_050868_orthoimage.tif", 1500), ("J19_052068_dtm.tif", "J19_052068_orthoimage.tif", 1500), ("J20_052424_dtm.tif", "J20_052424_orthoimage.tif", 1500)]),
     "ap9": dict(at=(-156.65, 40.02), photos=[("ap9-060811.tif", 15), ("ap9-060811-core.tif", 16)], colour="ap9-060811-colour.tif",
@@ -65,7 +68,7 @@ class Raster:
         self.box = (self.w, self.n - self.H * self.dy, self.w + self.W * self.dx, self.n)
         self.bad = []
         self.move = (np.zeros(6), np.zeros(6))           # degrees, as a gentle curve over the file
-        self.flat = self.tiny = None
+        self.flat, self.tiny, self.one = None, {}, threading.Lock()
         if path.suffix == ".jp2":                        # slow to open piece by piece, so it is unpacked once
             f = ROOT / "data" / "red_a.npy" if name == "strip" else CACHE / f"{name}.npy"
             if not f.exists():
@@ -84,11 +87,12 @@ class Raster:
     def read(self, band, r0, c0, h, w):
         if self.flat is not None:
             return np.asarray(self.flat[r0:r0 + h, c0:c0 + w]).astype(np.float32)
-        return self.d.read(band, window=Window(c0, r0, w, h)).astype(np.float32)
+        with self.one:                                   # a file can't be read from two places at once
+            return self.d.read(band, window=Window(c0, r0, w, h)).astype(np.float32)
 
     def little(self, n):
         """The whole file in one band, n by n dots averaged into one, kept on disk. Read in thin rows to stay small in memory."""
-        if self.tiny is None:
+        if n not in self.tiny:
             f = CACHE / f"{self.name}-{n}.npy"
             if not f.exists():
                 f.parent.mkdir(parents=True, exist_ok=True)
@@ -101,8 +105,8 @@ class Raster:
                     k = ok.mean((1, 3), dtype=np.float32)
                     rows.append(np.where(k > .99, np.where(ok, a, 0).mean((1, 3)) / np.maximum(k, 1e-6), 0))
                 np.save(f, np.concatenate(rows).astype(np.float32))
-            self.tiny = (n, np.load(f))
-        return self.tiny
+            self.tiny[n] = np.load(f)
+        return n, self.tiny[n]
 
     def curve(self, lon, lat):
         u, v = (lon - self.w) / (self.W * self.dx) * 2 - 1, (self.n - lat) / (self.H * self.dy) * 2 - 1
@@ -273,6 +277,17 @@ def line_up(src, under, band=1):
     src.bad = [(int(q[0]), int(q[1])) for q in m[left > 15]]  # hills seen from the side can't be put right by moving the photo
 
 
+def placed(src, under, band=1):
+    """Lines a file up, or takes the answer kept from an earlier run."""
+    f = CACHE / f"{src.name}.move.json"
+    if f.exists():
+        q = json.loads(f.read_text())
+        src.move, src.bad = tuple(np.array(m) for m in q["move"]), q["bad"]
+        return
+    line_up(src, under, band)
+    f.write_text(json.dumps({"move": [list(map(float, m)) for m in src.move], "bad": src.bad}))
+
+
 def prepare(src, under):
     """Broad light and dark of a file and of the photo under it, and where the file may be used."""
     s = src.s = under.part(src.box)
@@ -315,18 +330,20 @@ def photos(area):
     colour = Raster(cfg["colour"]) if cfg.get("colour") else None
     for s, _ in srcs:
         if s.name != "strip":                            # the first base's own strip is where everything else was put
-            line_up(s, under)
+            placed(s, under)
         prepare(s, under)
         s.view = View(under, s.s)
     if colour:
-        line_up(colour, under, 1)
+        placed(colour, under)
         colour.s = under.part(colour.box)
         r, ok = sheet(colour, under, colour.s, 2)
         b, ok2 = sheet(colour, under, colour.s, 3)
         ok &= ok2
         # The blue-green values don't start at zero. Their line against red gives both the start and the usual share, so what
         # is left is how the ground differs in colour from its surroundings, not its exact colour.
-        colour.ratio, colour.zero = (float(q) for q in np.polyfit(r[ok], b[ok], 1))
+        u, v = r[ok].astype(np.float64), b[ok].astype(np.float64)
+        colour.ratio = float(((u - u.mean()) * (v - v.mean())).mean() / u.var())
+        colour.zero = float(v.mean() - colour.ratio * u.mean())
         d = nd.distance_transform_edt(np.pad(nd.binary_erosion(ok), 1))[1:-1, 1:-1]
         colour.use, colour.view = (np.clip((d - 1) / 20, 0, 1) * 255).astype(np.uint8), View(under, colour.s)
         print(f"  {colour.name}: blue-green is {colour.ratio:.3f} of red, from {colour.zero:.0f}", flush=True)
@@ -337,8 +354,8 @@ def photos(area):
         z, x, y = t
         s = width(z) / PX
         lons, lats = -180 + x * width(z) + (np.arange(PX) + .5) * s, 90 - y * width(z) - (np.arange(PX) + .5) * s
-        got, top = 0, None
-        for src, deepest in srcs:
+        got, layers = 0, []
+        for src, deepest in reversed(srcs):              # the sharpest first, until the tile is full
             if lons[-1] < src.box[0] or lons[0] > src.box[2] or lats[0] < src.box[1] or lats[-1] > src.box[3]:
                 continue
             w = src.view(src.use, lons, lats, 0.)
@@ -346,14 +363,16 @@ def photos(area):
                 continue
             a, ok = src.at(lons, lats)
             w = np.where(ok, w, w * 0)
-            v = src.view(src.wide, lons, lats, None) * (1 + src.gain * (a / np.maximum(src.view(src.broad, lons, lats, None), 1) - 1))
-            if top is None:
-                top = under.soft(under.a, lons, lats, 3)
-            top = top * (1 - w) + v * w
+            layers.append((w, src.view(src.wide, lons, lats, None) * (1 + src.gain * (a / np.maximum(src.view(src.broad, lons, lats, None), 1) - 1))))
             if deepest >= z or z <= 15:
                 got = max(got, w.max())
+            if w.min() > .996:
+                break
         if got < .01:
             return None
+        top = 0 if layers[-1][0].min() > .996 else under.soft(under.a, lons, lats, 3)
+        for w, v in reversed(layers):
+            top = top * (1 - w) + v * w
         v = np.clip(top / GRAYMEAN * DETAILMEAN, .165, 1)
         rgb = v
         if colour:
@@ -372,9 +391,12 @@ def photos(area):
         Image.fromarray(im if im.ndim == 2 else np.moveaxis(im, 0, 2)).save(f, "JPEG", quality=80 if z > 15 else 77, optimize=True)
         return f"{z}/{x}/{y}", f.getvalue()
 
-    out = {}
+    out, spot = {}, [float(q) for q in os.environ["TRY"].split(",")] if "TRY" in os.environ else None
     for z in (13, 14, 15, 16, 17):
-        todo = set()
+        todo, part = set(), CACHE / f"{area}-part-{z}.bin"
+        if part.exists() and not spot:
+            out.update({n: (b, e) for n, b, e in read_pack(part)})
+            continue
         for src, deepest in srcs:
             b = src.box
             near = cfg.get("deep") if z == 17 and src is srcs[-1][0] else None
@@ -382,12 +404,23 @@ def photos(area):
                 continue
             if near:
                 b = (max(b[0], lon0 - near / M / k), max(b[1], lat0 - near / M), min(b[2], lon0 + near / M / k), min(b[3], lat0 + near / M))
+            if spot:
+                dy = spot[2] / M
+                b = (max(b[0], spot[0] - dy / k), max(b[1], spot[1] - dy), min(b[2], spot[0] + dy / k), min(b[3], spot[1] + dy))
             x0, y0, x1, y1 = tile_range(z, *b)
             todo |= {(z, x, y) for x in range(x0, x1) for y in range(y0, y1)}
-        with ThreadPoolExecutor(1) as ex:                # one at a time: a file can't be read from two places at once
-            tiles = [r for r in ex.map(job, sorted(todo)) if r]
+        tiles, todo, t0 = [], sorted(todo), time.time()
+        for src, _ in srcs:
+            if (n := int(width(z) / PX / src.dy + .3)) >= 8:
+                src.little(2 ** int(np.log2(n)))
+        with ThreadPoolExecutor(4) as ex:
+            for i in range(0, len(todo), 24):
+                tick()
+                tiles += [r for r in ex.map(job, todo[i:i + 24]) if r]
         out.update({n: (b, []) for n, b in tiles})
-        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for _, b in tiles) / 1e6, 1), flush=True)
+        if not spot:
+            write_pack(part, {n: (b, []) for n, b in tiles})
+        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for _, b in tiles) / 1e6, 1), "in", round(time.time() - t0), "s", flush=True)
     return out, box
 
 
@@ -417,7 +450,7 @@ def heights(area, box):
 
     for name, photo, fade in cfg["heights"]:
         guide = Raster(photo)
-        line_up(guide, Under(area, (guide.box[0] - .01, guide.box[1] - .01, guide.box[2] + .01, guide.box[3] + .01)))
+        placed(guide, Under(area, (guide.box[0] - .01, guide.box[1] - .01, guide.box[2] + .01, guide.box[3] + .01)))
         src = Raster(name)
         src.move = guide.move                            # both files cover the same ground, so they move alike
         lay(reg, src, fade)
@@ -474,7 +507,9 @@ if __name__ == "__main__":
             continue
         t = time.time()
         blobs, box = photos(area)
-        write_pack(CACHE / f"{area}-detail.bin", blobs)
+        write_pack(CACHE / f"{area}-{'try' if 'TRY' in os.environ else 'detail'}.bin", blobs)
+        if "TRY" in os.environ:
+            continue
         if AREAS[area]["heights"]:
             hi, box = heights(area, box)
             write_pack(CACHE / f"{area}-height.bin", hi)
