@@ -139,7 +139,7 @@ const mirror = /* glsl */ `
   #include <lights_fragment_maps>
   #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
     float bright = dot(radiance, vec3(0.3, 0.59, 0.11));
-    radiance = mix(radiance, mix(radiance, vec3(bright), 0.6) * mix(2.4, 0.7, uNight) * mix(1.0, clamp(bright / (0.3 * envMapIntensity + 1e-4), 0.5, 1.9), 0.6), metalnessFactor);
+    radiance = mix(radiance, mix(radiance, vec3(bright), 0.6) * mix(2.05, 0.7, uNight) * mix(1.0, clamp(bright / (0.3 * envMapIntensity + 1e-4), 0.5, 1.9), 0.6), metalnessFactor);
   #endif
 `
 
