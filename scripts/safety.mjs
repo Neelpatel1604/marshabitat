@@ -68,11 +68,14 @@ check('nothing runs off the screen', wide)
 // How long the page is stuck while a slider moves.
 await page.$eval('details', (d) => { d.open = true })
 if (phone) await page.emulateCPUThrottling(4)
-const ms = await page.evaluate(async () => {
-  const e = document.querySelector('#set-stay'), set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, all = []
-  for (let v = 400; v < 500; v += 10) { const a = performance.now(); set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); all.push(performance.now() - a) }
+// Days on Mars only changes the radiation. The other two change what is finished when people leave, so they are the slow ones.
+for (const [k, from, step] of [['stay', 400, 10], ['flight', 100, 5], ['cover', 1, 0.1]]) {
+const ms = await page.evaluate(async (k, from, step) => {
+  const e = document.querySelector(`#set-${k}`), set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, all = []
+  for (let i = 0, v = from; i < 10; i++, v += step) { const a = performance.now(); set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); all.push(performance.now() - a) }
   return all.sort((a, b) => a - b)[Math.floor(all.length / 2)]
-})
-check('the sliders keep up', ms < 250, `${ms.toFixed(0)} ms a step`); console.log(`     ${size}: ${ms.toFixed(0)} ms a slider step`)
+}, k, from, step)
+check(`the ${k} slider keeps up`, ms < 250, `${ms.toFixed(0)} ms a step`); console.log(`     ${size}: ${k} ${ms.toFixed(0)} ms a slider step`)
+}
 check('no errors on the page', !errors.length, errors.join())
 await browser.close(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0)
