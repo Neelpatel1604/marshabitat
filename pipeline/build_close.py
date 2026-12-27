@@ -106,7 +106,9 @@ class Raster:
                     ok = (a > self.low) & (a < 65535) & (a > -20000)
                     k = ok.mean((1, 3), dtype=np.float32)
                     rows.append(np.where(k > .99, np.where(ok, a, 0).mean((1, 3)) / np.maximum(k, 1e-6), 0))
-                np.save(f, np.concatenate(rows).astype(np.float32))
+                part = f.with_suffix(".tmp.npy")
+                np.save(part, np.concatenate(rows).astype(np.float32))
+                part.replace(f)
             self.tiny[n] = np.load(f)
         return n, self.tiny[n]
 
@@ -154,7 +156,9 @@ def fetch(url, f):
         f.parent.mkdir(parents=True, exist_ok=True)
         for i in range(4):
             try:
-                f.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mars-data-collector"}), timeout=60).read())
+                part = f.with_suffix(".tmp")
+                part.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mars-data-collector"}), timeout=60).read())
+                part.replace(f)
                 break
             except OSError:
                 time.sleep(2 + 3 * i)
@@ -287,7 +291,7 @@ def placed(src, under, band=1):
         src.move, src.bad = tuple(np.array(m) for m in q["move"]), q["bad"]
         return
     line_up(src, under, band)
-    f.write_text(json.dumps({"move": [list(map(float, m)) for m in src.move], "bad": src.bad}))
+    write_text(f, json.dumps({"move": [list(map(float, m)) for m in src.move], "bad": src.bad}))
 
 
 def prepare(src, under):
@@ -349,6 +353,7 @@ def photos(area):
         d = nd.distance_transform_edt(np.pad(nd.binary_erosion(ok), 1))[1:-1, 1:-1]
         colour.use, colour.view = (np.clip((d - 1) / 20, 0, 1) * 255).astype(np.uint8), View(under, colour.s)
         print(f"  {colour.name}: blue-green is {colour.ratio:.3f} of red, from {colour.zero:.0f}", flush=True)
+        del r, b, u, v, ok, ok2, d
     lon0, lat0 = cfg["at"]
     k = np.cos(np.radians(lat0))
 
@@ -395,8 +400,8 @@ def photos(area):
 
     out, spot = {}, [float(q) for q in os.environ["TRY"].split(",")] if "TRY" in os.environ else None
     for z in (13, 14, 15, 16, 17):
-        todo, part = set(), CACHE / f"{area}-part-{z}.bin"
-        if part.exists() and not spot:
+        todo = set()
+        if whole_pack(CACHE / f"{area}-part-{z}.bin") and not spot:
             continue
         for src, deepest in srcs:
             b = src.box
@@ -410,17 +415,24 @@ def photos(area):
                 b = (max(b[0], spot[0] - dy / k), max(b[1], spot[1] - dy), min(b[2], spot[0] + dy / k), min(b[3], spot[1] + dy))
             x0, y0, x1, y1 = tile_range(z, *b)
             todo |= {(z, x, y) for x in range(x0, x1) for y in range(y0, y1)}
-        tiles, todo, t0 = [], sorted(todo), time.time()
+        todo, t0, n, mb = sorted(todo), time.time(), 0, 0
         for src, _ in srcs:
             if (n := int(width(z) / PX / src.dy + .3)) >= 8:
                 src.little(2 ** int(np.log2(n)))
-        with ThreadPoolExecutor(4) as ex:
-            for i in range(0, len(todo), 24):
-                tick()
-                tiles += [r for r in ex.map(job, todo[i:i + 24]) if r]
-        tiles = {n: (b, []) for n, b in tiles}
-        out.update(tiles) if spot else write_pack(part, tiles)
-        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for b, _ in tiles.values()) / 1e6, 1), "in", round(time.time() - t0), "s", flush=True)
+        with ThreadPoolExecutor(3) as ex:
+            for at in range(0, len(todo), 480):          # saved in small parts, so that a stopped run loses little
+                part, tiles = CACHE / f"{area}-part-{z}-{at:05}.bin", {}
+                if whole_pack(part) and not spot:
+                    continue
+                for i in range(at, min(at + 480, len(todo)), 12):
+                    tick()
+                    tiles.update({r[0]: (r[1], []) for r in ex.map(job, todo[i:min(i + 12, at + 480)]) if r})
+                if spot:
+                    out.update(tiles)
+                else:
+                    write_pack(part, tiles)
+                n, mb = n + len(tiles), mb + sum(len(b) for b, _ in tiles.values()) / 1e6
+                print(area, "level", z, f"{min(at + 480, len(todo))} of {len(todo)}: {n} tiles, {mb:.1f} MB in {time.time() - t0:.0f} s", flush=True)
     return out, box
 
 
@@ -484,38 +496,59 @@ def heights(area, box):
         g = g.half()
 
 
+def built(area, kind):
+    """The files of an area that was built to the end, or None."""
+    files = sorted(CACHE.glob(f"{area}-{'height' if kind == 'height' else 'part-*'}.bin"))
+    levels = {f.stem.split("-")[2] for f in files} if kind == "detail" else {"13", "14", "15"}
+    if not (CACHE / f"{area}.json").exists() or not files or not levels >= {"13", "14", "15"}:
+        return None
+    for f in files:
+        if not whole_pack(f):
+            raise SystemExit(f"{f} is cut off, build {area} again")
+    return files
+
+
 def join():
     """Puts the areas into the app's files. Tiles are copied one file at a time, so that little memory is needed."""
-    areas = [a for a in AREAS if a != "base" and (CACHE / f"{a}.json").exists()]
+    if files := built("base", "detail"):
+        packs = save("detail", DETAIL, files)
+        write_text(OUT / "detail.json", json.dumps({"bands": DETAIL, "packs": packs, "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
+    else:
+        print("the base isn't built to the end, so its photos stay as they are")
+    areas = [a for a in AREAS if a != "base" and built(a, "detail") and built(a, "height")]
+    if not areas:
+        print("none of the other places is built to the end")
+        return
     man = {"zones": [json.loads((CACHE / f"{a}.json").read_text()) for a in areas]}
     for kind, bands in (("height", HEIGHTS), ("detail", DETAIL)):
-        man[kind] = {"bands": bands, "packs": save("close/" + kind, bands, [f for a in areas for f in sorted(CACHE.glob(f"{a}-height.bin" if kind == "height" else f"{a}-part-*.bin"))])}
-    (OUT / "close.json").write_text(json.dumps(man))
-    if (CACHE / "base.json").exists():
-        packs = save("detail", DETAIL, sorted(CACHE.glob("base-part-*.bin")))
-        (OUT / "detail.json").write_text(json.dumps({"bands": DETAIL, "packs": packs, "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
+        man[kind] = {"bands": bands, "packs": save("close/" + kind, bands, [f for a in areas for f in built(a, kind)])}
+    write_text(OUT / "close.json", json.dumps(man))
 
 
 def save(folder, bands, files):
-    packs = defaultdict(dict)
+    where = defaultdict(dict)
     for f in files:
         with open(f, "rb") as d:
             n = struct.unpack("<I", d.read(4))[0]
             for key, (off, size, *extra) in json.loads(d.read(n)).items():
-                packs[pack_name(bands, *map(int, key.split("/")))].setdefault(key, (f, 4 + n + off, size, extra))
-    for name, tiles in packs.items():
-        blobs = {}
-        for key, (f, at, size, extra) in tiles.items():
-            with open(f, "rb") as d:
-                d.seek(at)
-                blobs[key] = (d.read(size), extra)
-        write_pack(OUT / f"{folder}.new" / f"{name}.bin", blobs)
-    swap(folder)
-    print(folder, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
-    return sorted(packs)
+                where[pack_name(bands, *map(int, key.split("/")))].setdefault(key, (f, 4 + n + off, size, extra))
+
+    def tiles():
+        for name, some in where.items():
+            blobs = {}
+            for key, (f, at, size, extra) in some.items():
+                with open(f, "rb") as d:
+                    d.seek(at)
+                    blobs[key] = (d.read(size), extra)
+            yield name, blobs
+    names = write_new(folder, tiles())
+    swap(folder, names)
+    print(folder, "files", len(names), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
+    return names
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("GDAL_CACHEMAX", "96")         # megabytes
     CACHE.mkdir(parents=True, exist_ok=True)
     for area in sys.argv[1:] or [*AREAS, "join"]:
         if area == "join":
@@ -530,5 +563,5 @@ if __name__ == "__main__":
             hi, box = heights(area, box)
             write_pack(CACHE / f"{area}-height.bin", hi)
             print(area, "heights", len(hi), "MB", round(sum(len(b) for b, _ in hi.values()) / 1e6, 1))
-        (CACHE / f"{area}.json").write_text(json.dumps({"id": area, "box": [round(float(b), 5) for b in box], "max": 16, "place": True}))
+        write_text(CACHE / f"{area}.json", json.dumps({"id": area, "box": [round(float(b), 5) for b in box], "max": 16, "place": True}))
         print(area, "done in", round(time.time() - t), "s", flush=True)

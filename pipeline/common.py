@@ -41,28 +41,70 @@ def write_pack(path, blobs):
         off += len(b)
     head = json.dumps(index, separators=(",", ":")).encode()
     head += b" " * (-(len(head) + 4) % 4)
-    with open(path, "wb") as f:
+    part = path.with_name(path.name + ".tmp")
+    with open(part, "wb") as f:
         f.write(struct.pack("<I", len(head)))
         f.write(head)
         for b, _ in blobs.values():
             f.write(b)
+    part.replace(path)                                   # so that a file under its own name is always complete
 
 
-def swap(folder):
-    """Put the new tiles in public/tiles/FOLDER.new in the place of the old ones, which are kept in data/tiles-last."""
+def write_text(path, text):
+    part = path.with_name(path.name + ".tmp")
+    part.write_text(text)
+    part.replace(path)
+
+
+def whole_pack(path):
+    """Whether a pack is there and complete. A stopped run could have left it cut off."""
+    try:
+        with open(path, "rb") as f:
+            n = struct.unpack("<I", f.read(4))[0]
+            index = json.loads(f.read(n))
+        return path.stat().st_size == 4 + n + sum(e[1] for e in index.values())
+    except (OSError, ValueError, struct.error):
+        return False
+
+
+def write_new(folder, packs):
+    """Writes packs, given as (name, tiles), to public/tiles/FOLDER.new. Nothing from an earlier try stays there."""
+    new, names = OUT / f"{folder}.new", []
+    shutil.rmtree(new, ignore_errors=True)
+    for name, blobs in packs:
+        write_pack(new / f"{name}.bin", blobs)
+        names.append(name)
+    return sorted(names)
+
+
+def swap(folder, names):
+    """Puts the tiles in public/tiles/FOLDER.new in the place of the old ones, which are kept in data/tiles-last."""
     new, old, last = OUT / f"{folder}.new", OUT / folder, ROOT / "data" / "tiles-last" / folder
-    if old.exists():
-        shutil.rmtree(last, ignore_errors=True)
-        shutil.copytree(old, last)
+    if not names or {f.stem for f in new.glob("*.bin")} != set(names) or not all(whole_pack(new / f"{n}.bin") for n in names):
+        raise SystemExit(f"{new} is empty or not complete, so {old} was left as it is")
+    busy = last.with_name(last.name + ".busy")           # there while a swap runs, or after one that was stopped
+    if any(old.glob("*.bin")) and not busy.exists():
+        copy, before = last.with_name(last.name + ".copy"), last.with_name(last.name + ".before")
+        shutil.rmtree(copy, ignore_errors=True)
+        shutil.copytree(old, copy)
+        man = OUT / f"{folder.split('/')[0]}.json"
+        if man.exists():
+            shutil.copy2(man, copy)
+        shutil.rmtree(before, ignore_errors=True)
+        if last.exists():
+            last.replace(before)
+        copy.replace(last)
+        shutil.rmtree(before, ignore_errors=True)
     old.mkdir(parents=True, exist_ok=True)
-    keep = set()
-    for f in new.glob("*.bin"):
-        keep.add(f.name)
-        f.replace(old / f.name)
+    busy.parent.mkdir(parents=True, exist_ok=True)
+    busy.touch()
+    for n in names:
+        (new / f"{n}.bin").replace(old / f"{n}.bin")
     for f in old.glob("*.bin"):
-        if f.name not in keep:
+        if f.stem not in names:
             f.unlink()
-    new.rmdir()
+    busy.unlink()
+    shutil.rmtree(new, ignore_errors=True)
 
 
 def pack_name(bands, z, x, y):

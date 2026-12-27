@@ -170,7 +170,7 @@ export class PlanView {
       }
       // While placing or editing, show how far other things must stay.
       const rule = focus && p.id !== focusId ? gap(focus, p.kind) : null
-      if (rule && rings < 8 && !padUnder(p, items)) marks.uRing.value[rings++].set(...rel, rule.metres)
+      if (rule && rings < 32 && !padUnder(p, items)) marks.uRing.value[rings++].set(...rel, rule.metres)
     }
     marks.uBars.value = bars
     marks.uRings.value = rings

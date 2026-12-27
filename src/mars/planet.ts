@@ -80,7 +80,7 @@ export class Planet {
     uBarB: { value: Array.from({ length: 24 }, () => new THREE.Vector3(0, 1, 0)) },
     uBarR: { value: new Array<number>(24).fill(0) },
     uShade: { value: null as THREE.Texture | null }, uShadeM: { value: new THREE.Matrix4() }, uShadeOn: { value: 0 },
-    uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uRing: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) },
     uLamps: { value: 0 }, uNight: { value: 0 }, uLamp: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     uIce: { value: new THREE.Texture() as THREE.Texture }, uIceDepth: { value: -1 },
   }

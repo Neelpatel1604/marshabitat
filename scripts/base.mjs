@@ -1,9 +1,9 @@
 // Shows every object close up in a sample base.
 // Usage: node scripts/base.mjs <url> <laptop|phone> <picture folder> [names]
-// A name may carry its own view: starship@40@200@75 is 40 m away, looking towards 200 degrees, tilted by 75. night= before the names makes it dark.
+// A name may carry its own view: starship@40@200@75 is 40 m away, looking towards 200 degrees, tilted by 75. night= before the names makes it dark, at17= shows five in the afternoon.
 import puppeteer from 'puppeteer-core'
 import { still } from './still.mjs'
-const [url, size, out, list] = process.argv.slice(2), phone = size === 'phone', night = !!list?.startsWith('night='), only = list?.replace('night=', '')
+const [url, size, out, list] = process.argv.slice(2), phone = size === 'phone', hour = list?.startsWith('night=') ? 23 : +(/^at([\d.]+)=/.exec(list ?? '')?.[1] ?? NaN), night = !Number.isNaN(hour), only = list?.replace(/^(night|at[\d.]+)=/, '')
 const M = 1 / 59274, E = M / Math.cos((39.85 * Math.PI) / 180), C = { lon: -167.94, lat: 39.85 }
 const spots = { pad: [0, 0], starship: [0, 0], habitat: [1200, 60], greenhouse: [1200, -20], storage: [1140, 30], solar: [1290, 60], reactor: [1500, 1200], well: [1130, -60],
   fuel: [1270, -40], tanks: [1320, -45], garage: [1150, 90], rover: [1176, 100], digger: [1165, -35], robot: [1180, 78] }
@@ -32,7 +32,7 @@ try {
   if (night) {
     await go({ lon: C.lon + 1200 * E, lat: C.lat, range: 200, heading: 0, tilt: 50 })
     await press('Map layers'); await press('Time of day'); await calm()
-    await page.$eval('#hour', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 23); e.dispatchEvent(new Event('input', { bubbles: true })) }); await wait(400)
+    await page.$eval('#hour', (e, h) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, h); e.dispatchEvent(new Event('input', { bubbles: true })) }, hour); await wait(400)
   }
   // Only the map is wanted in the pictures.
   await page.addStyleTag({ content: '#root *:not(:has(canvas)):not(canvas) { visibility: hidden !important }' })
@@ -40,7 +40,7 @@ try {
   for (const [i, one] of (only ? only.split(',') : Object.keys(view)).entries()) {
     const [k, range, heading, tilt] = one.split('@'), p = items.find((o) => o.id === k) ?? { lon: C.lon + 1210 * E, lat: C.lat + 20 * M }
     await go({ name: k, lon: p.lon, lat: p.lat, range: +(range ?? view[k]), heading: +(heading ?? (k === 'solar' ? 25 : 20)), tilt: +(tilt ?? 66) })
-    await page.screenshot({ path: `${out}/${size}-${night ? 'night-' : ''}${k}${range ? `-${i}` : ''}.png` })
+    await page.screenshot({ path: `${out}/${size}-${night ? (hour === 23 ? 'night-' : `at${hour}-`) : ''}${k}${range ? `-${i}` : ''}.png` })
     const s = await page.evaluate(() => ({ draws: window.mars.draws, triangles: window.mars.triangles }))
     console.log(size, one, 'draw calls', s.draws, s.triangles ? `triangles ${s.triangles}` : '')
   }

@@ -4,7 +4,7 @@ Half-size modules in thin aluminium frames, on purlins and rafters. Below: junct
 tray, pinned legs on plates and screw anchors, two tilt rams, a power box, and a brush that rolls along to push dust off.
 """
 from kit import *
-from objects.works import band, beam, foot, girder, sensor, tray
+from objects.works import band, beam, girder, sensor, tray
 
 VIEWS = [("whole", (0, 0, 1.8), (.55, -1, .45), 23), ("back", (0, 0, 1.6), (-.5, 1, .2), 17), ("cells", (4.6, -1.6, 1.6), (.25, -1, .55), 5.5), ("under", (4.6, 1.2, 1.6), (.5, 1, -.02), 5.5), ("brush", (7, -1.2, 1.7), (1, -.8, .5), 5)]
 BUTTON = ("", (0, 0, 1.7), (.5, -1, .5), 26)
@@ -97,11 +97,9 @@ def solar():
             for k in (-1, 1):               # fork and pin under the rafter
                 box("Fork", (x + k * .062, y, z), (.012, .13, .20), iron(), .003)
             tube("Pivot", (x - .10, y, z + .03), (x + .10, y, z + .03), .022, steel(), 12)
-            foot(x, y, 0, m, .46)
-            tube("Ground screw", (x, y, -4), (x, y, .02), .06, m, 10)
-            if Q.level == 0:                # the thread just above the ground on the slope side
-                n = 40
-                sweep([(x + .10 * math.cos(TAU * i / 10), y + .10 * math.sin(TAU * i / 10), -.7 + i * .012) for i in range(n)], .012, m, 5)
+            tube("Ground screw", (x, y, -4), (x, y, .10), .068, m, 14)     # reaches down on a slope, so no plate hangs in the air
+            along((x, y, .06), (x, y, .17), [(0, .068), (0, .15), (.024, .15), (.026, .142), (.028, .15), (.052, .15), (.052, .10), (.10, .078)], [m], 20)
+            bolts((x, y, .088), (0, 0, 1), .118, 6, .013, .044, iron())
         (y0, z0), (y1, z1) = down(-1.9, -.31), down(1.9, -.31)
         tube("Brace", (x, y0, .22), (x, y1, z1 * .55), .028, m, 10)
         for y, z in ((y0, .22), (y1, z1 * .55)):
@@ -123,7 +121,7 @@ def solar():
     # Power box on the back of the end leg, with its cable into the ground trench.
     y1 = down(1.9, -.31)[0]
     for q in (-.25, .25):
-        beam((4.0 + q, y1, -.6), (4.0 + q, y1, 1.75), .05, .05, m)
+        beam((4.0 + q, y1, -4), (4.0 + q, y1, 1.75), .05, .05, m)
     box("Power box", (4.0, y1 + .16, 1.25), (.78, .26, .92), white(), .015)
     box("Power box door", (4.0, y1 + .297, 1.25), (.70, .02, .84), white(), .006)
     box("Rain hood", (4.0, y1 + .18, 1.73), (.86, .36, .025), pale(), .004)
@@ -138,9 +136,9 @@ def solar():
         if i < 3:
             hose((4.0 + q, y1 + .16, .74), (4.35 + i * .05, down(1.35, -.27)[0], down(1.35, -.27)[1]), .010, (rubber(), rubber(), red())[i], .5, 14, 6, into=(0, .2, -1))
         else:
-            hose((4.0 + q, y1 + .16, .74), (4.35, y1 + .35 + i * .04, -.25), .020, rubber(), .3, 10, 7, into=(0, .1, 1))
+            sweep([(4.0 + q, y1 + .16, .74), (4.0 + q, y1 + .16, .55), (4.0 + q, y1 + .13, .35), (4.0 + q, y1 + .10, .1), (4.0 + q, y1 + .10, -3)], .020, rubber(), 7)
     y1 = down(1.9, -.31)[0]
-    tube("Earth rod", (5.35, y1 + .1, -.5), (5.35, y1 + .1, .22), .012, brass(), 8)
+    tube("Earth rod", (5.35, y1 + .1, -3), (5.35, y1 + .1, .22), .012, brass(), 8)
     hose((5.35, y1 + .1, .18), (5.07, y1, .5), .007, look("Earth wire", (.10, .30, .04), "rubber"), .1, 8, 5)
     # Sun and dust sensor on a short mast at the high edge.
     y, z = down(2.95, 0)
@@ -149,4 +147,6 @@ def solar():
     # The table's number on the lower edge beam end.
     y, z = down(-3.03, -.05)
     box("Number plate", (-6.4, y, z - .16), (.34, .012, .22), white(), .003)
+    for q in (-.11, .11):                   # held by two straps on the frame
+        beam((-6.4 + q, y + .012, z - .20), (-6.4 + q, y + .035, z + .06), .025, .006, steel(), 0)
     decal((-6.4, y - .007, z - .16), (0, -1, 0), "code2", .16)

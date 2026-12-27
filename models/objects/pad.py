@@ -55,6 +55,35 @@ def lamp_unit(t, r):
     bolts((x, y, TOP + .07), (0, 0, 1), .245, 6, .018, .03)
 
 
+def approach(hill):
+    """Packed soil that carries the way in from the slabs down to the ground, with loose slopes on both sides."""
+    step = (.6, 1.4, 3.0)[Q.level]
+    x1, y0, y1 = 25.0, 22.4, 62.0
+    nx, ny = round(2 * x1 / step), round((y1 - y0) / step)
+
+    def height(x, y):
+        a = abs(x)
+        z = .40 - .06 * smoothstep(5.0, 5.6, a) - (max(0, y - 32.2) * .235 if y < 60 else 9)
+        z -= .55 * smoothstep(5.4, 6.4, a) * (1 - smoothstep(32, 38, y))
+        wide = lerp(10.2, 5.4, smoothstep(31.5, 40, y)) + hill(x * .3, y * .9) * .5
+        d = max(0, a - wide)
+        z -= (math.sqrt(d * d + 1) - 1) * .66
+        if y > 32.4:                    # ruts, and lumps beside them
+            z -= .07 * math.exp(-((a - 1.7) / .42) ** 2) * min(1, (y - 32.4) / 2)
+            z += (hill(x * 1.4, y * 1.4) * .10 + hill(x * 4, y * 4) * .03) * smoothstep(2.2, 5, a) + hill(x * 1.2, y * 1.2 + 7) * .03
+        return max(-9, z)
+    v = [(-x1 + 2 * x1 * i / nx, y0 + (y1 - y0) * j / ny) for i in range(nx + 1) for j in range(ny + 1)]
+    v = [(x, y, height(x, y)) for x, y in v]
+    f = [(q, q + ny + 1, q + ny + 2, q + 1) for i in range(nx) for j in range(ny) for q in [i * (ny + 1) + j]]
+    # Not under the bank, and not where it is below everything.
+    f = [q for q in f if min(v[k][2] for k in q) > -8.9 and not (min(abs(v[k][0]) for k in q) > .24 * v[q[0]][1] + 2.5 and v[q[0]][1] < 30)]
+    mesh("Way in", v, f, [soil(), soil2()], lambda i, c: 1 if abs(c.x) < 3.4 and c.y > 32 else 0, angle=80, uv=[[(v[k][0], v[k][1]) for k in q] for q in f])
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
 def pad():
     rnd = random.Random(5)
     tone = [look(f"Sintered {i}", q, "sinter") for i, q in enumerate(((.262, .165, .118), (.232, .146, .105), (.205, .130, .096), (.285, .182, .130)))]
@@ -89,7 +118,7 @@ def pad():
     for i in range(24):
         lamp_unit(math.pi / 2 + TAU * (i + .5) / 24, 21.45)
     # The bank: loose soil, finer than the slabs, with rocks and rows of soil bags on its inner foot.
-    prof = [(35, -9), (33.4, -3), (32.3, -1.4), (31.2, -.2), (30.2, .6), (29.3, 1.3), (28.4, 1.9), (27.5, 2.4), (26.8, 2.6), (26.0, 2.5), (25.2, 2.0), (24.4, 1.35), (23.7, .75), (23.0, .25), (22.6, .1), (22.5, -9)]
+    prof = [(44, -9), (39.6, -6.1), (36.9, -4.2), (34.8, -2.75), (33.1, -1.55), (31.6, -.45), (30.2, .6), (29.3, 1.3), (28.4, 1.9), (27.5, 2.4), (26.8, 2.6), (26.0, 2.5), (25.2, 2.0), (24.4, 1.35), (23.7, .75), (23.0, .25), (22.6, .1), (22.5, -9)]
     seg = (220, 90, 44)[Q.level]
     gap = math.radians(13)
     if Q.level == 2:
@@ -98,20 +127,21 @@ def pad():
 
     def lump(k, i):
         r, z = prof[k]
-        if z < -5 or z < .15:
+        if z < -8 or r < 23.2:
             return 0, 0
+        ends = min(1, min(i, seg - i) * TAU * 28 / seg / 2.5)       # the cut ends stay as they are
         a = gap + (TAU - 2 * gap) * i / seg
         x, y = r * math.cos(a), r * math.sin(a)
-        return hill(x * .9, y * .9) * .55, hill(x * 1.5 + 30, y * 1.5) * .34 + hill(x * 5, y * 5 + 9) * .07
+        return hill(x * .9, y * .9) * .55 * ends, (hill(x * 1.5 + 30, y * 1.5) * .34 + hill(x * 5, y * 5 + 9) * .07) * ends
     lathe("Debris bank", prof, [soil(), soil2()], seg, lambda i, _: 1 if prof[i // seg][1] > 1.5 else 0, (math.pi / 2 + gap, math.pi / 2 + TAU - gap), lump, 80)
     height = lambda r: float(np.interp(-r, [-q for q, _ in prof], [z for _, z in prof]))
     for s in (-1, 1):                   # bags hold the ends of the bank beside the ramp
         t = math.pi / 2 + s * gap
         # Cut into small faces, so that the soft shade near the ground does not darken all of it.
-        down = (0, .3, .7, 1.3, 2.2, 3.4, 12)
-        v = [(q * math.cos(t), q * math.sin(t), max(-9, z - e)) for q, z in prof[1:-1] for e in down]
+        down = (0, .3, .7, 1.3, 2.2, 3.4, 9)
+        v = [(q * math.cos(t), q * math.sin(t), max(-9, z - e)) for q, z in prof[4:-1] for e in down]
         m = len(down)
-        f = [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(len(prof) - 3) for j in range(m - 1)]
+        f = [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(len(prof) - 6) for j in range(m - 1)]
         mesh("Bank end", v, f if s > 0 else [q[::-1] for q in f], [soil2()], smooth=False)
         if Q.level < 2:
             for row in range(7):
@@ -129,7 +159,8 @@ def pad():
         t, r = rnd.uniform(0, TAU), 21.9 - abs(rnd.gauss(0, 1.3))
         rock((r * math.cos(t), r * math.sin(t), TOP - .01), rnd.uniform(.02, .06), i + 700)
     # Ramp of fused slabs with a cross pattern for grip.
-    prism("Ramp", [(-5.2, -9), (5.2, -9), (5.2, TOP - .06), (-5.2, TOP - .06)], 20.9, 32, tone[1], .03)
+    prism("Ramp", [(-5.2, -.9), (5.2, -.9), (5.2, TOP - .06), (-5.2, TOP - .06)], 20.9, 32, tone[1], .03)
+    approach(hill)
     for i in range(6):
         for j in range(3):
             o = box("Ramp slab", (-3.45 + j * 3.45, 22.2 + i * 1.83, TOP - .045), (3.38, 1.76, .09), rnd.choice(tone), .03)

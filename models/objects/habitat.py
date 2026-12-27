@@ -1,7 +1,8 @@
 """Habitat for four people. Our own design.
 
 A hard two-floor core made of bolted panels under a blanketed dome, with a fabric module on each side. Those follow
-photos of real test modules: a woven shell held by a net of wide straps. Soil in bags and loose soil covers them.
+photos of real test modules: a woven shell held by a net of wide straps. Loose soil is
+piled over their backs, held in front by bags, and runs down to the ground at the slope it takes by itself.
 """
 from kit import *
 from objects.shared import airlock, bag, bottles, inflated, saddle
@@ -78,44 +79,115 @@ def dome():
     cable_run([b + Vector((-.07, .05, 3.6)), b + Vector((-.07, .05, .2))], 2, .012)
 
 
-def soil_cover(s, x0, x1, seed):
-    """Loose soil over the back of a module, held along its front edge by bags."""
-    hill = bumps(seed)
-    nx, ny = ((34, 24), (18, 11), (9, 5))[Q.level]
-    y0, y1 = -7.4, .55
-    v = []
+CREST, EDGE = 5.72, .55         # height of the soil over the modules, and the line where it stops in front
 
-    def high(x, y):
-        t = (y - y0) / (y1 - y0)
-        e = max(0, min(1, (x - x0) / .7 + .25, (x1 - x) / 3.0)) ** .55
-        h = 5.75 * math.sin(min(1, t * 1.16) * math.pi / 2) ** .95 * e
-        return max(.0, h + hill(x * 1.3, y * 1.3) * .32 * min(1, h) + hill(x * 5 + 3, y * 5) * .06) + .15
-    for i in range(nx + 1):
-        for j in range(ny + 1):
-            x, y = x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny
-            v.append((s * x, y, high(x, y) if 0 < i < nx and j else .1))
-    f = [(q, q + ny + 1, q + ny + 2, q + 1) for i in range(nx) for j in range(ny) for q in [i * (ny + 1) + j]]
-    mesh("Soil cover", v, f if s > 0 else [q[::-1] for q in f], [soil()], angle=80, uv=[[(v[k][0] + v[k][2] * .3, v[k][1] + v[k][2] * .5) for k in q] for q in (f if s > 0 else [q[::-1] for q in f])])
-    lip = [v[i * (ny + 1) + ny] for i in range(nx + 1)]
-    w = lip + [(x, y + .1, max(.1, z - .8)) for x, y, z in lip]
-    q = [(i, i + 1, nx + 2 + i, nx + 1 + i) for i in range(nx)]
-    mesh("Soil lip", w, q if s > 0 else [t[::-1] for t in q], [soil2()], smooth=False)
-    if Q.level == 2:
-        return
-    rnd = random.Random(seed)
-    x = x0 + .3
-    while x < x1 - .3:                  # two rows of bags along the lip
-        z = high(x, y1)
-        if z > .7:
-            tilt = math.atan2(high(x + .3, y1) - high(x - .3, y1), .6)
-            for r, dy in ((0, .10), (1, -.28)):
-                n = len(PARTS)
-                bag((0, 0, 0), (.95, .55, .34), rnd.uniform(-.1, .1), int(x * 100) + r)
-                move(PARTS[n:], Matrix.Translation((s * (x + r * .4), y1 + dy, high(x + r * .4, y1) + .06 + r * .16)) @ Matrix.Rotation(-tilt * s, 4, "Y"))
-        x += .9 * max(.35, math.cos(math.atan2(high(x + .3, y1) - high(x - .3, y1), .6)))
-    for i in range((46, 10)[Q.level]):
-        x, y = rnd.uniform(x0 + .5, x1 - .4), rnd.uniform(y0, y1 - .6)
-        rock((s * x, y, high(x, y) - .03), rnd.choice((.05, .08, .11, .16, .24)), seed * 50 + i)
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def ground_shape():
+    """Two heights for a spot: the levelled yard with its slopes, and the soil piled over the back of the modules."""
+    hill = bumps(12)
+    tracks = [(-2.2, 10.5, -1.6, 7.9), (-1.6, 7.9, 6.0, 6.9)]
+
+    def boxed(x, y, x0, x1, y0, y1, r):
+        """Distance to a box with round corners. Below zero inside."""
+        dx, dy = abs(x - (x0 + x1) / 2) - (x1 - x0) / 2 + r, abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + r
+        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r
+
+    def yard(x, y):
+        # Only as much level ground as the equipment and the door need.
+        d1, d2 = boxed(x, y, -13.2, 13.2, -4.5, 6.6, 4.0), boxed(x, y, -5.4, 5.4, 0, 9.2, 3.2)
+        k = 3.0                                 # joins the two shapes with a soft curve
+        h = max(k - abs(d1 - d2), 0) / k
+        d = min(d1, d2) - h * h * k / 4 + hill(x * .55, y * .55) * .55 + hill(x * 1.6 + 9, y * 1.6) * .16
+        z = .25 + hill(x * 1.2, y * 1.2) * .03
+        for x0, y0, x1, y1 in tracks:
+            t = max(0, min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2)))
+            q = math.hypot(x - x0 - t * (x1 - x0), y - y0 - t * (y1 - y0))
+            z -= .035 * math.exp(-((q - .8) / .28) ** 2)
+        if d > 0:                               # a round shoulder, then as steep as loose soil stays
+            z -= (math.sqrt(d * d + 1.2) - math.sqrt(1.2)) * .64
+            z += (hill(x * 1.1 + 5, y * 1.1) * .16 + hill(x * 3, y * 3 + 4) * .04) * min(1, d / 1.5)
+        return z
+
+    def pile(x, y):
+        a = abs(x)
+        up = 1.35 + max(0, a - 2.7) * .84       # rises from the core at the slope of loose soil, then rounds off
+        crest = min(up, CREST) - max(1.1 - abs(up - CREST), 0) ** 2 / 4.4 + hill(x * .7 + 20, y * .5) * .24
+        z = crest - max(0, -1.35 - y) * .80     # down the back
+        z = min(z, CREST + .1 - .95 * max(0, math.hypot(max(0, a - 10.7), max(0, y + 1.0) * smoothstep(10.2, 12.4, a)) - .4))   # round the outer end
+        if y > EDGE:
+            z -= (1 - smoothstep(10.6, 12.9, a)) * 7
+        big = min(1, max(0, z + .6))
+        return z + (hill(x * 1.3, y * 1.3) * .22 + hill(x * 4 + 3, y * 4) * .05) * big
+
+    def height(x, y):
+        a, b = yard(x, y), pile(x, y)
+        h = max(.9 - abs(a - b), 0) / .9        # soil that slid down fills the corner at the foot
+        return max(a, b) + h * h * .9 / 4
+    return yard, height
+
+
+def regolith():
+    """All the soil in one piece: the yard, its slopes down to the real ground, and the piles that shield the modules."""
+    yard, height = ground_shape()
+    step = (.52, 1.15, 2.4)[Q.level]
+    sheets = []
+    wide, back, front = 26.0, -21.5, 22.0
+    nx = round(2 * wide / step)
+    v, f, tops = [], [], []
+    eps = 1e-3
+    for y0, y1 in ((back, EDGE - eps), (EDGE + eps, front)):
+        ny, s = round((y1 - y0) / step), len(v)
+        for i in range(nx + 1):
+            for j in range(ny + 1):
+                x, y = -wide + 2 * wide * i / nx, y0 + (y1 - y0) * j / ny
+                v.append((x, y, max(-9, height(x, y))))
+        sheets.append((y0, y1, ny, s))
+        for i in range(nx):
+            for j in range(ny):
+                q = s + i * (ny + 1) + j
+                q = (q, q + ny + 1, q + ny + 2, q + 1)
+                if min(v[k][2] for k in q) > -8.9:
+                    f.append(q)
+    mesh("Regolith", v, f, [soil(), soil2()], lambda i, c: 1 if c.z < .3 and c.z > .12 and yard(c.x, c.y) > .16 else 0, angle=80, uv=[[(v[k][0], v[k][1]) for k in q] for q in f])
+    def lies(x, y):
+        """Height of the soil as it was built, a little lower between its corners than the real shape."""
+        y0, y1, ny, s = sheets[y > EDGE]
+        a, b = (x + wide) / (2 * wide) * nx, (y - y0) / (y1 - y0) * ny
+        i, j = min(nx - 1, int(a)), min(ny - 1, max(0, int(b)))
+        z = lambda p, q: v[s + (i + p) * (ny + 1) + j + q][2]
+        return min(z(0, 0), z(1, 0), z(0, 1), z(1, 1)) * .4 + .6 * lerp(lerp(z(0, 0), z(1, 0), a - i), lerp(z(0, 1), z(1, 1), a - i), b - j)
+
+    # The cut face above each module, where the bags hold the soil back.
+    n = nx * 2
+    e = [(-wide + 2 * wide * i / n, EDGE) for i in range(n + 1)]
+    hi, lo = [height(x, EDGE - eps) for x, _ in e], [height(x, EDGE + eps) for x, _ in e]
+    w = [(x, y, z + .01) for (x, y), z in zip(e, hi)] + [(x, y + .12, max(b - .05, z - 1.3)) for (x, y), z, b in zip(e, hi, lo)]
+    q = [(i + 1, i, n + 1 + i, n + 2 + i) for i in range(n) if max(hi[i] - lo[i], hi[i + 1] - lo[i + 1]) > .05]
+    mesh("Soil lip", w, q, [soil2()], smooth=False)
+    rnd = random.Random(9)
+    if Q.level < 2:
+        for s in (-1, 1):
+            top = lambda x: height(s * x, EDGE - .05)
+            x = 5.0
+            while x < 13.4:                     # two rows of bags, laid like bricks along the cut
+                z = top(x)
+                if z > lerp(5.1, 2.4, smoothstep(12.2, 13.2, x)):
+                    tilt = math.atan2(top(x + .3) - top(x - .3), .6)
+                    for r, dy in ((0, .14), (1, -.26)):
+                        k = len(PARTS)
+                        bag((0, 0, 0), (.95, .55, .34), rnd.uniform(-.1, .1), int(x * 100) + r + (s > 0) * 7)
+                        move(PARTS[k:], Matrix.Translation((s * (x + r * .4), EDGE + dy, top(x + r * .4) + .04 + r * .17)) @ Matrix.Rotation(-tilt * s, 4, "Y"))
+                x += .9 * max(.4, math.cos(math.atan2(top(x + .3) - top(x - .3), .6)))
+    for i in range((230, 46, 0)[Q.level]):      # stones left on the slopes, more towards the foot
+        x, y = rnd.uniform(-19, 19), rnd.uniform(-13, 14)
+        z = lies(x, y)
+        if yard(x, y) > .1 and z < .6 or (abs(x) < 5 and abs(y) < 5) or (abs(x) < 13.4 and EDGE - .3 < y < 5):
+            continue
+        rock((x, y, z - .04), rnd.choice((.05, .06, .08, .10, .13, .18, .27)), 900 + i)
 
 
 def life_support():
@@ -140,7 +212,7 @@ def life_support():
 
 
 def habitat():
-    mound(31, 19, .25, 3, tracks=[(-2, 10, 2, 8), (0, 11, 0, 7)])
+    regolith()
     panels()
     dome()
     for z, off in ((2.45, 0), (5.45, .5)):
@@ -178,7 +250,6 @@ def habitat():
             porthole(c + out * .05, out, .36)
         for x in (5.9, 8.6, 11.3):
             saddle(s * x, 0, 1.75, Z, 2.45)
-        soil_cover(s, 4.7, 14.4, 9 + s)
         # Service pipes along the foot of the module.
         pipe([(s * 4.5, 3.0, .55), (s * 9.4, 3.0, .55), (s * 9.4, 2.35, .75), (s * 9.4, 2.05, 1.5)], .075, steel(), 12, flanges=True)
         pipe([(s * 4.5, 3.25, .45), (s * 11.2, 3.25, .45), (s * 11.2, 2.3, .8), (s * 11.2, 2.1, 1.4)], .055, look("Lagged pipe", (.55, .54, .50), "foil"), 12)

@@ -24,7 +24,7 @@ GLOBAL = [(0, 2, 0), (3, 4, 1), (5, 5, 2)]
 HEIGHTS = GLOBAL + [(7, 10, 7), (11, 13, 9), (14, 15, 11), (16, 16, 12)]
 # The phone link holds 256 MB in all, so the mission sites stop at coarser levels there.
 SITES = {"height": [(7, 12, 6)], "gray": [(8, 12, 7)], "detail": [(13, 14, 9)]}
-DETAIL = [(11, 13, 9), (14, 14, 11), (15, 15, 12)]
+DETAIL = [(13, 13, 9), (14, 14, 11), (15, 15, 12)]
 
 
 def read_pack(p):
@@ -68,10 +68,16 @@ def webp(im, q):
     return out.getvalue()
 
 
-def lighter(t):
-    """A mission site photo tile as WebP, about half the size."""
+def lighter(t, quality=45):
+    """A photo tile as WebP, about half the size."""
     k, b, e = t
-    return k, min(b, webp(Image.open(io.BytesIO(b)), 45), key=len), e
+    return k, min(b, webp(Image.open(io.BytesIO(b)), quality), key=len), e
+
+
+def touches(key, box):
+    z, x, y = map(int, key.split("/"))
+    w = width(z)
+    return -180 + x * w < box[2] and -180 + (x + 1) * w > box[0] and 90 - (y + 1) * w < box[3] and 90 - y * w > box[1]
 
 
 def smaller(p):
@@ -134,7 +140,10 @@ def ground():
     save("height", HEIGHTS, (t for p in (OUT / "height").glob("*.bin") for t in read_pack(p)),
          {"ctxBox": h["ctxBox"], "siteBox": h["siteBox"]})
     d = json.loads((OUT / "detail.json").read_text())
-    save("detail", DETAIL, (t for p in (OUT / "detail").glob("*.bin") for t in read_pack(p)), {"mean": d["mean"]})
+    # The phone only shows close photos inside the first base's strip, so the ones round it stay out.
+    near = [t for p in (OUT / "detail").glob("*.bin") for t in read_pack(p) if pack_name(DETAIL, *map(int, t[0].split("/"))) and touches(t[0], h["siteBox"])]
+    with ThreadPoolExecutor(4) as ex:
+        save("detail", DETAIL, ex.map(lambda t: lighter(t, 62), near), {"mean": d["mean"]})
 
 
 if __name__ == "__main__":

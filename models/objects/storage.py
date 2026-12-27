@@ -43,7 +43,7 @@ def shelter():
     """An open steel frame with folded roof sheets, gutters, bracing and hanging lamps."""
     for x in (.2, 5.4, 10.6):
         for y in (-7, 1.6):
-            z1 = 4.75 + (y + 7.6) * -.03
+            z1 = 4.37 - (y + 2.6) * .03      # up to the roof beam
             for s in (-1, 1):           # posts are real I-beams
                 box("Post flange", (x, y + s * .10, .3 + z1 / 2), (.20, .022, z1 - .3), grey(), .003)
             box("Post web", (x, y, .3 + z1 / 2), (.02, .18, z1 - .3), grey(), 0)
@@ -54,8 +54,8 @@ def shelter():
             box("Post guard", (x, y, .75), (.28, .30, .8), yellow(), .02)
         for s in (-1, 1):
             o = box("Roof beam", (0, 0, s * .12), (.16, 10.2, .022), grey(), .003)
-            place([o], (x, -2.6, 4.66), 0, -.03)
-        place([box("Roof beam web", (0, 0, 0), (.016, 10.2, .24), grey(), 0)], (x, -2.6, 4.66), 0, -.03)
+            place([o], (x, -2.6, 4.50), 0, -.03)
+        place([box("Roof beam web", (0, 0, 0), (.016, 10.2, .24), grey(), 0)], (x, -2.6, 4.50), 0, -.03)
         tube("Brace", (x, 1.5, 3.4), (x, .2, 4.5), .045, grey(), 10)
         tube("Brace", (x, -6.9, 3.4), (x, -5.6, 4.6), .045, grey(), 10)
     for x0, x1 in ((.2, 5.4), (5.4, 10.6)):  # crossed rods in the back wall

@@ -11,6 +11,24 @@ VIEWS = [("whole", (0, 0, 8.4), (.55, 1, .14), 40), ("engines", (.2, 0, 1.5), (.
 BUTTON = ("", (0, 0, 8.4), (.5, 1, .12), 42)
 LOW, HIGH, N, WIDE, LEAN = 2.42, 17.42, 14, 4.62, .19
 STEP = (HIGH - LOW) / N
+G = .2          # the ground around it is levelled, this high
+
+
+def skin(x, w, long, mat):
+    """One flat plate. It is divided near the folds, where the soft shadow changes quickly."""
+    if Q.level:
+        return box("Radiator skin", (x, 0, 0), (w, .026, long), mat, 0)
+    xs = [x + w * (i / 4 - .5) for i in range(5)]
+    zs = [long * q for q in (-.5, -.44, -.34, -.18, 0, .18, .34, .44, .5)]
+    n, v, f = len(zs), [], []
+    for y in (-.013, .013):
+        v += [(a, y, b) for a in xs for b in zs]
+    for i in range(4):
+        for j in range(n - 1):
+            a, b = i * n + j, (i + 1) * n + j
+            k = 5 * n
+            f += [(a, b, b + 1, a + 1), (k + a, k + a + 1, k + b + 1, k + b)]
+    mesh("Radiator skin", v, f, [mat], smooth=False)
 
 
 def radiator():
@@ -26,16 +44,20 @@ def radiator():
             for i in range(n):
                 w = WIDE / n
                 x = (i - (n - 1) / 2) * w
-                box("Radiator skin", (x, 0, 0), (w - .012, .026, long), rnd.choice(paints), .005)
+                skin(x, w - .012, long, rnd.choice(paints))
                 m = (7, 3, 0)[Q.level]
                 for j in range(m):          # heat pipes show as ridges on both faces
                     p = x + (j - (m - 1) / 2) * w / m
                     for f in (-1, 1):
-                        tube("Heat pipe", (p, f * .012, -long / 2 + .03), (p, f * .012, long / 2 - .03), .013, paints[0], 6, caps=False)
+                        q = long - .06
+                        along((p, f * .012, -q / 2), (p, f * .012, q / 2), [(0, .013), (q * .12, .013), (q * .5, .013), (q * .88, .013), (q, .013)] if Q.level == 0 else [(0, .013), (q, .013)], [paints[0]], 6)
                 if Q.level == 0:
                     for f in (-1, 1):
                         for z in (-1, 1):
                             bolt_row((x - w * .44, f * .013, z * (long / 2 - .045)), (x + w * .44, f * .013, z * (long / 2 - .045)), (0, f, 0), 4, .008)
+            for f in (-1, 1):               # panel number near the edge
+                if Q.level == 0:
+                    number((-f * WIDE * .405, f * .026, -long * .28), (0, f, 0), f"{k + 1:02d}", .17)
             for e in (-1, 1):
                 box("Radiator rim", (e * (WIDE / 2 + .008), 0, 0), (.03, .05, long), alu(), .004)
                 tube("Radiator header", (-WIDE / 2, 0, e * (long / 2 - .005)), (WIDE / 2, 0, e * (long / 2 - .005)), .026, alu(), 10)
@@ -67,6 +89,10 @@ def masts():
             if i < stages - 1:
                 along((x, 0, z1 - .14), (x, 0, z1 + .02), [(0, r), (.01, r + .018), (.13, r + .018), (.15, r + .008), (.16, r - .006)], [iron()], 18)
                 bolts((x, 0, z1 - .07), (0, 0, 1), r + .012, 6, .008, .078)
+                box("Stage lock", (x + e * (r + .04), 0, z1 - .06), (.07, .09, .11), iron(), .008)
+                tube("Lock pin", (x + e * (r + .045), -.08, z1 - .06), (x + e * (r + .045), .08, z1 - .06), .013, yellow(), 8)
+        if Q.level < 2:                     # cable for the lamp on top, clipped on at each stage
+            sweep([(x + e * .13, .03, 1.0)] + [(x + e * (.105 + .02 * (i % 2)), .05, LOW + (HIGH - LOW) * i / 8) for i in range(1, 8)] + [(x + e * .03, .04, HIGH + .02)], .009, rubber(), 6)
         box("Mast foot", (x, 0, .93), (.26, .30, .10), iron(), .012)
         tube("Mast drive", (x, .10, 1.02), (x, .34, 1.02), .07, grey(), 16)
         c = Vector((x, 0, LOW + (HIGH - LOW) * 3 / stages))
@@ -121,6 +147,14 @@ def pallet():
     for x in np.linspace(-2.2, 2.2, 9):
         for s in (-1, 1):
             bolt((x, s * .46, top + .085), (0, 0, 1), .013)
+    for s in (-1, 1):
+        bolt_row((-L + .06, s * (W - .05), .775), (L - .06, s * (W - .05), .775), (0, 0, 1), 20, .011)
+        decal((0, s * .512, top + .06), (0, s, 0), "stripes2", .045, wide=4.4)
+        for x in (-2.62, 2.62):             # eyes for lifting it off the lander
+            o = lathe("Lifting eye", [(.030, -.014), (.052, 0), (.030, .014), (.018, 0), (.030, -.014)], [yellow()], 16)
+            o.matrix_world = Matrix.Translation((x, s * .70, top + .10)) @ Matrix.Rotation(math.pi / 2, 4, "X")
+            tube("Eye stem", (x, s * .70, top + .03), (x, s * .70, top + .06), .022, yellow(), 10)
+        cable_run([(2.34, s * .70, .80), (.7, s * .70, .80), (-1.4, s * .70, .80)], 3, .012)
     # Screw legs.
     for x in (-2.9, 2.9):
         for y in (-.74, .74):
@@ -204,6 +238,8 @@ def engines():
     for y, h in ((.40, .43), (-.40, .43), (.40, -.43), (-.40, -.43)):
         o = math.copysign
         pipe([(-1.62, y * .8, z + h * .8), (-1.62, y * 1.78, z + h * 1.0), (-.72, y * 1.78, z + h * 1.0), (-.72, y * 1.1, z + h * .9), (-.05, y * 1.1, z + h * .9)], .038, gold(), 12, .10)
+        for x in (-1.42, -1.17, -.92):
+            band((x, y * 1.78, z + h), (1, 0, 0), .038, .022, .007, steel(), 12)
     tube("Cable bar", (-1.4, .70, 2.19), (1.9, .70, 2.19), .032, rubber(), 10)
 
 
@@ -271,14 +307,19 @@ def cable():
     for i, m in enumerate((rubber(), look("Orange cable", (.55, .16, .02), "rubber"), rubber())):
         x = 2.1 + i * .10
         pts = curve((2.45, .55, .92), (x, 1.0, 1.0), (x, 1.25, .72), (x, 1.42, .70), 8) + curve((x, 1.42, .70), (x, 1.7, .66), (x - .1, 1.8, .03), (x - .15, 2.3, .03), 9)[1:]
-        pts += curve((x - .15, 2.3, .03), (x - .4, 3.3, .03), (x - 1.9 + i * .06, 3.4, .03), (.32 + i * .10, 4.6, .03), 14)[1:]
-        pts += [Vector((.12 + i * .08, 5.6, .03)), Vector((.02 + i * .06, 6.35, -.05))]
+        pts += curve((x - .15, 2.3, .03), (x - .4, 3.3, .03), (.2 + i * .06, 3.3, .03), (.90 + i * .10, 4.4, .03), 14)[1:]
+        pts += [Vector((.92 + i * .09, 4.75, .04)), Vector((.93 + i * .08, 4.95, .10))]
         sweep(pts, .028, m, 8)
-    for y in (4.6, 5.6):
-        box("Cable weight", (.36 if y < 5 else .20, y, .05), (.42, .12, .07), iron(), .012)
+    for x, y, t in ((1.18, 3.42, .9), (1.0, 4.45, 0)):
+        o = box("Cable weight", (0, 0, 0), (.46, .11, .07), iron(), .012)
+        o.matrix_world = Matrix.Translation((x, y, .055)) @ Matrix.Rotation(t, 4, "Z")
+    # The box where the power line of the base is plugged in. Its doors face out.
+    cabinet((1.0, 5.12, 0), (.86, .36, 1.0), white(), 0, "volts")
+    lathe("Socket", [(.075, 0), (.075, .05), (.055, .07), (.055, .02), (.001, .02)], [iron()], 18).matrix_world = Matrix.Translation((1.46, 5.12, .62)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
 
 
 def reactor():
+    mound(12.6, 12.6, .03, 23, corner=6.3, tracks=[(-1.9, 7.5, -1.6, 2.6)], stones=22)
     pallet()
     core()
     engines()
@@ -291,3 +332,4 @@ def reactor():
         beacon((e * 2.47, 0, HIGH + .02))
     camera((2.62, .72, 2.44), math.radians(-60), -.3, .7)
     antenna((-2.62, .72, 2.28), .8)
+    place(PARTS[:], (0, 0, G))
