@@ -8,6 +8,7 @@ over that photo's broad light and dark, so that no edges show. Nothing is drawn 
 import io
 import json
 import os
+import struct
 import sys
 import threading
 import time
@@ -396,7 +397,6 @@ def photos(area):
     for z in (13, 14, 15, 16, 17):
         todo, part = set(), CACHE / f"{area}-part-{z}.bin"
         if part.exists() and not spot:
-            out.update({n: (b, e) for n, b, e in read_pack(part)})
             continue
         for src, deepest in srcs:
             b = src.box
@@ -418,10 +418,9 @@ def photos(area):
             for i in range(0, len(todo), 24):
                 tick()
                 tiles += [r for r in ex.map(job, todo[i:i + 24]) if r]
-        out.update({n: (b, []) for n, b in tiles})
-        if not spot:
-            write_pack(part, {n: (b, []) for n, b in tiles})
-        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for _, b in tiles) / 1e6, 1), "in", round(time.time() - t0), "s", flush=True)
+        tiles = {n: (b, []) for n, b in tiles}
+        out.update(tiles) if spot else write_pack(part, tiles)
+        print(area, "level", z, "tiles", len(tiles), "MB", round(sum(len(b) for b, _ in tiles.values()) / 1e6, 1), "in", round(time.time() - t0), "s", flush=True)
     return out, box
 
 
@@ -486,33 +485,34 @@ def heights(area, box):
 
 
 def join():
-    zones, packs = [], {"height": defaultdict(dict), "detail": defaultdict(dict)}
-    for area in AREAS:
-        f = CACHE / f"{area}.json"
-        if area == "base" or not f.exists():
-            continue
-        zones.append(json.loads(f.read_text()))
-        for kind, bands in (("height", HEIGHTS), ("detail", DETAIL)):
-            for key, b, extra in read_pack(CACHE / f"{area}-{kind}.bin"):
-                packs[kind][pack_name(bands, *map(int, key.split("/")))].setdefault(key, (b, extra))
-    man = {"zones": zones}
+    """Puts the areas into the app's files. Tiles are copied one file at a time, so that little memory is needed."""
+    areas = [a for a in AREAS if a != "base" and (CACHE / f"{a}.json").exists()]
+    man = {"zones": [json.loads((CACHE / f"{a}.json").read_text()) for a in areas]}
     for kind, bands in (("height", HEIGHTS), ("detail", DETAIL)):
-        man[kind] = {"bands": bands, "packs": sorted(packs[kind])}
-        save("close/" + kind, packs[kind])
+        man[kind] = {"bands": bands, "packs": save("close/" + kind, bands, [f for a in areas for f in sorted(CACHE.glob(f"{a}-height.bin" if kind == "height" else f"{a}-part-*.bin"))])}
     (OUT / "close.json").write_text(json.dumps(man))
-    if (CACHE / "base-detail.bin").exists():
-        base = defaultdict(dict)
-        for key, b, extra in read_pack(CACHE / "base-detail.bin"):
-            base[pack_name(DETAIL, *map(int, key.split("/")))][key] = (b, extra)
-        save("detail", base)
-        (OUT / "detail.json").write_text(json.dumps({"bands": DETAIL, "packs": sorted(base), "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
+    if (CACHE / "base.json").exists():
+        packs = save("detail", DETAIL, sorted(CACHE.glob("base-part-*.bin")))
+        (OUT / "detail.json").write_text(json.dumps({"bands": DETAIL, "packs": packs, "mean": MEAN, "box": json.loads((CACHE / "base.json").read_text())["box"]}))
 
 
-def save(folder, packs):
-    for name, blobs in packs.items():
+def save(folder, bands, files):
+    packs = defaultdict(dict)
+    for f in files:
+        with open(f, "rb") as d:
+            n = struct.unpack("<I", d.read(4))[0]
+            for key, (off, size, *extra) in json.loads(d.read(n)).items():
+                packs[pack_name(bands, *map(int, key.split("/")))].setdefault(key, (f, 4 + n + off, size, extra))
+    for name, tiles in packs.items():
+        blobs = {}
+        for key, (f, at, size, extra) in tiles.items():
+            with open(f, "rb") as d:
+                d.seek(at)
+                blobs[key] = (d.read(size), extra)
         write_pack(OUT / f"{folder}.new" / f"{name}.bin", blobs)
     swap(folder)
     print(folder, "files", len(packs), "MB", round(sum(p.stat().st_size for p in (OUT / folder).glob("*.bin")) / 1e6, 1))
+    return sorted(packs)
 
 
 if __name__ == "__main__":
@@ -523,8 +523,8 @@ if __name__ == "__main__":
             continue
         t = time.time()
         blobs, box = photos(area)
-        write_pack(CACHE / f"{area}-{'try' if 'TRY' in os.environ else 'detail'}.bin", blobs)
         if "TRY" in os.environ:
+            write_pack(CACHE / f"{area}-try.bin", blobs)
             continue
         if AREAS[area]["heights"]:
             hi, box = heights(area, box)
