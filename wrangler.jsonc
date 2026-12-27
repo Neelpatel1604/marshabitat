@@ -1,0 +1,9 @@
+{
+  // The website on Cloudflare. See docs/hosting.md.
+  "name": "mars-habitat",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-25",
+  "assets": { "directory": "./dist", "run_worker_first": ["/tiles/*"] },
+  // remote: a test on this computer also reads the real bucket.
+  "r2_buckets": [{ "binding": "TILES", "bucket_name": "mars-tiles", "remote": true }],
+}
