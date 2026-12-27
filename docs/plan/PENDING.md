@@ -13,7 +13,8 @@ How to build one is in [models/README.md](../../models/README.md). Limit: 220,00
 | Power cables | New, seen in the app by day and night | |
 | Reactor | Built | Review it, then update its shadow bars in `catalog.ts` |
 | Landing pad | New, seen in the app on a laptop | Engine soot in the middle hardly shows |
-| Greenhouse, storage, ice well, rover, digger | Code written | Build and check |
+| Greenhouse, storage, rover, digger | New, seen in the app by day on a laptop | Look at night and on a phone. Drag the rover and digger once. On rough ground some of their wheels hang in the air |
+| Ice well | Code written | Build and check |
 | Fuel plant, tanks, garage | Code written, too heavy (339k, 241k, 291k) | Trim, build and check |
 | Roads, water and gas pipes | New, seen in the app by day and night | Soil lumps look brighter than the ground at night |
 
