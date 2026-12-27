@@ -5,9 +5,9 @@ import { changed, counts, summary } from './summary'
 const base = { name: '', settings: {}, ...example() }
 const get = (p: typeof base, name: string) => summary(p).find((r) => r.name === name)!.value
 test('the example sums up as its panels do', () => {
-  expect(get(base, 'First cargo leaves')).toBe('2031')
-  expect(get(base, 'Base ready for people')).toBe('2039')
-  expect(get(base, 'First crew leaves')).toBe('2039, 4 people')
+  expect(get(base, 'First cargo leaves')).toBe('2028')
+  expect(get(base, 'Base ready for people')).toBe('2037')
+  expect(get(base, 'First crew leaves')).toBe('2037, 4 people')
   expect(get(base, 'Safety checks passed')).toBe('5 of 6')
   expect(get(base, 'Checks that fail')).toBe('Radiation')
   expect(get(base, 'Short of supplies')).toBe('Nothing (for 4)')

@@ -16,17 +16,17 @@ const lone = (window = 1): Base => { const b = example(), p = b.items.find((x) =
 describe('the story of a plan', () => {
   it('tells the example year by year', () => {
     const t = tell(example())
-    expect(t.steps.map((s) => s.year)).toEqual([2031, 2033, 2035, 2039, 2041])
-    expect(t.steps[0].text).toBe('robots and rover'); expect(t.steps[3].text).toBe('first 4 people')
+    expect(t.steps.map((s) => s.year)).toEqual([2028, 2031, 2033, 2035, 2037])
+    expect(t.steps[0].text).toBe('robots and rover'); expect(t.steps[4].text).toBe('first 4 people')
     expect(t.steps[1].text).toBe('power, water and more robots')
     expect(t.supplies).toEqual({ ok: true, text: 'Enough food, water, air and power' })
   })
   it('only says ready when every check passes', () => {
     const t = tell(example())
-    expect(t.headline).toBe('Could be ready for people in 2039'); expect(t.ready).toBe(false)
+    expect(t.headline).toBe('Could be ready for people in 2037'); expect(t.ready).toBe(false)
     expect(t.fix).toMatchObject({ text: 'Too much radiation on the trip.', to: { open: 'safety' } })
     const ok = tell(example(), { limit: 1000 })
-    expect(ok.headline).toBe('Ready for people in 2039'); expect(ok.ready).toBe(true); expect(ok.fix).toBe(null)
+    expect(ok.headline).toBe('Ready for people in 2037'); expect(ok.ready).toBe(true); expect(ok.fix).toBe(null)
   })
   it('puts a badly placed object first, and never calls that ready', () => {
     const b = example(), p = b.items[3], t = tell(b, { limit: 1000 }, new Map([[p.id, [{ type: 'distance', text: 'Too close to Habitat 1: 90 m apart.' }]]]))
@@ -43,8 +43,8 @@ describe('the story of a plan', () => {
     expect(t.fix).toMatchObject({ button: 'Add power', to: { build: 'Power' } })
   })
   it('sends people who go too early to the safety check', () => {
-    const b = example(), t = tell({ ...b, ships: b.ships.map((s) => (s.crew ? { ...s, window: s.window - 2 } : s)) })
-    expect(t.headline).toBe('Not ready for people yet'); expect(t.fix!.text).toContain('but the base is ready in 2039')
+    const b = example(), t = tell({ ...b, ships: b.ships.map((s) => (s.crew ? { ...s, window: s.window - 1 } : s)) })
+    expect(t.headline).toBe('Not ready for people yet'); expect(t.fix!.text).toContain('but the base is ready in 2037')
   })
   it('lists only years with ships, even centuries ahead', () => {
     const t = tell(lone(394))
