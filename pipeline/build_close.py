@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import rasterio
-from PIL import Image
+from PIL import Image, ImageFile
 from rasterio.windows import Window
 from scipy import ndimage as nd
 
@@ -26,6 +26,7 @@ from build_phone import read_pack
 from common import *
 from grid import Grid, packed_heights, sample_planet
 
+ImageFile.LOAD_TRUNCATED_IMAGES = True                   # a few 5 m tiles are cut off on the server itself
 SRC = ROOT.parent / "mars-data" / "close"
 CACHE = ROOT / "data" / "close"
 M = np.pi / 180 * 3396190
@@ -181,7 +182,10 @@ class Under:
             b = own.get(f"12/{x}/{y}")
             if area == "base" and not b:
                 return t, None
-            return t, np.asarray(Image.open(io.BytesIO(b[0] if b else fetch(ESRI.format(y, x), CACHE / "ctx" / f"{x}-{y}.jpg"))).convert("RGB"))[..., 0]
+            v = np.array(Image.open(io.BytesIO(b[0] if b else fetch(ESRI.format(y, x), CACHE / "ctx" / f"{x}-{y}.jpg"))).convert("RGB"))[..., 0]
+            if (v[-1] == 128).all():                     # the missing end of a cut-off tile is plain grey: leave it out
+                v[max((v == 128).all(1).argmax() - 16, 0):] = 0
+            return t, v
         with ThreadPoolExecutor(4) as ex:
             for (x, y), t in ex.map(one, [(x, y) for y in range(self.y0, y1) for x in range(self.x0, x1)]):
                 if t is not None:
