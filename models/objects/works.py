@@ -397,6 +397,6 @@ def trim(near=.25):
 
 def lean(off=.003):
     """Call this first in a large object: thin round parts get no more sides than the eye can tell apart."""
-    Q.off = off * (1, 3.5, 10)[Q.level]
-    if Q.level == 0:
-        Q.size = 1.6                    # long pipes and beams are cut into fewer lengths for the baked light
+    Q.off = off * (1, 4, 11)[Q.level]
+    if Q.level < 2:
+        Q.size = 1.6                    # fewer cuts in long pipes, and fewer tiny parts in the middle version
