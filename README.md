@@ -9,9 +9,10 @@ Plan a Mars base in your browser, on the real planet. The ground is made from sp
 ## What you can do
 
 - **Explore Mars.** Fly from the whole planet down to the ground. Follow the rovers, open their pictures, and compare places for a base. Each place links to its source.
-- **Build a base.** Place habitats, landing pads, solar panels, ice wells, robots and more, all at real size. Join them with roads, cables and pipes.
+- **Land a Starship first,** anywhere on Mars. Choose its launch year, its crew and how many tonnes it carries.
+- **Build a base** from that cargo, in any order: habitats, solar panels, ice wells, robots and more, all at real size. Drag things to move them, and join them with roads, cables and pipes.
 - **Check that it works.** See if there is enough water, air, food and power, and whether it is safe to send people. Robots go first.
-- **Watch it grow.** Plan Starship deliveries for each launch window and step through the years.
+- **Watch it grow.** Send as many Starships as you like, over the next 1,000 years, and step through what each one brings.
 
 New here? A short tour starts on your first visit. You can skip it, or open it again with the **Tour** button.
 
