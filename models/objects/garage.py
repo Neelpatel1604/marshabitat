@@ -102,10 +102,10 @@ def cloth_cover():
         y = Y0 + BAY * (k + .5)
         m = 40 if Q.level == 0 else 16
         if Q.level < 2:
-            v = [arch(math.pi * (.10 + .8 * i / m), y + d, dip(.10 + .8 * i / m, .5, k) + .016) for i in range(m + 1) for d in (-.03, .03)]
+            v = [arch(math.pi * (.10 + .8 * i / m), y + d, dip(.10 + .8 * i / m, .5, k) + (.04, .07)[Q.level]) for i in range(m + 1) for d in (-.03, .03)]
             mesh("Strap", v, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(m)], [web], angle=70)
         for s in (-1, 1):
-            p = arch(math.pi * (.10 if s > 0 else .90), y, dip(.10 if s > 0 else .90, .5, k) + .016)
+            p = arch(math.pi * (.10 if s > 0 else .90), y, dip(.10 if s > 0 else .90, .5, k) + .04)
             a = Vector((s * 7.75, y, .27))
             d = (a - p).normalized()
             w = Vector((0, .03, 0))
