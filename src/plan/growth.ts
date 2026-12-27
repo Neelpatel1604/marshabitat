@@ -104,17 +104,29 @@ export function berth(kind: Kind, window: number, items: Placed[], ships: Ship[]
   const fresh = newShip(window)
   return { ship: fresh.id, ships: [...ships, fresh] }
 }
+/** Older plans could have several Starships on one ship. Each gets its own, leaving in the same window. */
+function apart(items: Placed[], ships: Ship[]) {
+  const taken = new Set<string>(), more: Ship[] = []
+  const out = items.map((p) => {
+    if (p.kind !== 'starship' || !p.ship) return p
+    if (!taken.has(p.ship)) { taken.add(p.ship); return p }
+    const id = `ship-of-${p.id}`.slice(0, 80)
+    more.push({ id, window: ships.find((s) => s.id === p.ship)?.window ?? 0, crew: 0 })
+    return { ...p, ship: id }
+  })
+  return more.length ? { items: out, ships: [...ships, ...more] } : { items, ships }
+}
 /** Puts everything that has no ship on one. Plans from before there were ships land in the first window. */
 export function load(items: Placed[], ships: Ship[], s: Pick<Settings, 'packed' | 'payload'>): { items: Placed[]; ships: Ship[] } {
   const known = new Set(ships.map((o) => o.id))
-  if (items.every((p) => p.ship && known.has(p.ship))) return { items, ships }
+  if (items.every((p) => p.ship && known.has(p.ship))) return apart(items, ships)
   const done = items.filter((p) => p.ship && known.has(p.ship))
   const out = new Map(done.map((p) => [p.id, p]))
   for (const p of items) if (!out.has(p.id)) {
     const b = berth(p.kind, 0, done, ships, s), q = { ...p, ship: b.ship }
     ships = b.ships; done.push(q); out.set(p.id, q)
   }
-  return { items: items.map((p) => out.get(p.id)!), ships }
+  return apart(items.map((p) => out.get(p.id)!), ships)
 }
 
 /** Ships in the order people see them, with a number within their window. */

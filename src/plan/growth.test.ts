@@ -123,3 +123,11 @@ describe('a thousand years', () => {
     expect(stages(add('a', 'fuel', 2), [], [big], S)[0].heavy).toBe(0)
   })
 })
+
+it('gives each Starship of an older plan its own ship', () => {
+  const [a, b] = add('old', 'starship', 2), home = add('old', 'habitat')[0]
+  const d = load([a, b, home], [{ id: 'old', window: 3, crew: 4 }], S)
+  expect(d.items.map((p) => p.ship)).toEqual(['old', d.ships[1].id, 'old'])
+  expect(d.ships).toEqual([{ id: 'old', window: 3, crew: 4 }, { id: d.ships[1].id, window: 3, crew: 0 }])
+  expect(load(d.items, d.ships, S)).toEqual(d)
+})
