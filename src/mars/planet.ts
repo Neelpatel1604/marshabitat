@@ -41,9 +41,11 @@ interface Tile {
 export interface Spot { lon: number; lat: number }
 /** The view at the end of a flight. */
 export interface Ahead { camera: THREE.PerspectiveCamera; eye: Vec3; focus: Spot }
-interface Look { cam: Vec3; focal: number; horizon: number; show: boolean; want: Tile[]; spots: Spot[] }
+interface Look { cam: Vec3; focal: number; horizon: number; show: boolean; want: Tile[]; spots: Spot[]; /** Ground in the middle of the view. */ middle: Vec3; /** Metres from the camera down to the ground. */ above: number }
 
-const MAX_REQUESTS = 10
+const MAX_REQUESTS = 16
+/** Tiles away from the middle of the view that may load at once while nearer ones are still missing. */
+const ASIDE = 4, NEAR = 24
 /** A tile is divided once it covers more than this many screen pixels. */
 const SPLIT = 560
 const N = CELLS + 1
@@ -86,6 +88,8 @@ export class Planet {
   private index = sharedIndex()
   private queue: Tile[] = []
   private active = 0
+  /** How many of those are near the middle of the view. */
+  private near = 0
   private frame = 0
   /** Tiles in view that aren't there yet. */
   private pending = 0
@@ -167,7 +171,12 @@ export class Planet {
     const goal = ahead ?? { eye: cam, focus }
     this.warm(goal.focus, goal.eye, focal)
     this.queue = queue.sort((a, b) => a.priority - b.priority)
-    while (this.active < MAX_REQUESTS && this.queue.length) this.load(this.queue.shift()!)
+    while (this.active < MAX_REQUESTS && this.queue.length) {
+      const t = this.queue[0]
+      if (t.priority > NEAR && this.near > 0 && this.active - this.near >= ASIDE) break
+      this.queue.shift()
+      this.load(t)
+    }
     if (this.frame % 40 === 0) this.prune()
   }
 
@@ -178,8 +187,9 @@ export class Planet {
     this.frustum.setFromProjectionMatrix(this.m)
     // Ground beyond this distance is hidden by the curve of the planet, allowing for tall mountains.
     const horizon = Math.sqrt(Math.max(0, r * r - (RADIUS - 8200) ** 2)) + 420000
+    const middle = toXYZ(focus.lon, focus.lat, this.groundAt(focus.lon, focus.lat)?.height ?? 0), above = Math.max(2, under.height - (this.groundAt(under.lon, under.lat)?.height ?? -8200))
     this.pending = 0
-    for (const t of this.roots) this.visit(t, { cam, focal, horizon, show, want, spots: [under, focus] })
+    for (const t of this.roots) this.visit(t, { cam, focal, horizon, show, want, spots: [under, focus], middle, above })
     return want
   }
 
@@ -217,6 +227,9 @@ export class Planet {
     return this.frustum.planes.every(({ normal: n, constant }) => t.block!.some((p) => n.x * (p[0] - cam[0]) + n.y * (p[1] - cam[1]) + n.z * (p[2] - cam[2]) + constant >= 0))
   }
 
+  /** Far ground seen almost edge-on is squeezed on the screen, so it needs less detail. */
+  private slant(d: number, { above }: Look) { return Math.min(2, Math.max(1, Math.sqrt((0.1 * d) / above))) }
+
   private visit(t: Tile, look: Look) {
     const { cam, focal } = look
     t.used = this.frame
@@ -224,12 +237,14 @@ export class Planet {
     if (t.state !== 'ready') {
       this.pending++
       if (t.state !== 'idle' || t.retryAt > performance.now()) return
-      t.priority = t.id.z * 4 + d / tileMetres(t.id.z)
+      // The middle of the view first, at every level, and from coarse to fine.
+      const m = look.middle, size = tileMetres(t.id.z), away = Math.max(0, Math.hypot(t.centre[0] - m[0], t.centre[1] - m[1], t.centre[2] - m[2]) / size - 0.75)
+      t.priority = t.id.z + 10 * Math.log2(1 + away)
       look.want.push(t)
       return
     }
     let parts = ALL
-    if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > SPLIT) {
+    if (t.id.z < t.maxLevel && (tileMetres(t.id.z) / d) * focal > SPLIT * this.slant(d, look)) {
       if (!t.children) {
         const { z, x, y } = t.id
         t.children = [0, 1, 2, 3].map((i) => this.make({ z: z + 1, x: x * 2 + (i & 1), y: y * 2 + (i >> 1) }, t))
@@ -255,6 +270,8 @@ export class Planet {
   private async load(t: Tile) {
     t.state = 'loading'
     this.active++
+    const near = t.priority <= NEAR
+    if (near) this.near++
     try {
       const photo = this.loadImage(t, 'gray')
       // Under a photo only the broad colour of the planet map shows, and level 6 holds that already.
@@ -275,6 +292,7 @@ export class Planet {
       console.warn('Tile failed', t.id, e)
     } finally {
       this.active--
+      if (near) this.near--
       this.onChange()
     }
   }

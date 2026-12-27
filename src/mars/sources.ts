@@ -287,14 +287,14 @@ export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1'
     // The other places for a base, which only the full version has.
     bundled ? null : json<SitesManifest>(`${base}/close.json`).catch(() => null),
     json<ImageManifest>(`${base}/colour.json`).catch(() => null),
-    // Smaller copies of the first heights, see pipeline/build_start.py.
-    bundled ? null : json<PackManifest>(`${base}/start.json`).catch(() => null),
+    // Smaller copies of the first files needed, see pipeline/build_start.py.
+    bundled ? null : json<{ height: PackManifest; detail: PackManifest }>(`${base}/start.json`).catch(() => null),
   ])
   const store = (from: SitesManifest | null, folder: string, kind: 'height' | 'gray' | 'detail', limit: number) => (from?.[kind] ? new PackStore(`${base}/${folder}/${kind}`, from[kind], limit) : null)
   const site = (kind: 'height' | 'gray' | 'detail', limit: number) => store(m, 'sites', kind, limit)
   const main = new PackStore(`${base}/height`, h, 48)
-  const heights = both(first && new PackStore(`${base}/start`, first, 48), main, site('height', 16), store(p, 'close', 'height', 16))
-  const close = both(new PackStore(`${base}/detail`, d, 12), site('detail', 14), store(p, 'close', 'detail', 14)), detail = packed(close)
+  const heights = both(first?.height ? new PackStore(`${base}/start/height`, first.height, 80) : null, main, site('height', 16), store(p, 'close', 'height', 16))
+  const close = both(first?.detail ? new PackStore(`${base}/start/detail`, first.detail, 40) : null, new PackStore(`${base}/detail`, d, 12), site('detail', 14), store(p, 'close', 'detail', 14)), detail = packed(close)
   const near = both(new PackStore(`${base}/gray`, g, 16), site('gray', 10))
   const warm = (t: TileId) => { for (const s of [heights, near, close]) void s.get(t) }
   const common = { heights, detail, warm, zones: [...(m?.zones ?? []), ...(p?.zones ?? []), ...(d.box ? [{ id: 'base', box: d.box, max: Math.min(15, detail.maxLevel), place: true }] : [])], ctxBox: h.ctxBox, siteBox: h.siteBox, 
