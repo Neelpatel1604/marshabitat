@@ -419,7 +419,7 @@ def photos(area):
         for src, _ in srcs:
             if (n := int(width(z) / PX / src.dy + .3)) >= 8:
                 src.little(2 ** int(np.log2(n)))
-        with ThreadPoolExecutor(2) as ex:
+        with ThreadPoolExecutor(3) as ex:
             for at in range(0, len(todo), 480):          # saved in small parts, so that a stopped run loses little
                 part, tiles = CACHE / f"{area}-part-{z}-{at:05}.bin", {}
                 if whole_pack(part) and not spot:
