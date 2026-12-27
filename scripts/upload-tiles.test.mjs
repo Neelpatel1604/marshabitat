@@ -25,7 +25,7 @@ describe('choosing map tiles to send', () => {
       expect(sent.filter(([t]) => t > now - WINDOW).reduce((a, [, n]) => a + n, 0)).toBeLessThanOrEqual(LIMIT)
       now += 4000
     }
-    expect((now - 1e9) / WINDOW).toBeLessThan(6.5)
+    expect((now - 1e9) / WINDOW).toBeLessThan((60 * BATCH) / LIMIT + 0.5)
   })
   it('lists tiles only, not half-built folders or other files', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tiles-'))

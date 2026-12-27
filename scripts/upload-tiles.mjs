@@ -17,7 +17,7 @@ export const KINDS = [
   { end: '.bin', type: 'application/octet-stream', cache: 'public, max-age=86400' },
   { end: '.json', type: 'application/json', cache: 'public, max-age=300' },
 ]
-export const BATCH = 100
+export const BATCH = 250
 // Cloudflare blocks an account for five minutes after 1,200 requests in five minutes. This leaves room for the dashboard.
 export const LIMIT = 1000, WINDOW = 5 * 60_000
 
@@ -69,9 +69,10 @@ function table(files) {
 }
 
 /** Runs wrangler, shows what it says, and gives back whether it worked. */
-function wrangler(args) {
+export function wrangler(args) {
   return new Promise((done) => {
-    const p = spawn(['npx', '--yes', 'wrangler', ...args].map((a) => `"${a}"`).join(' '), { shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+    // npx itself stays without quotes: with them, Windows looks for npm in this folder.
+    const p = spawn(`npx --yes wrangler ${args.map((a) => `"${a}"`).join(' ')}`, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
     let text = ''
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text = (text + d).slice(-20000) })
     p.on('error', (e) => done({ ok: false, text: e.message }))
