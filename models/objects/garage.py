@@ -8,7 +8,7 @@ from objects.rover import spring, wheel
 from objects.shared import bag, bottles
 from objects.works import lean, trim
 
-VIEWS = [("whole", (0, -1, 2.2), (.55, 1, .42), 33), ("inside", (0, -4, 2.0), (.10, 1, .10), 13), ("bench", (.5, -9.2, 1.7), (.3, 1, .22), 6.5), ("robots", (5.0, -4.9, 1.4), (-1, .75, .22), 6),
+VIEWS = [("whole", (0, -1, 2.2), (.55, 1, .42), 33), ("inside", (0, -4, 2.0), (.10, 1, .10), 13), ("bench", (3.4, -9.4, 1.8), (-.3, 1, .2), 6), ("door", (-.4, -9.6, 1.6), (.12, 1, .12), 6.5), ("robots", (5.0, -4.9, 1.4), (-1, .75, .22), 6),
          ("charger", (8.4, 7.8, 1.2), (-.8, .75, .25), 6.5), ("side", (-7.5, -4, 1.5), (-1, .45, .35), 13), ("roof", (0, 2, 5.4), (.35, 1, .35), 10), ("back", (0, -5, 2), (-.6, -1, .4), 30)]
 BUTTON = ("", (0, -.8, 2.0), (.55, 1, .42), 34)
 
@@ -67,6 +67,14 @@ def dip(u, v, k):
     return .015 - .155 * e ** .8 * (.35 + .65 * math.sin(math.pi * u)) + (.012 * math.sin(u * 61 + k) + .016 * math.sin(v * 9 + u * 23 + k * 2)) * e
 
 
+def stain(p):
+    """Dust sticks low on the cloth, and runs down from the bands in streaks."""
+    low = np.clip((3.4 - p[:, 2]) / 3.0, 0, 1)
+    edge = np.abs((p[:, 1] - Y0) / BAY % 1 - .5) * 2
+    streak = .5 + .5 * np.sin(p[:, 1] * 7.3 + np.sin(p[:, 1] * 2.9 + p[:, 0] * .2) * 2)
+    return 1 - .20 * low ** 1.4 - .10 * edge ** 4 - .09 * streak * np.clip((5.6 - p[:, 2]) / 4, 0, 1)
+
+
 def cloth_cover():
     """Cloth panels that sag between the arches, with bands, lacing and tie-down straps."""
     mats = [look("Shelter cloth", (.56, .535, .475), "cloth"), look("Shelter cloth 2", (.52, .49, .43), "cloth")]
@@ -75,7 +83,7 @@ def cloth_cover():
         y = Y0 + BAY * k
 
         def panel(u, v, y=y, k=k): return arch(math.pi * u, y + BAY * v, dip(u, v, k))
-        sheet("Shelter cloth", panel, 56, 12, mats[k % 2], .014, 70)
+        sheet("Shelter cloth", panel, 56, 12, mats[k % 2], .014, 70).shade = stain
     for k in range(BAYS + 1):
         y = Y0 + BAY * k
         n = 44
@@ -135,6 +143,22 @@ def cloth_cover():
         box("Hinge leaf", (.44, y - .145, z), (.26, .015, .07), steel(), .003)
     handle((-.40, y - .14, 1.3), (0, -1, 0), .30, (0, 0, 1), steel(), .013, .06)
     decal((0, y - .142, 1.95), (0, -1, 0), "TOOLS", .22)
+    y = Y0 + .02                        # the same door from inside, with a push bar
+    prism("Side door frame", [(-.62, .36), (.62, .36), (.62, 2.5), (-.62, 2.5)], y, y + .06, rust(), .012)
+    prism("Side door", [(-.52, .38), (.52, .38), (.52, 2.4), (-.52, 2.4)], y, y + .085, white(), .012)
+    for x in (-.36, .36):
+        box("Bar end", (x, y + .11, 1.35), (.06, .06, .12), iron(), .008)
+    tube("Push bar", (-.36, y + .145, 1.35), (.36, y + .145, 1.35), .018, red(), 10)
+    decal((0, y + .086, 1.95), (0, 1, 0), "arrow", .26)
+    decal((0, y + .086, .50), (0, 1, 0), "stripes2", .06, wide=.98)
+    box("Exit lamp", (0, y + .06, 2.66), (.46, .10, .14), look("Green lamp", (.10, 1.0, .35), glow=1.4), .012)
+    decal((0, -9.25, .361), (0, 0, 1), "KEEP CLEAR", .26, (0, -1, 0))
+    y = Y0 - .05
+    box("Door step", (0, y - .55, .27), (1.4, .75, .10), grate(), 0)
+    # Power cabinet on the back wall, with its cables going in.
+    cabinet((-3.3, Y0 - .42, .22), (1.0, .45, 1.5), white(), math.pi, "volts")
+    cable_run([(-3.3, Y0 - .17, 1.7), (-3.3, Y0 - .17, 3.0)], 3, .020)
+    box("Cable entry", (-3.3, Y0 - .12, 3.05), (.34, .20, .18), pale(), .012)
     decal((0, y - .142, .5), (0, -1, 0), "stripes2", .06, wide=.98)
     box("Door lamp", (0, y - .14, 2.68), (.40, .12, .10), lamp(), .015)
     fan((3.3, Y0 - .06, 3.4), .42, (0, -1, 0))
@@ -161,10 +185,10 @@ def front():
             bolt(arch(math.pi * i / 60, Y1 + .10, -.42), (0, 1, 0), .014)
     decal(arch(math.pi / 2, Y1 + .105, -.25), (0, 1, 0), "stripes", .26, wide=2.6)
     # Curtain rolled up in straps below the crown.
-    along((-3.9, Y1 - .25, 4.95), (3.9, Y1 - .25, 4.95), [(0, 0), (0, .08), (.1, .08), (.1, .17), (.14, .185)] + [(q, .185 + .012 * (i % 2)) for i, q in enumerate(np.linspace(.3, 7.5, 17))] + [(7.66, .185), (7.7, .17), (7.7, .08), (7.8, .08), (7.8, 0)], [look("Shelter cloth", (.56, .535, .475), "cloth")], 24)
-    for x in (-3.4, -1.2, 1.2, 3.4):
-        along((x - .035, Y1 - .25, 4.95), (x + .035, Y1 - .25, 4.95), [(0, .195), (0, .208), (.07, .208), (.07, .195)], [look("Load strap", (.55, .20, .02), "cloth")], 24)
-        tube("Curtain hanger", (x, Y1 - .25, 5.1), (x, Y1 - .12, BASE + TALL * math.sqrt((R - .4) ** 2 - x * x)), .02, steel(), 8)
+    along((-3.55, Y1 - .25, 4.80), (3.55, Y1 - .25, 4.80), [(0, 0), (0, .08), (.1, .08), (.1, .17), (.14, .185)] + [(q, .185 + .012 * (i % 2)) for i, q in enumerate(np.linspace(.3, 6.8, 17))] + [(6.96, .185), (7.0, .17), (7.0, .08), (7.1, .08), (7.1, 0)], [look("Shelter cloth", (.56, .535, .475), "cloth")], 24)
+    for x in (-3.2, -1.1, 1.1, 3.2):
+        along((x - .035, Y1 - .25, 4.80), (x + .035, Y1 - .25, 4.80), [(0, .195), (0, .208), (.07, .208), (.07, .195)], [look("Load strap", (.55, .20, .02), "cloth")], 24)
+        tube("Curtain hanger", (x, Y1 - .25, 4.95), (x, Y1 - .12, BASE + TALL * math.sqrt((R - .4) ** 2 - x * x)), .02, steel(), 8)
     for s, tag in ((1, "BAY 1"), (-1, "BAY 2")):        # seen from outside, bay 1 is on the left
         x = s * 2.35
         box("Bay sign", (x, Y1 + .20, 4.98), (1.35, .06, .56), look("Sign blue", (.02, .07, .19)), .02)
@@ -230,6 +254,26 @@ def floor():
         rock((rnd.choice((-3.1, 3.1)) + rnd.choice((-1, 1)) * rnd.uniform(1.6, 2.4), rnd.uniform(-5, 4), .36), rnd.uniform(.012, .035), 300 + i)
 
 
+def prints():
+    """Red dust that the wheels leave on the floor, print by print and thinner further in."""
+    if Q.level:
+        return
+    rnd = random.Random(5)
+    v, f = [], []
+    for x in (-3.1, 3.1):
+        for a in (-1.1, 1.1):
+            for i in range(66):
+                y, keep = 4.40 - i * .12, 1 - (i / 66) ** 1.6
+                if rnd.random() > keep:
+                    continue
+                w = .24 * (.45 + .55 * keep) * rnd.uniform(.8, 1.05)
+                c, h = x + a + rnd.uniform(-.015, .015) + (.24 - w) * rnd.choice((-1, 0, 1)), .028 * rnd.uniform(.7, 1.3)
+                b = len(v)              # a shallow V, like the treads
+                v += [(c - w, y - h - .03, .3636), (c, y - h + .03, .3636), (c + w, y - h - .03, .3636), (c + w, y + h - .03, .3636), (c, y + h + .03, .3636), (c - w, y + h - .03, .3636)]
+                f += [(b, b + 1, b + 4, b + 5), (b + 1, b + 2, b + 3, b + 4)]
+    mesh("Dust prints", v, f, [look("Dust print", (.30, .165, .10), "soil")], smooth=False)
+
+
 def crane():
     """A travelling crane: two rails under the arches, a bridge, and a hoist with its hook."""
     y, z = -5.6, 4.62
@@ -253,6 +297,16 @@ def crane():
     box("Bridge web", (0, y, z - .22), (7.5, .03, .26), m, 0)
     decal((1.9, y + .017, z - .22), (0, 1, 0), "stripes2", .14, wide=2.0)
     decal((-1.9, y + .017, z - .22), (0, 1, 0), "stripes2", .14, wide=2.0)
+    decal((0, y + .017, z - .22), (0, 1, 0), "LIFT", .17)
+    if Q.level < 2:                     # the power cable hangs in loops from a wire
+        tube("Loop wire", (-3.6, y + .13, z - .16), (2.2, y + .13, z - .16), .005, steel(), 5, caps=False)
+        n, p = 9, []
+        for i in range(n * 8 + 1):
+            t = i / 8
+            p.append((-3.55 + t * .62, y + .13, z - .175 - .30 * math.sin(math.pi * (t % 1)) ** .7))
+        sweep(p, .012, dark(), 6)
+        for i in range(n + 1):
+            box("Loop slider", (-3.55 + i * .62, y + .13, z - .165), (.05, .035, .035), iron(), 0)
     x = 2.4
     with Group() as h:
         for q in (-1, 1):
@@ -285,7 +339,7 @@ def bench(x, kind):
     """A work bench with drawers, a vice, a lamp, bins, and a wall of tools behind it."""
     y, top = -9.45, 1.22
     a, g = alu(), grey()
-    paint = (blue(), rust(), blue())[kind]
+    paint = (blue(), rust())[kind]
     with Group() as every:
         box("Bench top", (0, 0, top), (3.3, 1.0, .07), look("Bench top", (.33, .30, .26)), .012)
         box("Bench edge", (0, .505, top), (3.32, .025, .09), steel(), .005)
@@ -444,9 +498,105 @@ def charger(x, y):
         ball((a, b, 1.0), .055, yellow(), 14, .5)
 
 
+def shelves(x, seed):
+    """Open shelves beside the back door, with boxes, cans, coils and rolls of cloth."""
+    rnd = random.Random(seed + 8)
+    w, d, y = 1.02, .50, Y0 + .42
+    for a in (-1, 1):
+        for b in (-1, 1):
+            box("Shelf post", (x + a * w / 2, y + b * d / 2, 1.56), (.045, .045, 2.4), blue(), 0)
+            box("Shelf foot", (x + a * w / 2, y + b * d / 2, .366), (.10, .10, .012), iron(), 0)
+    for a in (-1, 1):
+        for z in (.7, 1.5, 2.3):
+            tube("Shelf brace", (x + a * w / 2, y - d / 2, z - .25), (x + a * w / 2, y + d / 2, z + .25), .008, steel(), 5, caps=False)
+    paints = (red, blue, yellow, white, sand, green)
+    for k, z in enumerate((.50, .98, 1.46, 1.94, 2.42)):
+        box("Shelf", (x, y, z), (w, d, .03), rust(), .003)
+        z += .015
+        what = (k + (seed > 0) * 2) % 5
+        if what == 0:                   # drums of grease
+            for i in range(4):
+                lathe("Can", [(.09, 0), (.098, .005), (.098, .02), (.092, .025), (.092, .24), (.098, .245), (.098, .26), (.085, .262), (.084, .25), (.001, .25)], [paints[rnd.randrange(6)]()], 18).location = (x - .36 + i * .24, y + rnd.uniform(-.06, .08), z)
+        elif what == 1:                 # plastic boxes with lids
+            for i in range(3):
+                c, h = paints[rnd.randrange(6)](), rnd.uniform(.20, .30)
+                box("Store box", (x - .33 + i * .33, y + .02, z + h / 2), (.29, .40, h), c, .012)
+                box("Store lid", (x - .33 + i * .33, y + .02, z + h), (.31, .42, .025), dark(), .006)
+                box("Box tag", (x - .33 + i * .33, y + .222, z + h * .55), (.12, .004, .06), white(), 0)
+        elif what == 2:                 # coils of cable and hose, standing up
+            for i in range(4):
+                c, m = Vector((x - .36 + i * .235, y + .03, z + .17)), (look("Orange cable", (.55, .16, .02), "rubber"), rubber(), blue(), rubber())[i]
+                for j in range(4 if Q.level == 0 else 1):
+                    q = .15 if Q.level else rnd.uniform(.138, .152)
+                    sweep([c + Vector((-.045 + j * .03, q * math.cos(TAU * u / 16), q * math.sin(TAU * u / 16))) for u in range(17)], .015 if Q.level == 0 else .04, m, 6, False)
+        elif what == 3:                 # filters
+            for i in range(3):
+                lathe("Filter", [(.001, 0), (.13, 0), (.13, .03), (.115, .032)] + [(.115, .032), (.115, .25)] + [(.13, .252), (.13, .28), (.05, .282), (.001, .282)], [white(), alu()], 24, lambda a, c: 0 if 3 <= a // 24 <= 5 else 1).location = (x - .33 + i * .33, y, z)
+        else:                           # rolls of shelter cloth for patches
+            for i, (a, b) in enumerate(((-.12, .10), (.12, .10), (0, .30))):
+                along((x - .46, y + a, z + b), (x + .46, y + a, z + b), [(0, .035), (.0, .10), (.92, .10), (.92, .035)], [look("Shelter cloth", (.56, .535, .475), "cloth") if i != 1 else rust()], 18)
+
+
+def services():
+    """Compressed air and power along both sides, coiled air hoses, rolling steps and a trolley jack."""
+    for s in (-1, 1):
+        t = math.pi * (.13 if s > 0 else .87)
+        tube("Air pipe", arch(t, Y0 + .3, -.468), arch(t, Y1 - .5, -.468), .022, blue(), 10)
+        for k in range(BAYS + 1):
+            c = arch(t, Y0 + BAY * k, -.46)
+            if 0 < k < BAYS:
+                box("Pipe clip", c, (.07, .035, .07), steel(), .004)
+        top = arch(t, 1.82, -.468)
+        tube("Air drop", top, (top.x, 1.82, 1.70), .014, steel(), 8)
+        ball(top, .034, brass(), 10)
+        t2 = math.pi * (.165 if s > 0 else .835)
+        cable_run([arch(t2, Y0 + .3, -.47), arch(t2, Y1 - .5, -.47)], 3, .014)
+        c = arch(t, -2.35, -.468)       # coiled hose with an air gun
+        ball(c, .034, brass(), 10)
+        tube("Air tap", c, c - Vector((0, 0, .16)), .013, brass(), 8)
+        n = 11
+        k = n * 9 if Q.level == 0 else n * 5
+        if Q.level < 2:
+            sweep([c + Vector((.055 * math.cos(TAU * i * n / k), .055 * math.sin(TAU * i * n / k), -.18 - .62 * (i / k) ** 1.25)) for i in range(k + 1)], .008, yellow(), 5)
+        e = c + Vector((.055, 0, -.80))
+        tube("Air gun", e, e - Vector((0, 0, .14)), .016, dark(), 8)
+        tube("Air gun tip", e - Vector((0, 0, .03)), e - Vector((s * .13, 0, .015)), .009, brass(), 7)
+    with Group() as g:                  # rolling steps
+        stairs((0, 0, .12), (1.25, 1.15), .72, 0, 5)
+        walkway((0, 1.55, 1.38), (.76, .80), 0, "ew")
+        railing([(-.38, 1.95, 1.40), (.38, 1.95, 1.40)])
+        for sx in (-1, 1):
+            for y in (1.20, 1.90):
+                tube("Step leg", (sx * .36, y, .12), (sx * .36, y, 1.34), .024, yellow(), 8)
+                tube("Castor", (sx * .36 - .022, y, .075), (sx * .36 + .022, y, .075), .075, dark(), 16)
+                box("Castor fork", (sx * .36, y, .14), (.07, .07, .05), steel(), 0)
+            tube("Step brace", (sx * .36, 1.20, .30), (sx * .36, 1.90, 1.20), .014, yellow(), 7)
+            box("Step frame", (sx * .36, .98, .13), (.05, 1.90, .05), yellow(), .006)
+        for y in (.05, 1.90):
+            box("Step frame", (0, y, .13), (.72, .05, .05), yellow(), .006)
+    place(g.objs, (0, -3.3, .36))
+    with Group() as g:                  # trolley jack
+        for sx in (-.13, .13):
+            prism("Jack side", [(-.42, .05), (.30, .05), (.36, .12), (.30, .17), (-.20, .21), (-.42, .17)], sx - .012, sx + .012, red(), .003).matrix_world = Matrix.Rotation(math.pi / 2, 4, "Z")
+            for y, q in ((-.36, .055), (.30, .075)):
+                tube("Jack wheel", (sx * 1.15 - .022, y, q), (sx * 1.15 + .022, y, q), q, iron(), 14)
+        tube("Jack axle", (-.16, .30, .075), (.16, .30, .075), .016, steel(), 8)
+        tube("Jack axle", (-.16, -.36, .055), (.16, -.36, .055), .014, steel(), 8)
+        along((0, -.34, .13), (0, .0, .13), [(0, 0), (0, .05), (.22, .05), (.23, .025), (.40, .025), (.40, 0)], [red(), steel()], 14, lambda a, b: 1 if a > 2 else 0)
+        for sx in (-.05, .05):
+            tube("Jack arm", (sx, -.28, .12), (sx, .30, .30), .018, red(), 8)
+        along((0, .30, .28), (0, .30, 1), [(0, .03), (.03, .03), (.04, .065), (.06, .065), (.06, 0)], [steel()], 16)
+        tube("Jack handle", (0, -.40, .16), (0, -1.05, 1.02), .015, steel(), 8)
+        tube("Jack grip", (0, -.96, .90), (0, -1.05, 1.02), .021, rubber(), 10)
+    place(g.objs, (-2.9, -2.7, .36), .5)
+
+
 def inside():
-    for i in range(3):
-        bench(-3.65 + i * 3.65, i)
+    bench(-3.55, 0)
+    bench(3.55, 1)
+    for s in (-1, 1):
+        shelves(s * 1.25, s)
+    services()
     for s in (-1, 1):
         for y in (-6.55, -5.45, -3.6):
             dock(s, y)
@@ -502,8 +652,8 @@ def inside():
         box("Tablet", (.22, .0, 1.075), (.30, .20, .014), dark(), .005)
         decal((.22, 0, 1.083), (0, 0, 1), "screen2", .17, (0, 1, 0), mat=screen())
     place(c.objs, (.95, -4.2, .36), -.5)
-    crate((-.2, -7.2, .36), (.95, .7, .6), blue(), .1, "PARTS")
-    crate((-.15, -7.2, .97), (.6, .45, .38), sand(), -.12, "TOOLS")
+    crate((-1.45, -7.3, .36), (.95, .7, .6), blue(), .1, "PARTS")
+    crate((-1.40, -7.3, .97), (.6, .45, .38), sand(), -.12, "TOOLS")
     # Hose reel and extinguishers on the side frames.
     for s in (-1, 1):
         for y in (1.5,):
@@ -513,8 +663,9 @@ def inside():
                 r_ = .145 + (i // 3) * .035
                 along(c + Vector((-.065 + (i % 3) * .042, 0, 0)), c + Vector((1, 0, 0)), [(0, r_), (.004, r_ + .032), (.034, r_ + .032), (.038, r_)], [rubber()], 26)
             sweep(curve(c + Vector((-s * .02, .0, -.17)), c + Vector((-s * .05, .1, -.6)), c + Vector((-s * .3, .3, -1.0)), c + Vector((-s * .5, .1, -1.07)), 14), .016, rubber(), 8)
-            box("Reel bracket", c + Vector((s * .06, 0, -.45)), (.10, .12, .9), grey(), .01)
-        e = Vector((s * 5.70, -1.12, .40))
+            box("Reel bracket", (c.x + s * .13, c.y, .91), (.08, .14, 1.10), grey(), .01)
+            box("Reel foot", (c.x + s * .06, c.y, .37), (.36, .36, .02), iron(), .003)
+        e = Vector((s * 5.70, -1.12, .361))
         lathe("Extinguisher", [(.07, 0), (.085, .02), (.085, .42), (.06, .50), (.025, .53), (.022, .56), (.001, .56)], [red()], 20).location = e
         box("Extinguisher grip", e + Vector((-s * .03, 0, .60)), (.14, .03, .04), dark(), .008)
         decal(e + Vector((-s * .088, 0, .28)), (-s, 0, 0), "fire", .11)
@@ -559,7 +710,9 @@ def outside():
         decal((-.63, -1.0, 1.62), (-1, 0, 0), "danger", .18)
         cabinet((0, 1.0, .40), (.9, .5, 1.1), white(), 0, "volts")
         for y in (-.85, .2):
-            c = [(.62, y, 1.25), (.95, y, 1.25), (1.25, y + .05, 1.5), (1.65, y + .1, 1.72)]
+            c = [(.62, y, 1.25), (.95, y, 1.25), (1.25, y + .05, 1.62), (2.0, y + .1, 1.72)]
+            along((1.52, y + .1, 1.71), (1.80, y + .1, 1.73), [(0, .20), (0, .30), (.03, .31), (.25, .31), (.28, .30), (.28, .20)], [rust()], 24)
+            along((1.99, y + .1, 1.72), (2.06, y + .1, 1.72), [(0, .20), (0, .225), (.05, .225), (.05, .19), (.03, .18), (.03, 0)], [steel(), dark()], 24, lambda a, b: 1 if a == 4 else 0)
             sweep(curve(*c, 34 if Q.level == 0 else 10), .19, cloth(), 20, True, .016)
             along((.60, y, 1.25), (1, y, 1.25), [(0, .25), (.02, .25), (.03, .21), (.10, .21), (.10, .19)], [steel()], 24)
     place(h.objs, (-8.0, -5.4, 0))
@@ -573,6 +726,7 @@ def garage():
     frames()
     cloth_cover()
     floor()
+    prints()
     front()
     crane()
     inside()
