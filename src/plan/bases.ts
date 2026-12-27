@@ -172,7 +172,12 @@ export const useBases = create<State>((set, get) => {
       if (!put({ ...b, name, text: line })) { set({ note: { bad: true, text: FULL } }); return }
       if (usePlan.getState().base === id) usePlan.getState().rename(name)
       set({ note: { text: `Renamed to ${name}.` } })
-      if (b.online) try { await updateOnline(b.online.id, b.online.key, line) } catch (e) { set({ note: { bad: true, text: `Renamed in this browser. The online copy still has the old name. ${why(e)}` } }) }
+      // Only the name changes online. The copy here may hold changes that were never saved online.
+      if (b.online) try {
+        const got = await readOnline(b.online.id), there = openPlan(got.plan)
+        if ('error' in there) throw new Error(there.error)
+        await updateOnline(b.online.id, b.online.key, planLine({ ...there.plan, name }))
+      } catch (e) { set({ note: { bad: true, text: `Renamed in this browser. The online copy still has the old name. ${why(e)}` } }) }
     },
     copy(id) {
       const b = find(id)

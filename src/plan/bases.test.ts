@@ -60,6 +60,13 @@ it('saves online once, then updates the same copy', async () => {
   expect(net.createOnline).toHaveBeenCalledTimes(1); expect(net.updateOnline).toHaveBeenCalledWith('abc', 'k', expect.any(String))
   expect(lib.onlineLink(b().list[0])).toBe('http://x/#base=abc')
 })
+it('renames the online copy without sending changes that are only saved here', async () => {
+  net.createOnline.mockResolvedValue({ id: 'abc', key: 'k' }); put(); await b().saveOnline()
+  net.readOnline.mockResolvedValue({ name: 'My base', plan: net.createOnline.mock.calls[0][0], updated: 1 })
+  put(-167.9); b().save(); await b().rename(s().base, 'New name')
+  expect(store.openPlan(net.updateOnline.mock.calls[0][2])).toMatchObject({ plan: { name: 'New name', items: { length: 1 } } })
+  expect(store.openPlan(b().list[0].text)).toMatchObject({ plan: { name: 'New name', items: { length: 2 } } })
+})
 it('keeps the browser copy when the website fails, and everything when the online copy can’t be deleted', async () => {
   net.createOnline.mockRejectedValueOnce(new online.OnlineError('network')).mockResolvedValue({ id: 'abc', key: 'k' }); put()
   expect(await b().saveOnline()).toBe(false); expect(state()).toBe('saved'); expect(b().note?.bad).toBe(true)
