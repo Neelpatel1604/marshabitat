@@ -15,7 +15,8 @@ How to build one is in [models/README.md](../../models/README.md). Limit: 220,00
 | Landing pad | New, seen in the app on a laptop | Engine soot in the middle hardly shows |
 | Greenhouse, storage, rover, digger | New, seen in the app by day on a laptop | Look at night and on a phone. Drag the rover and digger once. On rough ground some of their wheels hang in the air |
 | Ice well | Code written | Build and check |
-| Fuel plant, tanks, garage | Code written, too heavy (339k, 241k, 291k) | Trim, build and check |
+| Fuel plant, tanks | Code written, too heavy (339k, 241k) | Trim, build and check |
+| Garage | Built (206k), new button picture | Check in the app: close, far, phone, night |
 | Roads, water and gas pipes | New, seen in the app by day and night | Soil lumps look brighter than the ground at night |
 
 After that: delete the old `.glb` files, check night, frame rate and the lighter phone set.
