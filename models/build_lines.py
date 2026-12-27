@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.dont_write_bytecode = True
 from kit import *  # noqa: E402,F403
 import kit  # noqa: E402
+from objects.works import trim  # noqa: E402
 
 LENGTH = {"cable": 8.0, "water": 6.0, "gas": 6.0}
 HIGH = {"cable": 1.7, "water": 0.95, "gas": 0.95}
@@ -36,13 +37,21 @@ def reflect(): return look("Reflector", (1.0, .62, .16), glow=.9)
 def orange(): return look("Orange cable", (.55, .16, .02), "rubber")
 
 
-def drift(x, y, r, seed, high=.10):
-    """Soil that was pushed back round a foot, with a few stones."""
+def drift(x, y, r, seed, high=.10, block=None):
+    """Soil that was pushed back round a foot, with a few stones. Round a block (half sizes) it starts at the edge of it."""
     hill, rnd = kit.bumps(seed), random.Random(seed)
-    n = 26 if Q.level == 0 else 10
-    rows = [(.0, high), (.45, high), (.70, high * .72), (.90, high * .22), (1.12, -.05), (1.42, -.34)]
+    n = 24 if Q.level == 0 else 8
+    rows = [(.0, high), (.45, high), (.70, high * .72), (.90, high * .22), (1.12, -.05), (2.5, -.62)]
     v = [(x + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.cos(TAU * i / n), y + r * q * (1 + .16 * hill(math.cos(TAU * i / n) * 3, math.sin(TAU * i / n) * 3)) * math.sin(TAU * i / n), z + hill(i * 2.3, k * 5) * .012 * (k > 0)) for k, (q, z) in enumerate(rows) for i in range(n)]
-    mesh("Soil", v, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(1, 5) for i in range(n)], [soil()], angle=80)
+    if block:
+        v = []
+        for k, (q, z) in enumerate([(0, high), (.05, high), (.30, high * .75), (.60, high * .2), (1.0, -.06), (2.3, -.85)]):
+            for i in range(n):
+                c, s = math.cos(TAU * i / n), math.sin(TAU * i / n)
+                e, b = max(abs(c), abs(s)), 1 + .3 * hill(c * 3, s * 3)
+                o = (.55 * r * b * q + .01) if k else -.02
+                v.append((x + block[0] * c / e + o * c, y + block[1] * s / e + o * s, z + hill(i * 2.3, k * 5) * .012 * (k > 1)))
+    mesh("Soil", v, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(0 if block else 1, len(v) // n - 1) for i in range(n)], [soil()], angle=80)
     for i in range(5 if Q.level == 0 else 0):
         a = rnd.uniform(0, TAU)
         rock((x + r * rnd.uniform(.75, 1.15) * math.cos(a), y + r * rnd.uniform(.75, 1.15) * math.sin(a), .0), rnd.uniform(.015, .045), seed * 10 + i)
@@ -51,7 +60,7 @@ def drift(x, y, r, seed, high=.10):
 def foot(x, y, w=.5, d=.5, pile=True):
     """A block of fired soil on a ground screw."""
     box("Foot block", (x, y, .02), (w, d, .22), sinter(), .03)
-    drift(x, y, max(w, d) * .82, int(abs(x) * 100) + 3 + (x > 0), .055)
+    drift(x, y, max(w, d) * .82, int(abs(x) * 100) + 3 + (x > 0), .055, (w / 2, d / 2))
     box("Foot plate", (x, y, .145), (w * .62, d * .62, .03), steel(), .006)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -223,7 +232,7 @@ def cable_dive():
 def collar(y, w, d, mat):
     """A block that guides a line into the ground, with a painted edge."""
     box("Collar", (0, y, -.35), (w * 2, d * 2, 1.0), sinter(), .035)
-    drift(0, y, max(w, d) * 1.45, 5, .10)
+    drift(0, y, min(w, d) * 2, 5, .10, (w, d))
     box("Collar plate", (0, y, .155), (w * 1.7, d * 1.6, .025), steel(), .006)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -272,7 +281,7 @@ def cabinet(y, w, d, h, mat, name="Cabinet"):
     box("Screen frame", (w * .24, f - .024, .24 + h * .76), (.22, .02, .15), dark(), .006)
     decal((w * .24, f - .034, .24 + h * .76), (0, -1, 0), "screen1", .125, mat=screen())
     decal((w * .24, f - .020, .24 + h * .55), (0, -1, 0), "plate1", .08)
-    drift(0, y, max(w, d) * .85, 7, .10)
+    drift(0, y, d, 7, .10, (w / 2 + .11, d / 2 + .11))
     box("Door lamp", (0, f - .062, .262 + h), (w * .3, .03, .02), lamp(), .004)
 
 
@@ -540,7 +549,7 @@ def pipe_end(xs, h, r, bands, wide, cab):
     for z in (.72, 1.24):
         tube("Hinge", (bx - .25, .448, z - .04), (bx - .25, .448, z + .04), .011, steel(), 8)
     louvre((bx - .04, .450, .745), (.28, .12), 5, (0, -1, 0), cab)
-    drift(bx, .62, .50, 15, .10)
+    drift(bx, .62, .50, 15, .10, (.31, .25))
     tag((bx - .1, .448, .92), (0, -1, 0), bands[-1], .18, .12)
     lathe("Beacon", [(.04, 0), (.04, .04), (.03, .08), (.01, .09)], [reflect()], 14).location = (bx + .2, .6, 1.39)
     for x in xs:
@@ -593,7 +602,9 @@ def part(name, tag_, make):
     """One part as finished corners. Spans and bends hang at the height of the line, so they are moved down to z = 0."""
     del kit.PARTS[:]
     Q.level, Q.size = 2 if tag_.endswith("_lo") else 0, .30
+    Q.off = .0013 if Q.level == 0 else .012    # these repeat many times along a line, so every triangle counts
     make()
+    trim(.06)
     n = len(kit.PARTS)
     g = kit.gather(0, .7, .8)
     if tag_.startswith(("span", "bend")):
@@ -652,7 +663,7 @@ def pictures(name, parts):
         q.uv *= 75
     for tag_, aim, back, far in views:
         kit.shoot(PICTURES / f"line-{name}-{tag_}.png", aim, back, far)
-    bpy.data.objects.remove(ground)
+    ground.is_shadow_catcher = True         # hides what is under the ground
     _, aim, back, far = views[0]
     kit.shoot(PICTURES / f"button-line-{name}.png", aim, back, far * 1.12, (576, 420))
 
