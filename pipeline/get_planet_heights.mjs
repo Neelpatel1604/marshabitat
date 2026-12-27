@@ -7,9 +7,11 @@ const OUT = new URL('../../mars-data/close/planet/', import.meta.url)
 const TILES = 'https://astro.arcgis.com/arcgis/rest/services/OnMars/MDEM200M/ImageServer/tile'
 fs.mkdirSync(OUT, { recursive: true })
 const { zones } = JSON.parse(fs.readFileSync(new URL('../public/tiles/sites.json', import.meta.url)))
-const spots = [[-167.94, 39.85], [-157.9, 39.8], [-156.65, 40.02], [163.95, 35.23], ...zones.map((z) => [(z.box[0] + z.box[2]) / 2, (z.box[1] + z.box[3]) / 2])]
-const w = 180 / 2 ** 7, want = new Set()
-for (const [lon, lat] of spots) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) want.add(`${(Math.floor((lon + 180) / w) + i + 256) % 256}-${Math.floor((90 - lat) / w) + j}`)
+const round = ([lon, lat]) => [lon - 0.25, lat - 0.25, lon + 0.25, lat + 0.25]
+const boxes = [...[[-167.94, 39.85], [-157.9, 39.8], [-156.65, 40.02], [163.95, 35.23]].map(round), ...zones.map((z) => z.box)]
+// Every tile a place touches, and one more on each side.
+const w = 180 / 2 ** 7, want = new Set(), at = (v) => Math.floor(v / w)
+for (const [west, south, east, north] of boxes) for (let x = at(west + 180) - 1; x <= at(east + 180) + 1; x++) for (let y = at(90 - north) - 1; y <= at(90 - south) + 1; y++) want.add(`${(x + 256) % 256}-${y}`)
 for (const k of want) {
   let [x, y] = k.split('-').map(Number)
   // Some files on the server are damaged or hold another place, so the two coarser ones above are kept as well.
