@@ -11,8 +11,10 @@ const SITE = { lon: -167.94, lat: 39.85 }
  * 5 ships with 10 tonnes, 20 with 75, 100 with 150, and 500 with 300. The numbers are the windows in WINDOWS.
  */
 export const WAVES: Waves = { 0: { ships: 5, tonnes: 10 }, 1: { ships: 20, tonnes: 75 }, 2: { ships: 100, tonnes: 150 }, 3: { ships: 500, tonnes: 300, goal: 'SpaceX’s aim is a city that needs less and less from Earth.' } }
+/** Ships of this example. Older ones had other names, and other steps. */
+const NEW = /^ex-(test|fleet|later|grow|crew)\d+$/
 /** The steps above, for plans that came from the example. */
-export const wavesOf = (ships: Ship[]): Waves => (ships.some((s) => s.id.startsWith('ex-')) ? Object.fromEntries(Object.entries(WAVES).filter(([w]) => ships.some((s) => s.window === +w && s.id.startsWith('ex-')))) : {})
+export const wavesOf = (ships: Ship[]): Waves => (ships.some((s) => NEW.test(s.id)) ? Object.fromEntries(Object.entries(WAVES).filter(([w]) => ships.some((s) => s.window === +w && NEW.test(s.id)))) : {})
 
 /** Flat ground for Starships, in metres east and north: less than 5 degrees, and at least 1 km from every building and from each other. Measured on the real heights. */
 const TEST = [[100, -1100], [-500, 1000], [-900, -1400], [1000, -1700], [-1500, 1300]]
@@ -38,20 +40,20 @@ export function example(): { items: Placed[]; links: Link[]; ships: Ship[] } {
     ships.push({ id: `ex-${name}${i + 1}`, window, crew, ...(WAVES[window] ? { payload: WAVES[window].tonnes } : {}) })
     put(`${name}${i + 1}`, 'starship', e, n, facing(shift(SITE, e, n)))
   })
-  fleet('a', 0, TEST); fleet('b', 1, FLEET); fleet('c', 2, LATER); fleet('d', 3, GROW); fleet('e', 4, CREW, 4)
+  fleet('test', 0, TEST); fleet('fleet', 1, FLEET); fleet('later', 2, LATER); fleet('grow', 3, GROW); fleet('crew', 4, CREW, 4)
 
   // 2028: robots look round. Nothing gets built yet.
-  put('a1', 'rover', 90, -62, 90)
-  for (const [i, s] of ['a1', 'a1', 'a2', 'a4', 'b1', 'b1', 'b19', 'b20'].entries()) put(s, 'robot', 20 + (i % 4) * 9, -30 - Math.floor(i / 4) * 9)
-  for (const [i, s] of ['a1', 'a2', 'a5', 'b1', 'b17', 'b18'].entries()) put(s, 'digger', 30 + (i % 3) * 14, 36 + Math.floor(i / 3) * 12, 40)
-  for (const [i, s] of ['b1', 'a3', 'b16'].entries()) put(s, 'truck', 100 + i * 8, -85, 0)
+  put('test1', 'rover', 90, -62, 90)
+  for (const [i, s] of ['test1', 'test1', 'test2', 'test4', 'fleet1', 'fleet1', 'fleet19', 'fleet20'].entries()) put(s, 'robot', 20 + (i % 4) * 9, -30 - Math.floor(i / 4) * 9)
+  for (const [i, s] of ['test1', 'test2', 'test5', 'fleet1', 'fleet17', 'fleet18'].entries()) put(s, 'digger', 30 + (i % 3) * 14, 36 + Math.floor(i / 3) * 12, 40)
+  for (const [i, s] of ['fleet1', 'test3', 'fleet16'].entries()) put(s, 'truck', 100 + i * 8, -85, 0)
   // 2031: power, water, an antenna, a garage, food for people and a landing pad. 2033: fuel, homes and more power. 2035: a greenhouse, and power to fill a ship in every window.
-  const from = (i: number) => (i < 4 ? 'b1' : i < 20 ? `b${2 + Math.floor((i - 4) / 2)}` : 'd1')
+  const from = (i: number) => (i < 4 ? 'fleet1' : i < 20 ? `fleet${2 + Math.floor((i - 4) / 2)}` : 'grow1')
   const power = Array.from({ length: 25 }, (_, i) => put(from(i), 'reactor', -1050 - 30 * Math.floor(i / 3), -150 - 30 * (i % 3)))
-  const well = put('b10', 'well', -120, 40, 90), spare = put('b11', 'well', -120, 0, 90), third = put('b12', 'well', -160, 20, 90), garage = put('b13', 'garage', 130, -40)
-  const radio = put('b14', 'antenna', 200, -78), pad = put('b13', 'pad', ...PAD), store = put('b15', 'storage', 75, 75)
-  const fuel = put('c1', 'fuel', 200, 60), tanks = put('c1', 'tanks', 280, 60), home = put('c2', 'habitat', 0, 0), second = put('c3', 'habitat', 60, 0)
-  const crops = put('d1', 'greenhouse', 0, 75)
+  const well = put('fleet10', 'well', -120, 40, 90), spare = put('fleet11', 'well', -120, 0, 90), third = put('fleet12', 'well', -160, 20, 90), garage = put('fleet13', 'garage', 130, -40)
+  const radio = put('fleet14', 'antenna', 200, -78), pad = put('fleet13', 'pad', ...PAD), store = put('fleet15', 'storage', 75, 75)
+  const fuel = put('later1', 'fuel', 200, 60), tanks = put('later1', 'tanks', 280, 60), home = put('later2', 'habitat', 0, 0), second = put('later3', 'habitat', 60, 0)
+  const crops = put('grow1', 'greenhouse', 0, 75)
 
   power.slice(1).forEach((id, i) => join('cable', power[i], id))
   join('cable', power[0], spare, [-500, -120]); join('cable', spare, well); join('cable', spare, garage, [-60, -60], [60, -75]); join('cable', garage, fuel)
