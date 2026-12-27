@@ -22,6 +22,10 @@ import type { Frame } from './Markers'
 export interface Now { later: Map<string, number>; links: Link[]; building: Set<string> }
 
 const FOV = 48
+/** Left, top, right and bottom, in pixels on the map. */
+type Box = [number, number, number, number]
+/** Parts of the page that lie over the map, where no name should go. */
+const COVERS = '.tools > div, main:not(.exploring) .open-explore, .corner > *, .explore'
 /** Things can only be placed from closer than this, in metres. */
 export const PLACE_RANGE = 60000
 
@@ -129,7 +133,9 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
       },
     })
     const pinBox = pins.current
-    const taken: [number, number, number][] = []
+    // Names keep clear of the edges, the buttons and the panels, and of each other.
+    const corner = gl.domElement.getBoundingClientRect(), taken: Box[] = [...document.querySelectorAll(COVERS)].map((e) => e.getBoundingClientRect()).map((r) => [r.left - corner.left, r.top - corner.top, r.right - corner.left, r.bottom - corner.top])
+    const clear = (b: Box, own?: Box) => b[0] > 3 && b[2] < size.width - 3 && taken.every((k) => k === own || b[2] < k[0] || b[0] > k[2] || b[3] < k[1] || b[1] > k[3])
     // The chosen object's name comes first, then larger objects. Names that would cover those are left out.
     const order = pinBox ? [...plan.shown].sort((a, b) => Number(b.p.id === chosen) - Number(a.p.id === chosen) || Number(hidden.has(a.p.id)) - Number(hidden.has(b.p.id)) || CATALOG[b.p.kind].radius - CATALOG[a.p.kind].radius) : []
     if (pinBox) for (const s of order) {
@@ -142,37 +148,41 @@ function Scene({ src, orbit, onRead, ground, onModelError, ice, steep, light, no
       // Up close the object itself can be tapped, so its name gets out of the way.
       const away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
       const big = (CATALOG[s.p.kind].radius * 2 * size.height) / away > 110 && s.p.id !== chosen
-      const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height + (s.p.kind === 'pad' ? 40 : 0), half = (title(s.p).length + (hidden.has(s.p.id) ? 7 : 0)) * 4.2 + 10
+      const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height + (s.p.kind === 'pad' ? 6 : -30), half = (title(s.p).length + (hidden.has(s.p.id) ? 7 : 0)) * 4.2 + 10
       const near = !(CATALOG[s.p.kind].mobile || hidden.has(s.p.id)) || away < 1500 || s.p.id === chosen
       const show = near && !big && facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && range < 1.5e5
-        && !taken.some(([x, y, w]) => Math.abs(x - px) < w + half && Math.abs(y - py) < 28)
-      if (show) taken.push([px, py, half])
+        && (s.p.id === chosen || clear([px - half, py - 1, px + half, py + 25]))
+      if (show) taken.push([px - half, py - 1, px + half, py + 25])
       el.style.visibility = show ? 'visible' : 'hidden'
       if (show) el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
     }
     const markBox = marks.current
     if (markBox && trip) {
-      const put = (el: HTMLElement, show: boolean, text: string, wide = 0) => {
-        const px = ((v.x + 1) / 2) * size.width, py = ((1 - v.y) / 2) * size.height, half = text.length * 4 + 12
-        const ok = show && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1
-        // The dot always shows. Its name only where there is room.
-        const room = ok && !taken.some(([x, y, w]) => Math.abs(x - px) < w + half && Math.abs(y - py) < 26)
-        if (room) taken.push([px, py - wide, half])
-        el.style.visibility = ok ? 'visible' : 'hidden'
-        el.classList.toggle('bare', !room)
-        if (ok) el.style.transform = `translate(${px}px, ${py}px)`
-      }
-      // Names keep clear of the buttons at the side.
-      const o = markBox.getBoundingClientRect()
-      for (const b of document.querySelectorAll('.tools > div')) { const r = b.getBoundingClientRect(); for (let y = r.top; r.width && y < r.bottom + 26; y += 26) taken.push([(r.left + r.right) / 2 - o.left, y - o.top, r.width / 2]) }
       const els = [...markBox.children] as HTMLElement[]
       const first = (el: HTMLElement) => Number(el.classList.contains('on'))
+      const dots: { el: HTMLElement; x: number; y: number; dot: Box }[] = []
       for (const el of els.sort((a, b) => first(b) - first(a))) {
         const i = Number(el.dataset.i)
         const m = trip.stops[i], p = toXYZ(m.lon, m.lat, planet.groundAt(m.lon, m.lat)?.height ?? 0), n = localFrame(m.lon, m.lat).up
         v.set(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
         const facing = -(v.x * n[0] + v.y * n[1] + v.z * n[2]) > 0
-        v.project(cam); put(el, facing, el.textContent ?? '')
+        v.project(cam)
+        const ok = facing && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
+        el.style.visibility = ok ? 'visible' : 'hidden'
+        if (!ok) continue
+        el.style.transform = `translate(${x}px, ${y}px)`
+        dots.push({ el, x, y, dot: [x - 7, y - 7, x + 7, y + 7] })
+      }
+      // The dot always shows. Its name only where there is room, on the right or on the left.
+      taken.push(...dots.map((d) => d.dot))
+      for (const { el, x, y, dot } of dots) {
+        const wide = (el.textContent ?? '').length * 7.6 + 20, near = first(el) ? 20 : 12
+        const sides: Box[] = [[x + near, y - 13, x + near + wide, y + 13], [x - near - wide, y - 13, x - near, y + 13]]
+        // The chosen stop is always named.
+        const side = sides.find((b) => clear(b, dot)) ?? (first(el) ? sides[x > size.width / 2 ? 1 : 0] : undefined)
+        if (side) taken.push(side)
+        el.classList.toggle('bare', !side)
+        el.classList.toggle('left', !!side && side[0] < x)
       }
     }
     const busy = !planet.idle

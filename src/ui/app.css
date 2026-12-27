@@ -265,9 +265,12 @@ dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
 .marks button::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px var(--ground); }
 .marks span { position: absolute; left: 34px; top: 9px; white-space: nowrap; background: var(--ground); padding: 3px 9px 2px; border-radius: 9px; font-size: 14px; font-weight: 650; }
 .marks .bare span { display: none; }
+.marks .left span { left: auto; right: 34px; }
+.marks .bare:not(.on)::before { inset: 16px; box-shadow: 0 0 0 2px var(--ground); }
 .marks .on { z-index: 1; }
 .marks .on::before { inset: 9px; background: var(--ink); box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--amber); }
 .marks .on span { background: var(--ink); color: var(--ground); left: 42px; }
+.marks .on.left span { left: auto; right: 42px; }
 
 .missions .top { gap: 6px; }
 .missions .top h2 { flex: 1; }
