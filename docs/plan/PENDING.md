@@ -22,6 +22,6 @@ Updated on 27 December 2026. The app is online and works. The phone needs no mor
 - Rover data checked against Mars Trek: [verify-trek.md](../verify-trek.md).
 - Where data is stored and how to grow: [data.md](../data.md).
 - All 14 objects are detailed 3D models. The user likes them, so keep the designs.
-- Sharp ground round the base: [step 10](step-10-clear-ground.md).
+- Sharp ground round the base and three other landing places: [step 10](step-10-clear-ground.md).
 - Online with Cloudflare: [hosting.md](../hosting.md).
 - Intro video in 16:9 and 9:16: [video](../../video/README.md).

@@ -1,6 +1,6 @@
 # Step 10: clear ground
 
-Status: done for the base and the rover sites on 27 December 2026. Three other landing places are left; see Pending.
+Status: done on 27 December 2026.
 
 Makes the ground sharp from every height, using only what spacecraft measured. Nothing is drawn, guessed or sharpened by AI. The only picture work is plain: line up, match brightness, bring out edges a little.
 
@@ -12,16 +12,16 @@ Makes the ground sharp from every height, using only what spacecraft measured. N
 - [x] **Drop wrong tiles.** Some photo and height tiles on the map server show another part of Mars. The app now spots and skips them.
 - [x] **More sharp photos round the base**, and no visible edge round the sharp strip.
 - [x] **No steps at the edges of the nine rover sites.** They were up to 123 m, now 0.
-- [ ] **Sharp photos and heights at the other places for a base.**
-- [ ] **Real colour** where the orbiter took it.
+- [x] **Sharp photos and heights at the other places for a base:** AP-1, AP-9 and PM-1.
+- [x] **Real colour** where the orbiter took it.
 - [ ] **Checks.** Speed, memory, phone, rover heights.
 
-## Pending
+## Known small faults
 
-1. Finish `python pipeline/build_close.py ap1 ap9 pm1`, then `join`, `build_start.py` and `node scripts/upload-tiles.mjs --go`. Commit `src/tile-names.json` after the upload.
-2. Small faults: a few soft patches round the base where a sharp photo did not line up well enough, and slight brightness steps between some 5 m photos.
+- Some patches stay soft where a sharp photo did not line up well enough: a few round the base, steep spots at PM-1, and a north to south band at AP-9.
+- Slight brightness steps between some photos, most at AP-1.
 
-After any new heights, `data/check_h.py` compares them with the rover heights. Last time the usual difference was 4 cm.
+After any new tiles: `build_close.py join`, `build_start.py`, `node scripts/upload-tiles.mjs --go`, then commit `src/tile-names.json`. `data/check_h.py` compares heights with the rovers. Last time the usual difference was 4 cm.
 
 ## Why it looked blurry
 
