@@ -5,6 +5,9 @@ Stand on Mars, find a safe way between two spots, and walk it.
 - [x] **Walk:** eye height 1.8 m. Drag to look, tap the ground or use W A S D to walk. Buildings stop you. The view starts where the map looks, or by the base when that place is blurry.
 - [x] **Small map:** photo, buildings, roads and route within 220 m. Tap it to jump.
 - [x] **Compare switch:** "Mars data only" or "Add made-up detail". The second adds sand, ripples, small bumps up to about 5 cm and rocks near the walker, all from `src/walk/extra.ts` and the `made` shader. It is off at first, is labelled as made up, and heights, slopes and routes never read it.
+- [x] **Hill shadows:** worked out from the heights on the map (`src/mars/hills.ts`), out to about 10 km, in both modes. **Low sun** shows late afternoon, when they are longest.
+- [x] **Soft dark edges** under the made-up rocks.
+- [x] **Shapes from photos:** looked at, not built. MESA already gets its small shapes from the light and dark in the same photos, and our detailed places have measured heights.
 - [x] **Safe route:** A* search adapted from [Marswalk](https://github.com/NASASpaceHacks/NASASpaceHacks2026), Apache License 2.0.
 - [x] **MESA heights** outside our own data: about every 20 m, or 40 m on a phone, where it was 163 m.
 

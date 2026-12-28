@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { localFrame, RADIUS, toXYZ, type Vec3 } from '../mars/geo'
 import type { Planet } from '../mars/planet'
-import { rockFragment, rockVertex, shadeFragment, shadeVertex } from '../mars/shaders'
+import { rockFragment, rockVertex, shadeFragment, shadeVertex, touchFragment, touchVertex } from '../mars/shaders'
 import { CATALOG, type Placed } from '../plan/catalog'
 import type { Link, Spot } from '../plan/links'
 import { covers, course } from '../plan/route'
@@ -54,12 +54,16 @@ export class Extra {
     const rock = new THREE.ShaderMaterial({ vertexShader: rockVertex, fragmentShader: rockFragment, uniforms })
     // Lies on the ground, and is drawn once where shadows overlap.
     const shade = new THREE.ShaderMaterial({ vertexShader: shadeVertex, fragmentShader: shadeFragment, uniforms, transparent: true, side: THREE.DoubleSide, depthFunc: THREE.LessDepth })
+    const touch = new THREE.ShaderMaterial({ vertexShader: touchVertex, fragmentShader: touchFragment, uniforms, transparent: true, side: THREE.DoubleSide, depthWrite: false }), disc = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2)
     for (let i = 0; i < SHAPES; i++) {
       const mesh = new THREE.InstancedMesh(stone(i), rock, MOST / SHAPES), dark = new THREE.InstancedMesh(mesh.geometry, shade, MOST / SHAPES)
-      dark.instanceMatrix = mesh.instanceMatrix
       mesh.geometry.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array((MOST / SHAPES) * 4), 4))
-      mesh.frustumCulled = dark.frustumCulled = false
-      this.rocks.push(mesh); this.group.add(mesh, dark)
+      const round = disc.clone(), under = new THREE.InstancedMesh(round, touch, MOST / SHAPES)
+      round.setAttribute('ground', mesh.geometry.getAttribute('ground'))
+      dark.instanceMatrix = under.instanceMatrix = mesh.instanceMatrix
+      dark.renderOrder = 1
+      mesh.frustumCulled = dark.frustumCulled = under.frustumCulled = false
+      this.rocks.push(mesh); this.group.add(mesh, under, dark)
     }
   }
 
@@ -128,7 +132,7 @@ export class Extra {
     })
     this.count = 0
     this.rocks.forEach((mesh, i) => {
-      mesh.count = (this.group.children[i * 2 + 1] as THREE.InstancedMesh).count = counts[i]
+      for (let k = 0; k < 3; k++) (this.group.children[i * 3 + k] as THREE.InstancedMesh).count = counts[i]
       mesh.instanceMatrix.needsUpdate = true; mesh.geometry.getAttribute('ground').needsUpdate = true
       this.count += counts[i]
     })
