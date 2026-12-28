@@ -7,7 +7,8 @@
     "wide": "remotion render src/index.ts Wide out/intro-16x9.mp4",
     "tall": "remotion render src/index.ts Tall out/intro-9x16.mp4",
     "tour": "remotion render src/index.ts TourWide out/tour-16x9.mp4",
-    "tour-tall": "remotion render src/index.ts TourTall out/tour-9x16.mp4"
+    "tour-tall": "remotion render src/index.ts TourTall out/tour-9x16.mp4",
+    "demo": "remotion render src/index.ts Demo out/demo-30s.mp4"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "^6.0.0",

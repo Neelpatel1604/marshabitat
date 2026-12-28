@@ -17,3 +17,10 @@ About 2 minutes 18 seconds, with a voice. Words, order and lengths live in `vide
 4. For the voice, from the main folder: `node video/times.ts words | python video/voice.py <folder with the Kokoro files>`. It also writes how long each sentence takes to `src/voice.ts`, and every scene follows that.
 5. For the music, from the main folder: `node video/times.ts | python video/music.py video/public/music-tour.wav times`.
 6. In the `video` folder: `npm run tour` and `npm run tour-tall`.
+
+## The 30-second demo
+
+Captions and music, no voice. Words and cuts are in `video/src/Demo.tsx`. It uses the shots of the longer video.
+
+1. From the main folder: `python video/demo-music.py`.
+2. In the `video` folder: `npm run demo`.
