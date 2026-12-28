@@ -107,6 +107,8 @@ export class Planet {
     uRing: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) },
     uLamps: { value: 0 }, uNight: { value: 0 }, uLamp: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     uIce: { value: new THREE.Texture() as THREE.Texture }, uIceDepth: { value: -1 },
+    // Made-up detail while walking. See walk/extra.ts.
+    uMade: { value: 0 }, uMadeE: { value: new THREE.Vector3() }, uMadeN: { value: new THREE.Vector3() }, uMadeO: { value: new THREE.Vector2() },
   }
   private sky: THREE.Mesh
   private frustum = new THREE.Frustum()

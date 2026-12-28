@@ -6,6 +6,8 @@ interface State {
   /** Standing on the ground. */
   on: boolean
   fast: boolean
+  /** Showing made-up sand and rocks as well. Off at first, as everything else comes from Mars data. */
+  made: boolean
   /** Following the route that shows. */
   going: boolean
   /** Choosing a route: which end the next tap sets. */
@@ -25,7 +27,7 @@ interface State {
 
 const NONE = { going: false, picking: null, from: null, to: null, route: null, state: null }
 export const useWalk = create<State>((set, get) => ({
-  on: false, fast: false, ...NONE,
+  on: false, fast: false, made: false, ...NONE,
   set: (s) => set(s),
   start: (from) => set({ ...NONE, from, picking: from ? 'to' : 'from' }),
   tap: ({ lon, lat }) => { const s = get(); if (s.picking === 'from') set({ from: { lon, lat }, picking: 'to' }); else if (s.picking === 'to') set({ to: { lon, lat }, picking: null, route: null, state: 'busy' }) },

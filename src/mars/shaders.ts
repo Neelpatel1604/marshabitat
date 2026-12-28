@@ -86,6 +86,36 @@ const shadows = /* glsl */ `
   }
 `
 
+/** Made-up detail for somebody who walks: sand ripples, small bumps and grains. Off unless uMade is 1. */
+const made = /* glsl */ `
+  uniform float uMade;
+  uniform vec3 uMadeE, uMadeN;
+  uniform vec2 uMadeO;
+  float dice(vec2 c) {
+    uvec2 q = uvec2(ivec2(c)) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    return float(n ^ (n >> 16)) * (1.0 / 4294967295.0);
+  }
+  float grainy(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y);
+  }
+  /** Height in metres. Whatever is smaller than a pixel is left out. */
+  float bumps(vec2 p, float px) {
+    float h = 0.0, big = grainy(p * 0.21);
+    h += (grainy(p * 0.9 + 7.0) - 0.5) * 0.10 * (1.0 - smoothstep(0.25, 1.0, px));
+    h += (grainy(p * 2.7) - 0.5) * 0.026 * (1.0 - smoothstep(0.09, 0.35, px));
+    // Ripples blown by the wind, in patches.
+    vec2 w = p + vec2(grainy(p * 0.6), grainy(p * 0.6 + 31.0)) * 1.1;
+    float r = abs(fract(dot(w, vec2(0.86, 0.51)) * 3.1) * 2.0 - 1.0);
+    h += r * r * 0.020 * smoothstep(0.42, 0.68, big) * (1.0 - smoothstep(0.03, 0.12, px));
+    h += (grainy(p * 9.0) - 0.5) * 0.006 * (1.0 - smoothstep(0.03, 0.11, px));
+    h += (grainy(p * 31.0) - 0.5) * 0.0028 * (1.0 - smoothstep(0.009, 0.032, px));
+    h += (grainy(p * 90.0) - 0.5) * 0.0018 * (1.0 - smoothstep(0.003, 0.011, px));
+    return h;
+  }
+`
+
 export const tileVertex = /* glsl */ `
   varying vec2 vUv; varying vec3 vN; varying vec3 vP;
   void main() {
@@ -99,6 +129,7 @@ export const tileVertex = /* glsl */ `
 export const tileFragment = /* glsl */ `
   ${haze}
   ${shadows}
+  ${made}
   uniform sampler2D uColor, uGray, uDetail;
   uniform vec3 uColorUv, uGrayUv, uDetailUv;
   uniform float uFade, uGrayMix, uDetailMix, uGrayMean, uDetailMean, uGrayFade, uBroad;
@@ -182,6 +213,18 @@ export const tileFragment = /* glsl */ `
     albedo = hue * mix(far, near, photo);
     vec3 n = normalize(vN);
     float day = daylight(vP);
+    vec3 px3 = max(abs(dFdx(vP)), abs(dFdy(vP)));
+    if (uMade > 0.5 && dist < 160.0) {
+      float px = max(length(px3), 0.0005), e = max(px * 0.7, 0.002), k = 1.0 - smoothstep(60.0, 160.0, dist);
+      vec2 p = vec2(dot(vP, uMadeE), dot(vP, uMadeN)) + uMadeO;
+      float h = bumps(p, px);
+      vec2 g = vec2(bumps(p + vec2(e, 0.0), px) - h, bumps(p + vec2(0.0, e), px) - h) / e;
+      n = normalize(n - (uMadeE * g.x + uMadeN * g.y) * k);
+      float a1 = 1.0 - smoothstep(0.003, 0.010, px), a2 = 1.0 - smoothstep(0.010, 0.030, px), fine = (grainy(p * 230.0) - 0.5) * 1.5 * a1 + (grainy(p * 75.0) - 0.5) * 0.6 * a2;
+      // Grit: a few dark and light specks.
+      float speck = grainy(p * 120.0 + 9.0); fine += (smoothstep(0.80, 0.92, speck) * -0.9 + smoothstep(0.20, 0.08, speck) * 0.5) * a1;
+      albedo *= 1.0 + k * (fine * 0.34 + clamp(h * 5.0, -0.3, 0.3) + (grainy(p * 5.0) - 0.5) * 0.12 * (1.0 - smoothstep(0.05, 0.2, px)));
+    }
     float sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
     vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
     if (uIceDepth >= 0) lit = iceTint(lit, normalize(vP - uCentre), day);
@@ -255,6 +298,60 @@ export const skyFragment = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
+`
+
+/** Made-up rocks. ground is the way up at the rock, and a number between 0 and 1 for its colour. */
+export const rockVertex = /* glsl */ `
+  attribute vec4 ground;
+  varying vec3 vN, vP, vAt; varying float vLow, vTone;
+  void main() {
+    vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vec3 mid = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vP = w.xyz; vAt = position * 2.0 + ground.w * 40.0; vTone = ground.w; vLow = position.y;
+    // Undo the stretching of each side, so that light falls right.
+    mat3 m = mat3(instanceMatrix);
+    vN = m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`
+
+export const rockFragment = /* glsl */ `
+  ${haze}
+  ${shadows}
+  ${made}
+  varying vec3 vN, vP, vAt; varying float vLow, vTone;
+  void main() {
+    vec3 n = normalize(vN);
+    float day = daylight(vP), rough = grainy(vAt.xz * 5.0 + vAt.y * 3.0) * 0.6 + grainy(vAt.xy * 13.0 + vAt.z * 7.0) * 0.4;
+    // Dust settles on top, and darker rock shows on the sides.
+    float top = smoothstep(0.35, 0.95, dot(n, normalize(vP - uCentre)));
+    vec3 albedo = mix(mix(vec3(0.150, 0.088, 0.066), vec3(0.235, 0.120, 0.080), vTone), vec3(0.310, 0.150, 0.092), top * 0.65) * (0.72 + 0.56 * rough);
+    albedo *= 0.55 + 0.45 * smoothstep(-0.35, 0.25, vLow);
+    float sun = max(dot(n, uSun), 0.0) * (uBars > 0 || uShadeOn > 0.0 ? sunlit(vP) : 1.0) * horizon(vP);
+    vec3 lit = albedo * (shine(sun, day) + (uLamps > 0 ? lamps(vP) : vec3(0.0)));
+    float f = 1.0 - exp(-pathDust(length(uCentre) - R, length(vP - uCentre) - R, length(vP)));
+    gl_FragColor = vec4(mix(lit, air(normalize(vP)) * day, f * 0.86), 1.0);
+    #include <colorspace_fragment>
+  }
+`
+
+/** The shadow of a made-up rock: the rock pressed flat onto the ground, away from the sun. */
+export const shadeVertex = /* glsl */ `
+  ${haze}
+  attribute vec4 ground;
+  varying float vDark;
+  void main() {
+    vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vec3 foot = (modelMatrix * instanceMatrix * vec4(0.0, -0.25, 0.0, 1.0)).xyz;
+    float high = max(dot(w.xyz - foot, ground.xyz), 0.0), low = dot(uSun, ground.xyz);
+    vec3 flatly = w.xyz - ground.xyz * dot(w.xyz - foot, ground.xyz) + (ground.xyz - uSun / max(low, 0.12)) * high;
+    vDark = 0.62 * smoothstep(0.0, 0.12, low) * daylight(foot) * horizon(foot);
+    gl_Position = projectionMatrix * viewMatrix * vec4(flatly + ground.xyz * (0.002 + 0.0006 * length(foot)), 1.0);
+  }
+`
+export const shadeFragment = /* glsl */ `
+  varying float vDark;
+  void main() { gl_FragColor = vec4(0.03, 0.013, 0.008, vDark); }
 `
 
 /** Packed soil roads. vRoad is metres across from the middle, then metres along. */

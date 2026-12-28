@@ -47,3 +47,10 @@
 }
 /* Short phones: pinching zooms, so the zoom buttons make room for walking and routes. */
 @media (max-width: 700px) and (max-height: 740px) { .tools > div:first-child, .exploring .tools .foot { display: none; } }
+.compare { margin-left: auto; padding: 5px; border-radius: 14px; background: var(--ground); max-width: 372px; }
+.compare > div { display: flex; gap: 4px; }
+.compare button { pointer-events: auto; flex: 1; min-height: 44px; padding: 0 13px; border-radius: 10px; background: #ffffff1c; font-weight: 650; white-space: nowrap; }
+.walk .compare [aria-pressed=true] { background: var(--ink); color: var(--ground); }
+.compare small { display: block; padding: 5px 8px 3px; font-size: 13.5px; line-height: 1.35; color: var(--soft); }
+@media (max-width: 1000px) { .compare { margin-left: 0; } }
+@media (max-width: 700px) { .compare { width: 100%; max-width: none; } }

@@ -1,6 +1,6 @@
 # Mars Habitat Planner
 
-Plan a Mars base in your browser, on the real planet. The ground is made from spacecraft photos and heights, with no made-up rocks or bumps.
+Plan a Mars base in your browser, on the real planet. The ground is made from spacecraft photos and heights, with no made-up rocks or bumps unless you switch them on while walking.
 
 **[Open the live app: mars.neelbuilds.com](https://mars.neelbuilds.com)**
 
@@ -11,7 +11,7 @@ Plan a Mars base in your browser, on the real planet. The ground is made from sp
 - **Explore Mars.** Fly from the whole planet down to the ground. Follow the rovers, open their pictures, and compare places for a base. Each place links to its source.
 - **Land a Starship first,** anywhere on Mars. Choose its launch year, its crew and how many tonnes it carries.
 - **Build a base** from that cargo, in any order: habitats, solar panels, ice wells, robots and more, all at real size. Drag things to move them, and join them with roads, cables and pipes.
-- **Walk on the ground.** Stand at eye height, look around and walk through your base, with a small map beside you.
+- **Walk on the ground.** Stand at eye height, look around and walk through your base, with a small map beside you. Switch made-up sand and rocks on and off to compare them with what the data shows.
 - **Find a safe route.** Pick two spots, and it looks for the shortest way on foot round steep ground and buildings. Then walk it.
 - **Check that it works.** See if there is enough water, air, food and power, and whether it is safe to send people. Robots go first.
 - **Watch it grow.** Send as many Starships as you like, over the next 1,000 years, and press **Play** (beta) to watch it like a film: Starships land, a lift brings robots and cargo down, trucks drive to the base, and robots build it. The example follows SpaceX's plan from May 2025, moved one launch window later.

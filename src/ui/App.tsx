@@ -433,7 +433,7 @@ export function App() {
         <div className="veil" onClick={() => setAbout(false)}>
           <section role="dialog" aria-modal="true" aria-label="Map data and credits" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setAbout(false)}>
             <h2>What you’re looking at</h2>
-            <p>All the ground here comes from spacecraft data. No rocks or bumps have been made up, so it looks soft up close. {src?.streaming && 'Outside the detailed areas, AI estimated the finer heights from photos taken from orbit.'}</p>
+            <p>All the ground here comes from spacecraft data. No rocks or bumps have been made up, so it looks soft up close. Only while you walk can you choose “Add made-up detail”, to compare: it adds small rocks, sand and bumps near you, and it never changes heights, slopes or routes. {src?.streaming && 'Outside the detailed areas, AI estimated the finer heights from photos taken from orbit.'}</p>
             <dl>
               <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'} <From refs={[PLANET_HEIGHTS]} /></dd>
               {src?.streaming && <><dt>Nearer heights</dt><dd>MESA by MIT, CC BY 4.0: a height every 18 m, shown here about every 20 m, or every 40 m on a phone. AI estimated them from CTX photos, matched to laser heights. We compared them with measured ground at seven places: they were off by about 6 m on average, and small bumps came out too low. Our own measured heights are used wherever we have them. <From refs={[MESA]} /></dd></>}

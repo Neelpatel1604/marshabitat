@@ -12,7 +12,7 @@ interface Props { orbit: OrbitView; place: string | undefined; slope: number; bu
 
 /** Everything on the screen while somebody walks on the ground. */
 export function WalkView({ orbit, place, slope, busy, soft, map, card, onLeave, onRoute }: Props) {
-  const { fast, set } = useWalk()
+  const { fast, made, set } = useWalk()
   useEffect(() => { orbit.fast = fast }, [orbit, fast])
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && !!e.target.closest('input, textarea, select'))
@@ -32,6 +32,13 @@ export function WalkView({ orbit, place, slope, busy, soft, map, card, onLeave, 
       <div className="walk-top">
         <button className="leave" onClick={onLeave}><Icon name="back" />Back to map</button>
         <p><strong>{place ?? 'On Mars'}</strong><span className={slope > WALK_SLOPE ? 'warned' : ''}>{Number.isNaN(slope) ? '' : `Slope here ${slope > WALK_SLOPE ? Math.ceil(slope) : Math.round(slope)}°${slope > WALK_SLOPE ? `, over NASA’s ${WALK_SLOPE}° limit for walking` : ''}`}</span>{busy ? <span>Loading detail…</span> : soft && <span>Soft photo here: 5 m dots</span>}</p>
+        <div className="compare" role="group" aria-label="Ground close to you">
+          <div>
+            <button aria-pressed={!made} onClick={() => set({ made: false })}>Mars data only</button>
+            <button aria-pressed={made} onClick={() => set({ made: true })}>Add made-up detail</button>
+          </div>
+          <small>{made ? 'Small rocks, sand and bumps near you are made up. Hills, slopes and routes still come from Mars data.' : 'This is all that photos and heights from orbit can show. Nothing is made up.'}</small>
+        </div>
       </div>
       <div className="walk-side">{card}{map}</div>
       <div className="walk-bar">
