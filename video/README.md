@@ -9,7 +9,7 @@
 
 ## The longer video
 
-About 2 minutes 40 seconds, ready for a voice. Words, order and lengths live in `video/src/tour-script.ts`.
+About 2 minutes 30 seconds, with a voice. Words, order and lengths live in `video/src/tour-script.ts`.
 
 1. Draw every model named there with step 2 above.
 2. Start the app, then `node video/film-tour.mjs http://localhost:5173/ wide data/video/tour-wide`. Use `tall` and `tour-tall` for 9:16. Finished pictures are kept, so it can stop and go on.
