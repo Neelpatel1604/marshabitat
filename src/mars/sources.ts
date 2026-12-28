@@ -3,6 +3,7 @@ import { TILES, tileFile } from '../tiles'
 import { tileKey } from './geo'
 import { CELLS, SIDE } from './heights'
 import { decodeLerc } from './lerc'
+import { mesaHeights } from './mesa'
 import { PackStore, type PackManifest } from './packs'
 
 export interface ImageSource {
@@ -304,13 +305,15 @@ export async function openSources(bundled = import.meta.env.VITE_BUNDLED === '1'
     const planet = c && new PackStore(`${base}/colour`, c, 40)
     // The whole planet comes first on every visit, so don't wait for the map to be set up.
     for (const x of [0, 1]) { void planet?.get({ z: 0, x, y: 0 }); void heights.get({ z: 0, x, y: 0 }) }
+    // A phone's screen and connection are smaller.
+    const fine = (globalThis.innerWidth ?? 1000) < 800 ? 12 : 13
     const online = remote(0, 7, (t) => `${TREK}/${t.z}/${t.y}/${t.x}.jpg`)
     return {
       ...common, streaming: true, grayMean: g.mean,
       colour: planet ? firstOf(packed(planet), online) : online,
       gray: layered(near, ctxPhotos((t) => `${ESRI}/CTX1/MapServer/tile/${t.z}/${t.y}/${t.x}`, (t) => `${ESRI}/CTX/MapServer/tile/${t.z}/${t.y}/${t.x}`)),
-      relief: planetHeights((t) => `${ESRI}/MDEM200M/ImageServer/tile/${t.z}/${t.y}/${t.x}`),
-      levels: { site: 17, region: 13, planet: 12 },
+      relief: mesaHeights(planetHeights((t) => `${ESRI}/MDEM200M/ImageServer/tile/${t.z}/${t.y}/${t.x}`), fine),
+      levels: { site: 17, region: 13, planet: fine },
     }
   }
   if (!c) throw new Error('Couldn\'t load the planet map')

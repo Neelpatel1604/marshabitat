@@ -22,6 +22,9 @@ export const MISSION_PAGE: Ref = ['https://science.nasa.gov/planetary-science/pr
 export const CTX: Ref = ['https://murray-lab.caltech.edu/CTX/', 'CTX photo map, Caltech']
 export const CTX_HEIGHTS: Ref = ['https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms', 'CTX heights, USGS']
 export const PLANET_HEIGHTS: Ref = ['https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m', 'planet heights, USGS']
+export const MESA: Ref = ['https://registry.opendata.aws/mesa-mars-dem/', 'MESA heights, MIT']
+/** The limits for walking, and where the path search comes from. */
+export const WALKS: Ref[] = [['https://github.com/NASASpaceHacks/NASASpaceHacks2026', 'Marswalk'], ['https://ntrs.nasa.gov/citations/20230005904', 'slope limit, NASA'], ['https://ntrs.nasa.gov/citations/20230008183', 'distance limit, NASA']]
 export const PLANET_COLOUR: Ref = ['https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m', 'Viking colour map, USGS']
 
 const picture = (pia: string, text: string): Ref => [`https://photojournal.jpl.nasa.gov/catalog/${pia}`, text]
@@ -51,7 +54,7 @@ const inside = ([w, s, e, n]: Box, p: { lon: number; lat: number }) => p.lon >= 
 /** Where the photo and the heights of the ground at a place come from. */
 export function groundAt(p: { lon: number; lat: number }, zones: Zone[], ctxBox: Box): Ground {
   const z = zones.find((x) => GROUND[x.id] && inside(x.box, p))
-  return z ? GROUND[z.id] : { photo: [CTX], heights: [inside(ctxBox, p) ? CTX_HEIGHTS : PLANET_HEIGHTS] }
+  return z ? GROUND[z.id] : { photo: [CTX], heights: [inside(ctxBox, p) ? CTX_HEIGHTS : MESA] }
 }
 
 /** What to call a link that comes with a mission or a stop. */
