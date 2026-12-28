@@ -59,7 +59,7 @@ export class SiteGround {
   }
 
   /** Loads the tiles that hold these spots, and returns a way to read heights near them. */
-  private async heights(spots: Spot[], level: number): Promise<HeightAt> {
+  async heights(spots: Spot[], level: number): Promise<HeightAt> {
     const tiles = new Map<string, Float32Array | null>()
     const ids = new Map(spots.map((s) => [tileKey(lonLatToTile(s.lon, s.lat, level)), s]))
     await Promise.all([...ids].map(async ([k, s]) => { tiles.set(k, await this.tile(s.lon, s.lat, level)) }))
@@ -79,6 +79,15 @@ export class SiteGround {
     for (let z = LEVEL; z >= COARSEST; z--) {
       const r = await read(z)
       if (r) return { ...r, ...roughly(z) }
+    }
+    return null
+  }
+
+  /** The finest heights at a spot, and whether they are from our own files. */
+  async finest(s: Spot): Promise<{ level: number; own: boolean } | null> {
+    for (let level = LEVEL; level >= COARSEST; level--) {
+      if (await this.store.get(lonLatToTile(s.lon, s.lat, level))) return { level, own: true }
+      if (await this.tile(s.lon, s.lat, level)) return { level, own: false }
     }
     return null
   }
