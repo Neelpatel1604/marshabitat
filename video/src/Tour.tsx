@@ -1,13 +1,14 @@
 import { Audio, Video } from '@remotion/media'
 import type { CSSProperties } from 'react'
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
-import { CARDS, END, FPS, LENGTH, PAPERS, SITE, TIMED, type Line, type Timed } from './tour-script'
+import { VOICE } from './voice'
+import { CARDS, END, LENGTH, PAPERS, SITE, TIMED, type Line, type Timed } from './tour-script'
 
 const INK = '#f8ece0', SOFT = '#d9bfa9', RUST = '#e2683f', SKY = '#9fd0ec'
 const hold = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 const out = Easing.bezier(0.16, 1, 0.3, 1), inOut = Easing.bezier(0.65, 0, 0.25, 1)
 const useTall = () => { const { width, height } = useVideoConfig(); return height > width }
-const Clip = ({ name, skip = 0, style }: { name: string; skip?: number; style?: CSSProperties }) => <Video src={staticFile(`shots/${name}.mp4`)} trimBefore={Math.round(skip * FPS)} muted objectFit="cover" style={{ width: '100%', height: '100%', ...style }} />
+const Clip = ({ name, style }: { name: string; style?: CSSProperties }) => <Video src={staticFile(`shots/${name}.mp4`)} muted objectFit="cover" style={{ width: '100%', height: '100%', ...style }} />
 
 /** What is said, at the bottom. Over the app it sits on a plate, beside the app's own panel. */
 const Say = ({ line, app, high }: { line: Line; app?: boolean; high?: boolean }) => {
@@ -90,18 +91,18 @@ export const Tour = () => {
         <Sequence key={s.id} name={s.id} from={s.from} durationInFrames={s.length} premountFor={30}>
           {s.id === 'scattered' ? <Gather scene={s} kind={`tour-${kind}`} /> : s.cuts.map((c) => (
             <Sequence key={c.clip} name={c.clip} from={c.from} durationInFrames={c.length} premountFor={30}>
-              {c.model ? <Model clip={c.clip} model={c.model} length={c.length} /> : <Clip name={`tour-${kind}-${c.clip}`} skip={c.skip} />}
+              {c.model ? <Model clip={c.clip} model={c.model} length={c.length} /> : <Clip name={`tour-${kind}-${c.clip}`} />}
             </Sequence>
           ))}
           {!s.cuts[0].app && !s.cuts[0].model && <AbsoluteFill style={{ background: 'linear-gradient(to top, #0009, #0000 34%)' }} />}
           {/* The names of the objects already say it. */}
-          {!s.cuts[0].model && s.lines.map((l) => <Sequence key={l.from} name={l.text} from={l.from} durationInFrames={l.to - l.from}><Say line={l} app={s.cuts.filter((c) => c.from <= l.from + 4).at(-1)?.app} high={s.cuts.some((c) => c.clip === 'photo' && c.from < l.to && c.from + c.length > l.from)} /></Sequence>)}
+          {!s.cuts[0].model && s.lines.map((l) => <Sequence key={l.from} name={l.text} from={l.from} durationInFrames={l.to - l.from}><Say line={l} app={s.cuts.filter((c) => c.from <= l.from + 4).at(-1)?.app} high={s.cuts.some((c) => c.clip === 'photo' && c.from < l.to - 8 && c.from + c.length > l.from)} /></Sequence>)}
           {s === last && <Sequence from={title}><TheEnd /></Sequence>}
-          {s.voice && <Audio src={staticFile(`voice/${s.id}.wav`)} />}
+          {VOICE[s.id]?.length === s.lines.length && s.lines.map((l, i) => <Sequence key={i} from={l.from} layout="none"><Audio src={staticFile(`voice/${s.id}-${i}.wav`)} /></Sequence>)}
         </Sequence>
       ))}
       <AbsoluteFill style={{ background: '#000', opacity: interpolate(frame, [0, 24, LENGTH - 22, LENGTH - 1], [1, 0, 0, 1], hold) }} />
-      <Audio src={staticFile('music-tour.wav')} volume={TIMED.some((s) => s.voice) ? 0.22 : 0.6} />
+      <Audio src={staticFile('music-tour.wav')} volume={Object.keys(VOICE).length ? 0.2 : 0.6} />
     </AbsoluteFill>
   )
 }
