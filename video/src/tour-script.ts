@@ -16,7 +16,7 @@ export interface Shot {
 }
 export interface Scene {
   id: string
-  /** With a voice, a scene can be up to a tenth shorter, or as long as the voice needs. */
+  /** With a voice, a scene can be a little shorter, or as long as the voice needs. */
   seconds: number
   say: string[]
   shots: Shot[]
@@ -98,7 +98,7 @@ export const TIMED: Timed[] = (() => {
       cuts = s.shots.map((x, i) => ({ ...x, from: sum(each.slice(0, i)), length: each[i] }))
       lines = cuts.map((c, i) => ({ from: c.from + 8, to: c.from + c.length, text: texts[i] })); length = sum(each)
     } else {
-      const lead = n ? 0.3 : 0.8, tail = last ? 7.5 : 0.5, size = texts.map((t) => t.length + 14), room = s.seconds * (voice ? 0.9 : 1) - lead - tail
+      const lead = n ? 0.3 : 0.8, tail = last ? 6.8 : 0.45, size = texts.map((t) => t.length + 14), room = s.seconds * (voice ? 0.81 : 1) - lead - tail
       const talk = voice ?? size.map((x) => (x / sum(size)) * room), gap = voice ? Math.max(0.28, (room - sum(voice)) / texts.length) : 0
       let l = lead
       lines = texts.map((text, i) => { const from = frames(l); l += talk[i] + gap; return { from, to: frames(l), text } }); length = frames(l + tail)
@@ -116,4 +116,5 @@ export const TIMED: Timed[] = (() => {
     return t
   })
 })()
+/** X takes at most 140 seconds from a free account. */
 export const LENGTH = TIMED.at(-1)!.from + TIMED.at(-1)!.length
