@@ -155,7 +155,13 @@ export function App() {
   /** The time of day is for where most of the plan stands, or the first base while there is none. */
   const site = useMemo(() => { const p = middle(items); return p ?? { lon: PLACES[0].view.lon, lat: PLACES[0].view.lat } }, [items])
   const haze = settings.haze ?? START.haze, plannedAt = items.length ? site : null
-  const lit = useMemo(() => light && ice === null ? { at: light, ...site, haze } : null, [light, site, haze, ice])
+  // Somebody who walks sees the time of day where they stand, which may be the other side of the planet. In steps of a few km, as the sun is the same there.
+  const onFoot = useWalk((s) => s.on), stand = onFoot && read ? `${Math.round(read.lon * 10) / 10} ${Math.round(read.lat * 10) / 10}` : ''
+  const lit = useMemo(() => {
+    if (!light || ice !== null) return null
+    const [lon, lat] = stand.split(' ').map(Number)
+    return { at: light, ...(stand ? { lon, lat } : site), haze }
+  }, [light, site, haze, ice, stand])
   const showLight = () => { if (light) setLight(null); else { explore.hide(); missions.hide(); setLight({ hour: 17.5, season: 'middle', storm: false }); setIce(null); setGroup(null); setSide(null); select(null) } }
   const showIce = () => {
     if (ice !== null) { setIce(null); return }
@@ -388,7 +394,7 @@ export function App() {
         </div>}
         {tour.step === null && <div className="again"><button onClick={() => { tour.start(); goTour(0) }} disabled={!read?.ready} aria-label="Show the tour"><b>?</b><small>Tour</small></button></div>}
       </nav>
-      {walk.on && read && src && <WalkView orbit={orbit} place={here && here !== 'planet' ? here.name : undefined} slope={read.slope} busy={read.busy} soft={!sharp(read)} onLeave={() => orbit.rise()} onRoute={goRoute}
+      {walk.on && read && src && <WalkView orbit={orbit} place={here && here !== 'planet' ? here.name : undefined} slope={read.slope} busy={read.busy} soft={!sharp(read)} low={!!light} onLow={() => setLight(light ? null : { hour: 17.2, season: 'middle', storm: false })} onLeave={() => orbit.rise()} onRoute={goRoute}
         card={routing(walk) && routeCard}
         map={<MiniMap src={src} at={read} heading={read.heading} items={items} links={links} route={walk.route} picking={!!walk.picking} onTap={(s) => { if (walk.picking) walk.tap(s); else if (!orbit.solid(s.lon, s.lat)) orbit.walkFrom({ ...orbit.walker!, ...s }) }} />} />}
       {read?.ready && !exploring && !walk.on && (

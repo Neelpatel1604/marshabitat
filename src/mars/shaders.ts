@@ -1,5 +1,8 @@
+import { hillShade } from './hills'
+
 /** Shared dust haze. Distances are metres from the camera, c is the planet centre. */
 const haze = /* glsl */ `
+  ${hillShade}
   const float R = 3396190.0;
   const float H = 11100.0;
   const float BETA = 1.5e-5;
@@ -28,10 +31,10 @@ const haze = /* glsl */ `
     return mix(mix(DUST, STORM, storm), blue, low * exp(-off / 30.0));
   }
   float daylight(vec3 p) { return smoothstep(-0.12, 0.35, dot(normalize(p - uCentre), uSun)); }
-  /** Direct sun fades near the horizon. In the usual look the sun is never low, so nothing changes. */
+  /** Direct sun fades near the horizon, and behind hills. In the usual look the sun is never low, so nothing changes. */
   float horizon(vec3 p) {
     float x = dot(normalize(p - uCentre), uSun);
-    return mix(1.0, smoothstep(-0.01, 0.1, x) * mix(0.4, 1.0, smoothstep(0.0, 0.4, x)), uReal);
+    return mix(1.0, smoothstep(-0.01, 0.1, x) * mix(0.4, 1.0, smoothstep(0.0, 0.4, x)), uReal) * hills(p);
   }
   /** All light on the ground: sun, sky, and a faint night glow so that the ground can still be made out. */
   vec3 shine(float sun, float day) {
@@ -348,6 +351,22 @@ export const shadeVertex = /* glsl */ `
     vDark = 0.62 * smoothstep(0.0, 0.12, low) * daylight(foot) * horizon(foot);
     gl_Position = projectionMatrix * viewMatrix * vec4(flatly + ground.xyz * (0.002 + 0.0006 * length(foot)), 1.0);
   }
+`
+/** Soft dark ground right round a made-up rock, where less of the sky is seen. The disc is 1 wide each way. */
+export const touchVertex = /* glsl */ `
+  ${haze}
+  attribute vec4 ground;
+  varying vec2 vIn; varying float vDark;
+  void main() {
+    vec3 foot = (modelMatrix * instanceMatrix * vec4(0.0, -0.25, 0.0, 1.0)).xyz, a = mat3(instanceMatrix) * vec3(position.x, 0.0, position.z) * 1.9;
+    vIn = position.xz;
+    vDark = 0.55 * (0.25 + 0.75 * daylight(foot));
+    gl_Position = projectionMatrix * viewMatrix * vec4(foot + a + ground.xyz * (0.001 + 0.0004 * length(foot)), 1.0);
+  }
+`
+export const touchFragment = /* glsl */ `
+  varying vec2 vIn; varying float vDark;
+  void main() { float r = 1.0 - smoothstep(0.35, 1.0, length(vIn)); gl_FragColor = vec4(0.03, 0.013, 0.008, vDark * r * r); }
 `
 export const shadeFragment = /* glsl */ `
   varying float vDark;

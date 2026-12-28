@@ -8,10 +8,10 @@ import './walk.css'
 const KEYS: Record<string, 'ahead' | 'back' | 'left' | 'right'> = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' }
 const touch = () => matchMedia('(pointer: coarse)').matches
 
-interface Props { orbit: OrbitView; place: string | undefined; slope: number; busy: boolean; soft: boolean; map: ReactNode; card: ReactNode; onLeave: () => void; onRoute: () => void }
+interface Props { orbit: OrbitView; place: string | undefined; slope: number; busy: boolean; soft: boolean; map: ReactNode; card: ReactNode; low: boolean; onLow: () => void; onLeave: () => void; onRoute: () => void }
 
 /** Everything on the screen while somebody walks on the ground. */
-export function WalkView({ orbit, place, slope, busy, soft, map, card, onLeave, onRoute }: Props) {
+export function WalkView({ orbit, place, slope, busy, soft, map, card, low, onLow, onLeave, onRoute }: Props) {
   const { fast, made, set } = useWalk()
   useEffect(() => { orbit.fast = fast }, [orbit, fast])
   useEffect(() => {
@@ -46,6 +46,7 @@ export function WalkView({ orbit, place, slope, busy, soft, map, card, onLeave, 
         <div>
           <button aria-pressed={fast} onClick={() => set({ fast: !fast })}>{fast ? 'Fast' : 'Walking pace'}</button>
           <button onClick={onRoute}><Icon name="route" />Safe route</button>
+          <button aria-pressed={low} onClick={onLow}>Low sun</button>
         </div>
       </div>
     </div>

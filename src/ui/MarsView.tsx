@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
+import { Hills } from '../mars/hills'
 import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import type { Trip } from '../missions/missions'
@@ -60,7 +61,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   const playing = usePlay((s) => !!s.list)
   useEffect(() => { if (playing) plan.prepare([...new Set(usePlan.getState().items.map((p) => p.kind))], gl, camera, scene).catch(() => {}) }, [playing, plan, gl, camera, scene])
   const lines = useMemo(() => new LinkView(plan.sun), [plan])
-  const route = useMemo(() => new PathView(), []), way = useMemo(() => new PathView(), []), extra = useMemo(() => new Extra(), [])
+  const route = useMemo(() => new PathView(), []), way = useMemo(() => new PathView(), []), extra = useMemo(() => new Extra(), []), hills = useMemo(() => new Hills(), [])
   const walk = useWalk()
   /** The route on foot, drawn like a rover's path, with a dot at each end. */
   const foot = useMemo((): Trip | null => {
@@ -88,8 +89,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
-    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose(); way.dispose(); extra.dispose() }
-  }, [planet, plan, lines, route, way, extra, orbit, gl, invalidate, src, onModelError])
+    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose(); way.dispose(); extra.dispose(); hills.dispose() }
+  }, [planet, plan, lines, route, way, extra, hills, orbit, gl, invalidate, src, onModelError])
 
   useEffect(() => {
     if (ice) planet.marks.uIce.value = ice.map.texture
@@ -273,6 +274,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     lines.update(planet, eye, sky, orbit.altitude, items, unseen.size || held ? plan.shown.filter((s) => !unseen.has(s.p.id) && s.p.id !== NEW) : plan.shown, scene && moment < scene.linesAt ? older : links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
     extra.update(planet, eye, walk.made ? orbit.walker : null, items, links, now)
+    hills.update(eye, orbit.walker, sun, () => planet.reader(), planet.version, now, planet.idle)
+    if (hills.busy) invalidate()
     way.near = !!orbit.walker
     way.update(planet, eye, foot, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
@@ -361,7 +364,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     if (orbit.moving || going) invalidate()
     ;(window as unknown as { mars: object }).mars = {
-      idle: planet.ready && planet.idle && !orbit.moving && !going && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
+      idle: !hills.busy && planet.ready && planet.idle && !orbit.moving && !going && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
       /** The picture is complete, also while Play runs. */
       sharp: planet.ready && planet.idle && lines.settled && plan.settled,
       fly: (to: View) => orbit.flyTo(to, 0),

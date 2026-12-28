@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { hillLight } from './hills'
 import type { Sky } from './light'
 import {
   ancestor, fromXYZ, localFrame, lonLatToTile, overlaps, RADIUS, tileBox, tileKey, tileMetres, toXYZ, uvInAncestor,
@@ -96,7 +97,7 @@ export class Planet {
   private warmed = ''
   private live = new Set<Tile>()
   private blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-  readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 }, uReal: { value: 0 }, uDust: { value: 1 }, uBeam: { value: 1 }, uGlow: { value: 1 } }
+  readonly shared = { uCentre: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFade: { value: 5e4 }, uReal: { value: 0 }, uDust: { value: 1 }, uBeam: { value: 1 }, uGlow: { value: 1 }, ...hillLight }
   /** Uniforms for shadows and rings of placed objects, relative to the camera. */
   readonly marks = {
     uBars: { value: 0 }, uRings: { value: 0 },
@@ -436,6 +437,27 @@ export class Planet {
   }
 
   /** Ground height from the finest loaded tile, with the level it came from. */
+  /** Reads many heights near each other quickly: it stays in one tile until a place falls outside it. Use it for one go only, as tiles come and go. */
+  reader() {
+    let h: Float32Array | null = null, west = 0, east = 0, north = 0, south = 0, step = 1
+    return (lon: number, lat: number): number | null => {
+      if (!h || lon < west || lon >= east || lat <= south || lat > north) {
+        let t: Tile = this.roots[lonLatToTile(lon, lat, 0).x], best: Tile | null = null
+        while (t && t.state === 'ready') {
+          best = t
+          if (!t.children) break
+          const id = lonLatToTile(lon, lat, t.id.z + 1)
+          t = t.children[(id.x & 1) + (id.y & 1) * 2]
+        }
+        if (!best) return null
+        ;({ west, east, north, south } = tileBox(best.id)); h = best.heights as Float32Array; step = (east - west) / CELLS
+      }
+      const x = Math.min(CELLS - 1e-6, Math.max(0, (lon - west) / step)), y = Math.min(CELLS - 1e-6, Math.max(0, (north - lat) / step))
+      const c = Math.floor(x), r = Math.floor(y), u = x - c, v = y - r, k = (r + 1) * SIDE + c + 1
+      return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + SIDE] * (1 - u) + h[k + SIDE + 1] * u) * v
+    }
+  }
+
   groundAt(lon: number, lat: number) {
     const first = lonLatToTile(lon, lat, 0)
     let t = this.roots[first.x], best: Tile | null = null

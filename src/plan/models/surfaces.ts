@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { hillLight, hillShade } from '../../mars/hills'
 import table from './surfaces.json'
 import { PICTURES } from './files'
 
@@ -9,7 +10,7 @@ const TABLE = table as Record<string, Surface>
 const STEPS = 2048
 
 /** Shared by all surfaces. uNight is 1 when lamps matter. */
-export const look = { uGrunge: { value: null as THREE.Texture | null }, uNight: { value: 0 } }
+export const look = { uGrunge: { value: null as THREE.Texture | null }, uNight: { value: 0 }, ...hillLight }
 const made = new Map<string, THREE.MeshStandardMaterial>(), pictures = new Map<string, THREE.Texture>()
 let waiting = 0, tell = () => {}
 /** Calls back whenever a picture has arrived. */
@@ -113,6 +114,9 @@ const glowing = /* glsl */ `
   #endif
 `
 const corners = /* glsl */ `
+  // The view sits at the middle of everything, so turning it back gives the place seen from the camera.
+  float past = hills(-vViewPosition * mat3(viewMatrix));
+  reflectedLight.directDiffuse *= past; reflectedLight.directSpecular *= past;
   float open = mix(0.30, 1.0, smoothstep(0.0, 0.92, vFx.r));
   reflectedLight.indirectDiffuse *= open;
   reflectedLight.indirectSpecular *= open;
@@ -172,7 +176,7 @@ export function surface(name: string): THREE.MeshStandardMaterial | null {
   m.onBeforeCompile = (p) => {
     Object.assign(p.uniforms, look)
     p.vertexShader = p.vertexShader.replace('#include <common>', `#include <common>\n${vertexTop}`).replace('#include <color_vertex>', vertexColour)
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\n${fragmentTop}`)
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\n${hillShade}\n${fragmentTop}`)
       .replace('#include <map_fragment>', surfaceColour).replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', roughness)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(max(metalness, worn * 0.9), 0.0, dusty);')
