@@ -11,6 +11,8 @@ Updated on 27 December 2026. The app is online and works. The phone needs no mor
 - In some small patches round the base the sharp photo did not fit well enough, so the softer 5 m photo shows.
 - A low view towards the horizon takes about 13 s at 20 Mbit/s.
 
+- `scripts/plan.mjs` stops at "Turn right" on a phone. It did so before step 12 too, so the script needs an update.
+
 ## For the user
 
 - Esri's terms for a public site are not confirmed.

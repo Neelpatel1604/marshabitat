@@ -17,6 +17,7 @@ Version 1 is a first base at Erebus Montes, planned on real Mars terrain. Robots
 | [9. Rover paths](step-9-rover-paths.md) | Every rover's path, stops and pictures | Done |
 | [10. Clear ground](step-10-clear-ground.md) | Sharp, real ground from every height | In progress |
 | [11. Explore](step-11-explore.md) | Find and open everything on the map, with search and layers | Checks pending |
+| [12. Walk and routes](step-12-walk-and-routes.md) | Walk on the ground, find safe routes, finer heights everywhere | Done |
 
 Work that is paused is listed in [PENDING.md](PENDING.md).
 
