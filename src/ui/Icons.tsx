@@ -24,6 +24,8 @@ export const ICONS = {
   supplies: line('M12 3.500c3.500 4.300 5.500 7.300 5.500 10.200a5.500 5.500 0 0 1-11 0C6.500 10.800 8.500 7.800 12 3.500z'),
   robots: line('M6 9h12v9H6zM12 9V5m-2 0h4M3.500 12v3m17-3v3') + '<circle cx="9.800" cy="13" r="1.300" fill="currentColor"/><circle cx="14.200" cy="13" r="1.300" fill="currentColor"/>',
   connect: dot(5.5, 18.5, 2.5) + dot(18.5, 5.5, 2.5) + line('M8 18.500h6a3.500 3.500 0 0 0 0-7h-4a3.500 3.500 0 0 1 0-7h6'),
+  walk: dot(12.5, 4.5, 1.8) + line('M12 9l-1.500 5.500L14 17l1.500 4M10.500 14.500 7.500 21M12 9 8.500 11 7.500 14M12 9l3 3 2.500.5'),
+  route: dot(6, 18.5, 2) + line('M8 18.500h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h5') + '<path d="m13.500 3 5 3.500-5 3.500z" fill="currentColor"/>',
   undo: line('M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3'),
   redo: line('m16 5 4 4-4 4m4-4H10a6 6 0 0 0 0 12h3'),
   plus: line('M12 5v14M5 12h14'),

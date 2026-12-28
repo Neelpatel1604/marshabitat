@@ -13,6 +13,14 @@ export const maxTilt = (range: number) => clamp(88 - Math.max(0, Math.log10(rang
 /** Nearer the poles than this, dragging may turn the view, so that it can pass over the top. */
 const FREE_LAT = 70
 
+/** Height of the eyes of someone standing on the ground, in metres. */
+export const EYES = 1.8
+/** Metres a second on foot, and when going fast to cover more ground. */
+export const STROLL = 1.4, FAST = 9
+/** Someone standing on the ground, looking up or down by some degrees. */
+export interface Walker { lon: number; lat: number; heading: number; look: number }
+type Key = 'ahead' | 'back' | 'left' | 'right'
+
 /** How long the view glides on after a drag, in milliseconds. Larger is longer. */
 const GLIDE = 200
 
@@ -68,11 +76,82 @@ export class OrbitView {
   private tapped = false
   private before: { x: number; y: number; at: number } | null = null
 
-  get moving() { return this.settling || this.flight !== null || this.goal !== null || this.glide !== null }
+  /** Where someone walks, or null while the view is above the map. */
+  walker: Walker | null = null
+  /** Walking starts here once the view has come down. */
+  private landing: Walker | null = null
+  /** Where the walk is going by itself, one spot after another. */
+  private trail: { spots: { lon: number; lat: number }[]; turn: boolean } | null = null
+  fast = false
+  keys = new Set<Key>()
+  /** Told when walking starts, ends or gets to where it was going. */
+  onWalk = (_now: 'on' | 'off' | 'there') => {}
+  /** Whether something stands in the way at a spot. */
+  solid: (lon: number, lat: number) => boolean = () => false
+
+  /** Comes down to the ground and stands there. */
+  walkFrom(at: Walker) {
+    if (this.walker) { this.walker = { ...at }; this.trail = null; this.onChange(); return }
+    const near = this.view.range < 4000
+    this.flyTo({ lon: at.lon, lat: at.lat, range: 9, heading: at.heading, tilt: 88 }, near ? 1800 : 3200)
+    this.landing = at
+    if (!this.flight) this.stand()
+    this.onChange()
+  }
+  private stand() {
+    this.walker = this.landing && { ...this.landing }
+    this.landing = this.trail = null
+    this.onWalk('on')
+  }
+  /** Walks to a spot, or along a path while facing the way it goes. */
+  walkTo(spots: { lon: number; lat: number }[], turn = false) { if (this.walker) { this.trail = { spots: [...spots], turn }; this.onChange() } }
+  /** Goes back up to the map. */
+  rise() {
+    const w = this.walker ?? this.landing
+    if (w) this.flyTo({ lon: w.lon, lat: w.lat, range: Math.max(170, this.minRange(w.lon, w.lat)), heading: w.heading, tilt: 62 }, 1200)
+  }
+  private stopWalk() {
+    if (!this.walker && !this.landing) return
+    this.walker = this.landing = this.trail = null
+    this.keys.clear()
+    this.onWalk('off')
+  }
+
+  /** One step of the walk. */
+  private step(w: Walker, dt: number) {
+    const go = (this.fast ? FAST : STROLL) * dt / 1000, a = w.heading * RAD
+    let e = 0, n = 0
+    if (this.keys.size) {
+      this.halt()
+      const f = Number(this.keys.has('ahead')) - Number(this.keys.has('back')), s = Number(this.keys.has('right')) - Number(this.keys.has('left')), l = Math.hypot(f, s) || 1
+      e = (Math.sin(a) * f + Math.cos(a) * s) * go / l
+      n = (Math.cos(a) * f - Math.sin(a) * s) * go / l
+    } else if (this.trail) {
+      const to = this.trail.spots[0], east = wrapLon(to.lon - w.lon) * RAD * RADIUS * Math.cos(w.lat * RAD), north = (to.lat - w.lat) * RAD * RADIUS, d = Math.hypot(east, north)
+      if (this.trail.turn && d > 0.5) w.heading = wrapLon(w.heading + wrapLon(Math.atan2(east, north) / RAD - w.heading) * (1 - Math.exp(-dt / 350)))
+      const k = d ? Math.min(1, go / d) : 0
+      e = east * k; n = north * k
+      if (d <= go) { this.trail.spots.shift(); if (!this.trail.spots.length) { this.trail = null; this.onWalk('there') } }
+    }
+    if (!e && !n) return
+    const dLat = 1 / (RAD * RADIUS), dLon = dLat / Math.cos(w.lat * RAD), stuck = this.solid(w.lon, w.lat)
+    /** Along a wall the part of the step beside it still counts. */
+    for (const [x, y] of [[e, n], [e, 0], [0, n]]) {
+      if ((!x && !y) || (!stuck && this.solid(w.lon + x * dLon, w.lat + y * dLat))) continue
+      w.lon = wrapLon(w.lon + x * dLon); w.lat += y * dLat
+      if (this.trail && !this.trail.turn && (x !== e || y !== n)) this.halt()
+      return
+    }
+    this.halt()
+  }
+  private halt() { if (this.trail) { this.trail = null; this.onWalk('there') } }
+
+  get moving() { return this.landing !== null || this.trail !== null || this.keys.size > 0 || this.settling || this.flight !== null || this.goal !== null || this.glide !== null }
 
   /** Puts the view exactly here for the next picture, for something that moves it along a path of its own. */
   lead(to: View & { up: number }, soon: (View & { up: number }) | null = null) {
     const { up, ...view } = to
+    this.stopWalk()
     this.flight = this.goal = this.held = this.glide = null
     this.view = { ...view, lon: wrapLon(view.lon), heading: wrapLon(view.heading) }
     this.raise = up
@@ -84,6 +163,7 @@ export class OrbitView {
   get now() { return { ...this.view, up: this.raise } }
 
   flyTo(to: View, ms = 3200) {
+    this.stopWalk()
     const from = { ...this.view }
     const d = Math.acos(clamp(dot(localFrame(from.lon, from.lat).up, localFrame(to.lon, to.lat).up), -1, 1)) * RADIUS
     this.goal = this.held = this.glide = null
@@ -95,6 +175,7 @@ export class OrbitView {
   }
 
   zoomBy(factor: number) {
+    this.stopWalk()
     this.flight = this.held = this.glide = null
     this.zoomRate = 5
     this.goal = this.limit((this.goal ?? this.view.range) * factor)
@@ -103,6 +184,7 @@ export class OrbitView {
 
   /** Scrolling or pinching at a pixel. Zooms towards it, at a steady top speed. */
   zoomAt(x: number, y: number, amount: number) {
+    if (this.walker || this.landing) return
     this.flight = this.glide = null
     this.zoomRate = 2.6
     if (this.goal === null || !this.held || Math.hypot(this.held.x - x, this.held.y - y) > 3) this.grab(x, y)
@@ -142,6 +224,11 @@ export class OrbitView {
 
   /** Where the camera is, and which way it faces. */
   private pose(v = this.view, height = this.targetHeight + this.raise) {
+    if (this.walker && v === this.view) {
+      const w = this.walker, { east, north, up } = localFrame(w.lon, w.lat), h = w.heading * RAD, p = w.look * RAD
+      const eye = toXYZ(w.lon, w.lat, height + EYES), way = [0, 1, 2].map((i) => (north[i] * Math.cos(h) + east[i] * Math.sin(h)) * Math.cos(p) + up[i] * Math.sin(p))
+      return { eye, target: eye.map((q, i) => q + way[i] * 20) as Vec3, up, altitude: EYES }
+    }
     const tilt = Math.min(v.tilt, maxTilt(v.range))
     const { east, north, up } = localFrame(v.lon, v.lat)
     const target = toXYZ(v.lon, v.lat, height)
@@ -247,13 +334,29 @@ export class OrbitView {
   /** Metres on the ground across one pixel in the middle of the map. */
   private perPixel() { return (2 * this.frame.tan * this.view.range) / this.frame.h }
 
-  update(now: number) {
+  update(now: number): { eye: Vec3; target: Vec3; up: Vec3; altitude: number } {
     const v = this.view
     // The same speed on every screen, however often it redraws.
     const gap = now - this.last, dt = gap > 100 || gap <= 0 ? 16 : gap
     this.last = now
     const led = this.led
     this.led = false
+    if (this.walker) {
+      const w = this.walker
+      this.step(w, Math.min(dt, 60))
+      Object.assign(this.view, { lon: w.lon, lat: w.lat, range: 9, heading: w.heading, tilt: 88 })
+      this.raise = 0
+      const g = this.ground(w.lon, w.lat)
+      if (g !== null) {
+        const d = g - this.targetHeight
+        this.settling = Math.abs(d) > 0.004
+        this.targetHeight = Math.abs(d) > 4 ? g : this.targetHeight + d * (1 - Math.exp(-dt / 130))
+      }
+      const pose = this.pose()
+      this.position = pose.eye
+      this.altitude = pose.altitude
+      return pose
+    }
     if (led) { /* The path sets everything. */ }
     else if (this.flight) {
       const f = this.flight, t = clamp((now - f.start) / f.ms, 0, 1), k = ease(t)
@@ -263,7 +366,7 @@ export class OrbitView {
       v.heading = f.from.heading + head * k
       v.tilt = f.from.tilt + (f.to.tilt - f.from.tilt) * k
       v.range = Math.exp(Math.log(f.from.range) * (1 - k) + Math.log(f.to.range) * k + Math.max(0, f.hop) * Math.sin(Math.PI * k))
-      if (t >= 1) this.flight = null
+      if (t >= 1) { this.flight = null; if (this.landing) { this.stand(); return this.update(now) } }
     } else if (this.goal !== null) {
       const left = Math.log(this.goal / v.range), step = (this.zoomRate * dt) / 1000
       v.range *= Math.exp(clamp(left * (1 - Math.exp(-dt / 65)), -step, step))
@@ -309,7 +412,7 @@ export class OrbitView {
       this.grab((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
     }
     const turning = (e: PointerEvent) => this.turns || this.button === 2 || this.button === 1 || e.shiftKey || e.ctrlKey
-    const begin = () => { measure(); this.sink = true; this.flight = this.goal = this.held = this.glide = null; this.speed.angle = this.speed.head = this.speed.tilt = 0; this.onUser() }
+    const begin = () => { if (this.walker || this.landing) { measure(); return } measure(); this.sink = true; this.flight = this.goal = this.held = this.glide = null; this.speed.angle = this.speed.head = this.speed.tilt = 0; this.onUser() }
     const down = (e: PointerEvent) => {
       // Names of objects lie on top of the map. They keep the press until it turns into a drag.
       if (e.target === el) el.setPointerCapture(e.pointerId)
@@ -320,6 +423,7 @@ export class OrbitView {
       this.tapped = false
       if (this.carry === 'does') this.onDrop(false)
       this.carry = null
+      if (this.walker || this.landing) return
       if (this.pointers.size === 1 && !turning(e)) {
         if (e.button === 0 && this.onHold(...spot(e), e.target)) this.carry = 'may'
         else this.grab(...spot(e))
@@ -344,7 +448,11 @@ export class OrbitView {
       }
       const dx = e.clientX - p.x, dy = e.clientY - p.y
       const v = this.view, was = { ...v }
-      if (this.pointers.size === 1) {
+      if (this.walker || this.landing) {
+        // The ground follows the finger, as if the picture itself were being pulled.
+        const w = this.walker, k = (2 * Math.atan(this.frame.tan)) / RAD / this.frame.h
+        if (w && this.pointers.size === 1) { w.heading = wrapLon(w.heading - dx * k * 1.4); w.look = clamp(w.look + dy * k * 1.4, -75, 80); if (this.trail) this.trail.turn = false }
+      } else if (this.pointers.size === 1) {
         if (turning(e)) this.swing(dx * 0.3, -dy * 0.3)
         else {
           // From empty space there is nothing to hold, so move at the speed of the middle of the map.
@@ -374,6 +482,7 @@ export class OrbitView {
         this.onChange()
         return
       }
+      if (this.walker || this.landing) return
       const s = this.speed, turned = turning(e)
       if (!turned) this.held = null
       if (!this.pointers.size && !this.press && e.type === 'pointerup' && performance.now() - s.at < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -418,6 +527,7 @@ export class OrbitView {
       this.zoomAt(...spot(e), amount)
     }
     const key = (e: KeyboardEvent) => {
+      if (this.walker || this.landing) return
       const s = this.view.range * 0.12
       const pans: Record<string, [number, number]> = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }
       if (pans[e.key]) { begin(); this.pan(...pans[e.key]); this.onChange() }

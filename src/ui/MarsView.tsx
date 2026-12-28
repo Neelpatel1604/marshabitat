@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitView, type View } from '../mars/camera'
 import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
+import type { Trip } from '../missions/missions'
 import { PathView } from '../missions/PathView'
 import { useMissions } from '../missions/store'
 import { skyAt, type Light } from '../mars/light'
@@ -20,6 +21,9 @@ import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
 import { siteOf } from '../plan/useGround'
 import type { Frame } from './Markers'
+import { covers, walk as along } from '../plan/route'
+import { solid } from '../walk/find'
+import { useWalk } from '../walk/store'
 
 /** Which part of the plan has landed, for the year being looked at. */
 export interface Now { later: Map<string, number>; links: Link[]; building: Set<string>; /** What isn't there yet has no name either. */ quiet?: boolean }
@@ -55,7 +59,16 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   const playing = usePlay((s) => !!s.list)
   useEffect(() => { if (playing) plan.prepare([...new Set(usePlan.getState().items.map((p) => p.kind))], gl, camera, scene).catch(() => {}) }, [playing, plan, gl, camera, scene])
   const lines = useMemo(() => new LinkView(plan.sun), [plan])
-  const route = useMemo(() => new PathView(), [])
+  const route = useMemo(() => new PathView(), []), way = useMemo(() => new PathView(), [])
+  const walk = useWalk()
+  /** The route on foot, drawn like a rover's path, with a dot at each end. */
+  const foot = useMemo((): Trip | null => {
+    const ends = [walk.from, walk.to].filter((s) => s !== null)
+    if (!ends.length || !(walk.picking || walk.to)) return null
+    const path = walk.route ? along(walk.route.path, Math.max(4, walk.route.length / 600)).map(({ at }) => [at.lon, at.lat] as [number, number]) : []
+    const [a, b] = [path[0], path.at(-1)], stops = a && b ? [{ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }] : ends
+    return { path, stops: stops.map((s, i) => ({ id: `${i}`, sol: 0, ...s })) as unknown as Trip['stops'], refs: [] }
+  }, [walk.from, walk.to, walk.route, walk.picking])
   const { open, trip, stop } = useMissions()
   const last = useRef(0)
   /** Where the mouse is, while something new follows it. */
@@ -63,7 +76,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   const v = useMemo(() => new THREE.Vector3(), []), there = useMemo(() => new THREE.PerspectiveCamera(), [])
 
   useEffect(() => {
-    planet.onChange = orbit.onChange = plan.onChange = lines.onChange = route.onChange = () => invalidate()
+    planet.onChange = orbit.onChange = plan.onChange = lines.onChange = route.onChange = way.onChange = () => invalidate()
     plan.onError = lines.onError = onModelError
     orbit.ground = (lon, lat) => planet.groundAt(lon, lat)?.height ?? null
     orbit.minRange = (lon, lat) => {
@@ -74,8 +87,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
-    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose() }
-  }, [planet, plan, lines, route, orbit, gl, invalidate, src, onModelError])
+    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose(); way.dispose() }
+  }, [planet, plan, lines, route, way, orbit, gl, invalidate, src, onModelError])
 
   useEffect(() => {
     if (ice) planet.marks.uIce.value = ice.map.texture
@@ -84,7 +97,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   }, [ice?.map, ice?.depth, planet, invalidate])
 
   const sky = useMemo(() => light && skyAt(light.at, light.lon, light.lat, light.haze), [light])
-  useEffect(() => { invalidate() }, [sky, items, links, hidden, step, running, selected, tool, hand, ground, steep, open, trip, stop, invalidate])
+  useEffect(() => { invalidate() }, [sky, items, links, hidden, step, running, selected, tool, hand, ground, steep, open, trip, stop, foot, walk.on, invalidate])
+  useEffect(() => { orbit.solid = (lon, lat) => items.some((p) => !hidden.has(p.id) && solid(p) && covers(p, { lon, lat }, 0.7)) }, [orbit, items, hidden])
 
   /** The way through a pixel, from the camera. */
   const through = useCallback((x: number, y: number): [number, number, number] => {
@@ -146,7 +160,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     orbit.onHold = (x, y, target) => {
       held = null
-      if (usePlay.getState().list || usePlan.getState().tool || route.hit(x, y, camera, size) !== null) return false
+      if (useWalk.getState().picking || usePlay.getState().list || usePlan.getState().tool || route.hit(x, y, camera, size) !== null) return false
       const s = under(x, y, target)
       if (!s || hidden.has(s.p.id)) return false
       const { radius, height } = CATALOG[s.p.kind], away = Math.hypot(...s.rel)
@@ -164,7 +178,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       set(null)
     }
     orbit.onDouble = (x, y, target) => {
-      const s = usePlan.getState().tool ? undefined : under(x, y, target)
+      const s = usePlan.getState().tool || orbit.walker ? undefined : under(x, y, target)
       if (s) onNear?.(s.p)
     }
     return () => { orbit.onHold = () => false; orbit.onCarry = () => {}; orbit.onDrop = () => {}; orbit.onDouble = () => {} }
@@ -173,7 +187,15 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   useEffect(() => {
     orbit.onTap = (x, y) => {
       if (usePlay.getState().list) { usePlay.getState().run(false); return }
-      const s = usePlan.getState(), eye = orbit.position, dir = through(x, y)
+      const s = usePlan.getState(), eye = orbit.position, dir = through(x, y), w = useWalk.getState()
+      if (w.picking || orbit.walker) {
+        const at = planet.hit(eye, dir)
+        if (!at) return
+        if (w.picking) w.tap(at)
+        // Nearly level with the ground, a small slip of the finger would lead very far away.
+        else if (metresApart(orbit.walker!, at) < 1500) orbit.walkTo([at])
+        return
+      }
       if (!s.tool) {
         const near = route.hit(x, y, camera, size)
         if (near !== null) { onStop(near); return }
@@ -249,6 +271,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     if (scene?.marks.length) plan.ring(planet, eye, scene.marks, Math.min(260, Math.max(45, orbit.view.range / 45)))
     lines.update(planet, eye, sky, orbit.altitude, items, unseen.size || held ? plan.shown.filter((s) => !unseen.has(s.p.id) && s.p.id !== NEW) : plan.shown, scene && moment < scene.linesAt ? older : links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
+    way.near = !!orbit.walker
+    way.update(planet, eye, foot, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
     cam.updateProjectionMatrix()
@@ -340,6 +364,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       sharp: planet.ready && planet.idle && lines.settled && plan.settled,
       fly: (to: View) => orbit.flyTo(to, 0),
       play: usePlay, clock,
+      orbit, walk: useWalk,
       view: orbit.view, sky, path: route.state, shown: () => planet.shownAt(orbit.view.lon, orbit.view.lat),
       /** Place on the ground under a pixel, for tests. */
       under: (x: number, y: number) => {
@@ -353,7 +378,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       },
     }
   })
-  return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /><primitive object={route.group} /></>
+  return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /><primitive object={route.group} /><primitive object={way.group} /></>
 }
 
 export function MarsView({ children, ...props }: Props) {

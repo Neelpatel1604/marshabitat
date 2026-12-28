@@ -16,14 +16,19 @@ import { usePlan, type Plan } from '../plan/store'
 import { LINKS, unconnected, type Link, type LinkKind } from '../plan/links'
 import { hasStarship, linkWindow, loadingShip, standing, tonnes, stages, windowOf, WINDOWS } from '../plan/growth'
 import { START, type Settings } from '../plan/settings'
-import { checkLink, course } from '../plan/route'
+import { checkLink, course, offset, shift } from '../plan/route'
 import { DOSE_ONLY, safety, withDose } from '../plan/safety'
 import { supplyOf } from '../plan/summary'
-import { useGround, useRoads } from '../plan/useGround'
+import { siteOf, useGround, useRoads } from '../plan/useGround'
+import { findRoute } from '../walk/find'
+import { MiniMap } from '../walk/MiniMap'
+import { RouteCard } from '../walk/RouteCard'
+import { routing, useWalk } from '../walk/store'
+import { WalkView } from '../walk/WalkView'
 import { BuildPicker } from './BuildPicker'
 import { ExplorePanel } from './ExplorePanel'
 import { GrowthPanel } from './GrowthPanel'
-import { CTX, CTX_HEIGHTS, DUNDAS, GROUND, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SKY, SOUNESS, STUDY, SWIM, TREK, WORKSHOP } from '../explore/cite'
+import { CTX, CTX_HEIGHTS, DUNDAS, GROUND, MESA, MISSION_PAGE, NAME_LIST, PLANET_COLOUR, PLANET_HEIGHTS, SKY, SOUNESS, STUDY, SWIM, TREK, WALKS, WORKSHOP } from '../explore/cite'
 import { From } from './From'
 import { IcePanel } from './IcePanel'
 import { Icon, type IconName } from './Icons'
@@ -50,8 +55,9 @@ function quality(r: Reading, src: Sources) {
   if (zone && !zone.place) return `Mission site: sharp photo from orbit, a height every ${step}`
   if (r.level >= 14 && (!zone || zone.id === 'base')) return `Best detail: a height every ${step}, photo dots ${src.streaming ? '25 cm' : '64 cm'} wide`
   if (zone) return `Sharp photo from orbit, a height every ${step}`
-  if (r.level >= 11) return `Medium detail: a height every ${step}, photo dots 5 m wide`
-  if (r.level >= 7) return `Medium detail: 5 m photos up close, a height every ${step}`
+  const [cw, cs, ce, cn] = src.ctxBox, guess = src.streaming && !(r.lon > cw && r.lon < ce && r.lat > cs && r.lat < cn) && r.level >= 9 ? ' estimated by AI' : ''
+  if (r.level >= 11) return `Medium detail: a height every ${step}${guess}, photo dots 5 m wide`
+  if (r.level >= 7) return `Medium detail: 5 m photos up close, a height every ${step}${guess}`
   return 'Low detail: a height every 2.6 km or more. Zoom in for more'
 }
 const GROUP_ICONS: Record<string, IconName> = { Landing: 'landing', Living: 'living', Power: 'power', Supplies: 'supplies', Robots: 'robots', Connect: 'connect' }
@@ -136,7 +142,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape' && !about) { if (usePlay.getState().list) usePlay.getState().stop(); else if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
+      else if (e.key === 'Escape' && !about) { if (usePlay.getState().list) usePlay.getState().stop(); else if (routing(useWalk.getState())) useWalk.getState().clear(); else if (orbit.walker) orbit.rise(); else if (tour.step !== null) tour.end(); else if (group) setGroup(null); else if (tool) pick(null); else if (selected) select(null); else if (side) setSide(null); else if (missions.stop !== null) missions.goStop(null); else if (missions.mission) missions.choose(null); else if (explore.pages.length > 1) explore.back(); else if (explore.open) closeExplore() }
       else if (e.key === 'Delete' && selected && !tool) remove(selected)
     }
     addEventListener('keydown', key)
@@ -268,6 +274,56 @@ export function App() {
     if (m) goMission(m); else { explore.hide(); go(PLACES[0]) }
   }
   const goPlanet = () => { setTarget('planet'); orbit.flyTo(wholePlanet(orbit.view.lon), 2600) }
+  /** Where the ground is sharp enough to stand on. */
+  const sharp = (p: { lon: number; lat: number }) => { const b = src?.siteBox; return inZone(p.lon, p.lat) || (!!b && p.lon > b[0] && p.lon < b[2] && p.lat > b[1] && p.lat < b[3]) }
+  const walk = useWalk(), onRoute = !walk.on && routing(walk), follow = useRef(false)
+  const clean = () => { setTarget(null); setGroup(null); setSide(null); pick(null); select(null); setIce(null); explore.hide() }
+  /** Stands where the view is looking, or by the base when that is blurry or far away. */
+  const goWalk = () => {
+    const v = orbit.view, ship = items.filter((p) => p.kind === 'starship').find(sharp), home = ship ?? items.find(sharp)
+    clean(); missions.hide(); walk.clear()
+    follow.current = false
+    // The camera hangs back from the middle of the view, so that what was in the middle is in front.
+    const here = v.range < 20000 && sharp(v), a = (v.heading * Math.PI) / 180, back = Math.min(110, v.range * 0.2)
+    let at = here ? shift(v, -Math.sin(a) * back, -Math.cos(a) * back) : home ? shift(home, 0, -110) : PLACES[0].view, heading = here ? v.heading : 0
+    for (let i = 0; i < 24 && orbit.solid(at.lon, at.lat); i++) at = shift(at, -Math.sin(a) * 8, -Math.cos(a) * 8)
+    orbit.walkFrom({ lon: at.lon, lat: at.lat, heading, look: 4 })
+  }
+  const goRoute = () => { clean(); missions.hide(); walk.start(walk.on && orbit.walker ? { lon: orbit.walker.lon, lat: orbit.walker.lat } : null) }
+  /** Walks the route that shows, from its start. */
+  const goFollow = () => {
+    const path = useWalk.getState().route!.path, [e, n] = offset(path[0], path[1])
+    follow.current = true
+    walk.set({ fast: true, going: true })
+    orbit.fast = true
+    if (orbit.walker && metresApart(orbit.walker, path[0]) < 30) orbit.walkTo(path, true)
+    else orbit.walkFrom({ ...path[0], heading: (Math.atan2(e, n) * 180) / Math.PI, look: 0 })
+    if (orbit.walker && follow.current) orbit.walkTo(path, true)
+  }
+  useEffect(() => {
+    orbit.onWalk = (now) => {
+      if (now === 'there') { follow.current = false; useWalk.getState().set({ going: false }); return }
+      useWalk.getState().set(now === 'on' ? { on: true } : { on: false, going: false })
+      const r = useWalk.getState().route
+      if (now === 'on' && follow.current && r) orbit.walkTo(r.path, true)
+    }
+  }, [orbit])
+  // Works out the route once both ends are chosen, and again when something is built in its way.
+  const { from, to } = walk
+  useEffect(() => {
+    if (!src || !from || !to) return
+    let gone = false
+    useWalk.getState().set({ state: 'busy' })
+    findRoute(siteOf(src), from, to, items).catch(() => 'unknown' as const).then((r) => {
+      if (gone) return
+      useWalk.getState().set(typeof r === 'string' ? { state: r, route: null } : { state: null, route: r })
+      if (typeof r === 'string' || orbit.walker) return
+      const lon = r.path.map((p) => p.lon), lat = r.path.map((p) => p.lat), wide = Math.max(...lon) - Math.min(...lon), tall = Math.max(...lat) - Math.min(...lat)
+      orbit.flyTo({ ...orbit.view, lon: Math.min(...lon) + wide / 2, lat: Math.min(...lat) + tall / 2, range: Math.max(300, Math.max(wide * Math.cos((lat[0] * Math.PI) / 180), tall) * 59274 * (isPhone() ? 2.6 : 1.9)), tilt: 40 }, 1600)
+    })
+    return () => { gone = true }
+  }, [src, from, to, items, orbit])
+  const routeCard = <RouteCard onWalk={walk.route && sharp(walk.route.path[0]) ? goFollow : undefined} onClose={walk.clear} />
   const redraw = useCallback(() => orbit.onChange(), [orbit])
   const nearRef = useRef(goTo)
   nearRef.current = goTo
@@ -288,7 +344,7 @@ export function App() {
   ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, lit, goStop, near, colours, plannedAt, placing, panels, redraw])
 
   return (
-    <main className={scene ? 'playing' : exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
+    <main className={walk.on ? 'walking' : scene ? 'playing' : exploring ? 'exploring' : ''} data-tour={tour.step === null ? undefined : STEPS[tour.step]}>
       <div className="stage">
       {map}
       <header>
@@ -306,6 +362,10 @@ export function App() {
         <div>
           <button onClick={() => { setTarget(null); orbit.zoomBy(0.45) }} aria-label="Zoom in"><Icon name="plus" /></button>
           <button onClick={() => { setTarget(null); orbit.zoomBy(2.2) }} aria-label="Zoom out"><Icon name="minus" /></button>
+        </div>
+        <div className="foot">
+          <button onClick={goWalk} disabled={!read?.ready} aria-label="Walk on the ground"><Icon name="walk" /><small>Walk</small></button>
+          <button onClick={goRoute} disabled={!read?.ready} aria-pressed={onRoute} aria-label="Find a safe route on foot"><Icon name="route" /><small>Route</small></button>
         </div>
         <div>
           <button onClick={goPlanet} disabled={!read?.ready} aria-label="Whole planet"><Icon name="planet" /><small>Planet</small></button>
@@ -328,12 +388,15 @@ export function App() {
         </div>}
         {tour.step === null && <div className="again"><button onClick={() => { tour.start(); goTour(0) }} disabled={!read?.ready} aria-label="Show the tour"><b>?</b><small>Tour</small></button></div>}
       </nav>
-      {read?.ready && !exploring && (
+      {walk.on && read && src && <WalkView orbit={orbit} place={here && here !== 'planet' ? here.name : undefined} slope={read.slope} busy={read.busy} soft={!sharp(read)} onLeave={() => orbit.rise()} onRoute={goRoute}
+        card={routing(walk) && routeCard}
+        map={<MiniMap src={src} at={read} heading={read.heading} items={items} links={links} route={walk.route} picking={!!walk.picking} onTap={(s) => { if (walk.picking) walk.tap(s); else if (!orbit.solid(s.lon, s.lat)) orbit.walkFrom({ ...orbit.walker!, ...s }) }} />} />}
+      {read?.ready && !exploring && !walk.on && (
         <div className="corner">
           {noModels && <section className="card small"><p className="bad">The 3D objects couldn’t load. Reload the page to try again.</p></section>}
           {ice !== null && !group && !tool && !selected && !inSide && <IcePanel map={iceMap} failed={noIce} depth={ice} onDepth={setIce} at={read} onClose={() => setIce(null)} />}
           {light && !group && !tool && !selected && !inSide && <LightPanel light={light} at={site} haze={haze} onLight={setLight} onClose={() => setLight(null)} />}
-          {scene ? <PlayCard onEnd={endPlay} example={!!Object.keys(wavesOf(ships)).length} /> : group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onPlay={play} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
+          {onRoute ? routeCard : scene ? <PlayCard onEnd={endPlay} example={!!Object.keys(wavesOf(ships)).length} /> : group ? <BuildPicker group={group} locked={!hasStarship(items) && !(group === 'Connect' && items.length)} onPick={build} onClose={() => setGroup(null)} /> : inSide ? side === 'growth' ? <GrowthPanel stages={steps} lat={items[0]?.lat ?? 39.85} safe={safe} onSafety={() => setSide('safety')} onLand={land} onClose={() => setSide(null)} /> : side === 'safety' ? <SafetyPanel safe={safe} view={view} onClose={() => setSide(null)} /> : side === 'plans' ? <PlansPanel onOpened={goToPlan} onClose={() => setSide(null)} /> : <SupplyPanel supply={supply} year={view === null ? null : WINDOWS[view].year} waiting={waiting} onClose={() => setSide(null)} /> : <PlanPanel stages={steps} onBuild={setGroup} onPlay={play} warnings={warnings} high={read.range > PLACE_RANGE && !target} goTo={goTo} goToLink={goToLink} steep={steep} short={short.length} safe={safe} onSafety={() => setSide('safety')} onExample={goToExample} onSupplies={() => setSide('supply')} now={now} onGrowth={() => setSide('growth')} onPlans={() => setSide('plans')} onLand={() => land()} folded={folded} onFold={foldCard} />}
         </div>
       )}
       {read?.ready && !about && <Tour busy={!!group || !!tool || !!selected || inSide} own={tour.before === null && items.length + links.length > 0} onStep={goTour} onEnd={tour.end} onEmpty={startEmpty} />}
@@ -370,9 +433,11 @@ export function App() {
         <div className="veil" onClick={() => setAbout(false)}>
           <section role="dialog" aria-modal="true" aria-label="Map data and credits" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setAbout(false)}>
             <h2>What you’re looking at</h2>
-            <p>All the ground here comes from spacecraft data. None of it has been invented, so ground outside the detailed area looks soft up close.</p>
+            <p>All the ground here comes from spacecraft data. No rocks or bumps have been made up, so it looks soft up close. {src?.streaming && 'Outside the detailed areas, AI estimated the finer heights from photos taken from orbit.'}</p>
             <dl>
               <dt>Planet heights</dt><dd>MOLA laser altimeter, NASA/JPL/GSFC{src?.streaming && '. From nearer, joined by USGS with heights from Mars Express, ESA/DLR/FU Berlin'} <From refs={[PLANET_HEIGHTS]} /></dd>
+              {src?.streaming && <><dt>Nearer heights</dt><dd>MESA by MIT, CC BY 4.0: a height every 18 m, shown here about every 20 m, or every 40 m on a phone. AI estimated them from CTX photos, matched to laser heights. We compared them with measured ground at seven places: they were off by about 6 m on average, and small bumps came out too low. Our own measured heights are used wherever we have them. <From refs={[MESA]} /></dd></>}
+              <dt>Safe routes</dt><dd>The path search is adapted from Marswalk by Team NASASpaceHacks, Apache License 2.0. The 20° limit and the 2 km from a lander are NASA’s for the first Artemis crews on the Moon. <From refs={WALKS} /></dd>
               <dt>Planet colour</dt><dd>Viking colour mosaic, NASA/JPL/USGS, served by NASA Trek <From refs={[PLANET_COLOUR]} /></dd>
               {src?.streaming && <><dt>Close photos</dt><dd>CTX mosaic, NASA/JPL/MSSS/Caltech Murray Lab/Esri <From refs={[CTX]} /></dd></>}
               <dt>Around Erebus Montes</dt><dd>CTX terrain and 5 m photo, NASA/JPL/MSSS/USGS. Both were moved a little, up to about 540 m, to line up with the detailed ground. <From refs={[CTX_HEIGHTS]} /></dd>

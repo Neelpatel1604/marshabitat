@@ -38,6 +38,8 @@ export class PathView {
   ]
   private dotMat = new THREE.PointsMaterial({ map: this.map, size: 11, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false })
   onChange = () => {}
+  /** Someone stands beside the line, so it has a width on the ground instead of on the screen. */
+  near = false
 
   private clear() {
     this.group.clear(); this.geo?.dispose(); this.geo = null; this.dots = null; this.spots = []
@@ -50,7 +52,7 @@ export class PathView {
     const o = toXYZ(mid[0], mid[1], planet.groundAt(mid[0], mid[1])?.height ?? 0)
     this.origin = o
     // The line floats a little higher from further away, where the ground drawn is coarser.
-    this.lift = Math.max(0.25, range * 0.0015)
+    this.lift = this.near ? 0.12 : Math.max(0.25, range * 0.0015)
     const at = (lon: number, lat: number, h = this.lift) => {
       const p = toXYZ(lon, lat, (planet.groundAt(lon, lat)?.height ?? 0) + h)
       return [p[0] - o[0], p[1] - o[1], p[2] - o[2]] as Vec3
@@ -75,7 +77,7 @@ export class PathView {
     if (!trip) { if (this.group.children.length) this.clear(); return }
     const now = performance.now()
     // Finer ground keeps arriving, so the line is laid down again, but not on every frame.
-    const lift = Math.max(0.25, range * 0.0015), moved = Math.abs(Math.log(lift / this.lift)) > 0.35
+    const lift = this.near ? 0.12 : Math.max(0.25, range * 0.0015), moved = Math.abs(Math.log(lift / this.lift)) > 0.35
     if ((planet.version !== this.seen || moved) && (now - this.when > 350 || !this.group.children.length)) {
       this.build(trip, planet, range); this.seen = planet.version; this.when = now
     } else if (planet.version !== this.seen || moved) setTimeout(this.onChange, 380)
@@ -84,7 +86,11 @@ export class PathView {
     // Nothing is drawn when the site is round the far side of the planet, or too small to see.
     const r = Math.hypot(...eye), facing = (eye[0] * this.up[0] + eye[1] * this.up[1] + eye[2] * this.up[2]) / r > RADIUS / r - 0.02
     this.group.visible = facing && range < 1.5e6
-    for (const m of this.mats) m.resolution.set(size.width, size.height)
+    this.mats.forEach((m, i) => {
+      m.resolution.set(size.width, size.height)
+      if (m.worldUnits !== this.near) { m.worldUnits = this.near; m.needsUpdate = true }
+      m.linewidth = this.near ? [0.34, 0.2, 0.12][i] : [7, 3.2, 2][i]
+    })
     this.dotMat.size = (range > 30000 ? 0 : range > 6000 ? 6 : 11) * ratio
     if (this.dots) this.dots.visible = range <= 30000
   }
