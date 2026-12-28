@@ -1,12 +1,14 @@
-# How we built Mars Habitat Planner
+# I built a tool to design a city on Mars
 
-*Design a city on Mars, on the real planet, in your browser.*
+*Land a Starship, build a base, and see if people could live there.*
+
+![A Starship landing on Mars](images/cover.jpg)
 
 **Try it: [mars.neelbuilds.com](https://mars.neelbuilds.com)**
 
-![An example base at dusk, on the real ground of Erebus Montes](images/hero.jpg)
+![An example base at dusk, on the ground of Erebus Montes](images/hero.jpg)
 
-Mars Habitat Planner is a website where you can fly over the real Mars, land a Starship, build a base around it, and find out if people could live there.
+Mars Habitat Planner is a website where you can fly over Mars, land a Starship, build a base around it, and find out if people could live there.
 
 The ground is not a game level. Every hill and crater comes from spacecraft photos and measured heights.
 
@@ -56,13 +58,13 @@ We looked at what already existed:
 | [mars-sim](https://github.com/mars-sim/mars-sim) | Simulating how a settlement runs |
 | Base building games | Making building fun |
 
-We found nothing that joined **real terrain**, **layout checks** and **a delivery schedule**. Our search wasn't exhaustive, but that gap became the project.
+We found nothing that joined **Mars terrain**, **layout checks** and **a delivery schedule**. Our search wasn't exhaustive, but that gap became the project.
 
 ### It almost became a game
 
 The first idea was a survival simulation. We dropped it before writing any code.
 
-A game needs made-up rules to be fun. We wanted something useful to a person who is really thinking about a Mars city, with SpaceX's goals as the starting point and robots doing most of the work. So it became a planning tool: real ground, real sizes, and numbers you can trace.
+A game needs made-up rules to be fun. We wanted something useful to a person who is thinking about a Mars city, with SpaceX's goals as the starting point and robots doing most of the work. So it became a planning tool: measured ground, true sizes, and numbers you can trace.
 
 ---
 
@@ -74,7 +76,7 @@ A game needs made-up rules to be fun. We wanted something useful to a person who
 
 ![A Starship that has just been placed, with its year, cargo and crew](images/ship-card.jpg)
 
-**Build from its cargo.** Habitats, solar fields, reactors, ice wells, a fuel plant, a greenhouse, robots, rovers and more, all at real size. You join them with roads, cables and pipes that follow the ground.
+**Build from its cargo.** Habitats, solar fields, reactors, ice wells, a fuel plant, a greenhouse, robots, rovers and more, all at full size. You join them with roads, cables and pipes that follow the ground.
 
 ![Joining an antenna to the garage with a power cable](images/cables.jpg)
 
@@ -90,7 +92,7 @@ A game needs made-up rules to be fun. We wanted something useful to a person who
 
 These decisions shaped almost everything else.
 
-### Real ground only
+### No made-up ground
 
 We never invent terrain. No random noise, no AI sharpening, no fake rocks to hide a blurry spot. The only picture work is plain: line photos up, match their brightness, and bring out edges a little.
 
@@ -127,7 +129,7 @@ Put a landing pad on a steep slope and the app tells you why that is a bad idea.
 | Map data | Python with NumPy | Good at large image and height files |
 | 3D objects | Blender, run from Python scripts | Every model is code, so it can be rebuilt and checked |
 | Hosting | Cloudflare Workers, R2 and D1 | App, map and saved bases in one place, with no charge for downloads |
-| Tests | Vitest, and scripts that drive a real browser | One checks the sums, the other checks what people see |
+| Tests | Vitest, and scripts that drive a browser | One checks the sums, the other checks what people see |
 
 A few of these deserve a longer answer.
 
@@ -139,7 +141,7 @@ People should be able to open a link and be on Mars. No install, no account. The
 
 We looked at [Cesium's Mars](https://cesium.com/platform/cesium-ion/content/cesium-mars/). It covers the planet at about 200 m between heights, with finer data at Jezero and Gale craters. Its free plan is for personal, educational and evaluation use.
 
-Our base is somewhere else, and there we needed 1 m heights. We also wanted to mix sources, reject bad map tiles, put real shadows on the ground and colour it by ice. So we wrote the terrain on top of Three.js. It was more work, and it gave us control of every step.
+Our base is somewhere else, and there we needed 1 m heights. We also wanted to mix sources, reject bad map tiles, put shadows on the ground and colour it by ice. So we wrote the terrain on top of Three.js. It was more work, and it gave us control of every step.
 
 ### Why no backend for the planning?
 
@@ -246,7 +248,7 @@ A planning tool sits still most of the time. The app draws a new picture only wh
 
 ### Sun, dust and sky
 
-One shader colours the ground. It mixes a sharp grey photo with the broad colour of the planet, then adds sunlight, shadows and dusty air. The sun follows its real path for the place and season.
+One shader colours the ground. It mixes a sharp grey photo with the broad colour of the planet, then adds sunlight, shadows and dusty air. The sun follows its true path for the place and season.
 
 We didn't pick the sky colours by taste. Our first guesses were off, so we measured the colours in rover pictures. A sunset on Mars is blue around the sun, and a dust storm is redder than a clear day.
 
@@ -313,7 +315,7 @@ export function alike(fine: Float32Array, coarse: Float32Array) {
 
 ![A canyon wall with patches of the wrong ground, and the same wall after the fix](images/map-seams.jpg)
 
-### Does it match the real planet?
+### Does it match the planet?
 
 The rovers give us a way to check. They recorded their own height as they drove. When we built the mission sites, our ground matched the rovers to about **4 cm** at all 1,400 Curiosity stops and all 712 Perseverance stops.
 
@@ -331,7 +333,7 @@ About half an hour later there were 14.
 
 ![The second round, with 14 objects](images/models-second.jpg)
 
-They were good enough to plan with, but they looked like toys on a real planet. So we built every one of them again, in much more detail.
+They were good enough to plan with, but they looked like toys. So we built every one of them again, in much more detail.
 
 ![The habitat on day one, on day three, and in the studio view](images/habitat-progress.jpg)
 
@@ -347,7 +349,7 @@ And this is where they are now:
 
 ### Models made from code
 
-Nothing here was modelled by hand. Each object is a Python function that builds real parts in Blender: bolts, flanges, hoses, railings, ladders. A shared kit holds the common parts and materials.
+Nothing here was modelled by hand. Each object is a Python function that builds the parts in Blender: bolts, flanges, hoses, railings, ladders. A shared kit holds the common parts and materials.
 
 That sounds like a detour, but it paid off:
 
@@ -361,7 +363,7 @@ Close up, the habitat has about 170,000 triangles, and a single robot about 64,0
 
 We also wrote our own packed format. It stores the *difference* between one point and the next, which gives small numbers that compress well. The browser unpacks it with its built-in gzip reader. All models in all three versions come to about 21 MB, and the app loads each one when it is needed.
 
-### What is real and what is ours
+### What is published and what is ours
 
 | Object | Based on |
 |---|---|
@@ -460,7 +462,7 @@ No ship left in 2026. So the example base follows the same steps, each one launc
 | 2035 | Part of 500 ships | A greenhouse and more power. The base runs empty |
 | 2037 | First crew | Only if the checks pass |
 
-All 20 landing spots of the second step are on real flat ground: under 5 degrees, and at least 1 km from each other and from every building.
+All 20 landing spots of the second step are on flat ground: under 5 degrees, and at least 1 km from each other and from every building.
 
 ### The film
 
@@ -546,11 +548,11 @@ There is a size limit and a limit on saves per minute. If the database is ever f
 
 **The sums.** 258 automatic tests cover the map maths, supplies, safety, growth, saved files and Play. For sunlight, our results are within 4% of all five worked days in a [NASA report from 1989](https://ntrs.nasa.gov/api/citations/19890018252/downloads/19890018252.pdf).
 
-**The app.** More than 15 scripts open it in a real browser, at laptop and phone sizes. They drag the planet, place buildings, press buttons and take pictures. One checks that the ground stays under your finger when you drag. Another counts slow frames during Play.
+**The app.** More than 15 scripts open it in a browser, at laptop and phone sizes. They drag the planet, place buildings, press buttons and take pictures. One checks that the ground stays under your finger when you drag. Another counts slow frames during Play.
 
 **The data.** Separate scripts compare heights with the rovers, and pictures with NASA's records. Of 800 source links that we tried, 792 opened. Six paper sites refused the script or were down, and we left two others alone.
 
-We haven't tested it properly on real phones yet, only at phone sizes on a computer.
+We haven't tested it properly on phones yet, only at phone sizes on a computer.
 
 ---
 
@@ -565,7 +567,7 @@ The project went from an empty folder to a live website in about three days, in 
 | **26 December** | Rover paths and pictures. Explore. Sharper ground. The models start again from zero |
 | **27 December** | All models rebuilt. Online with Cloudflare. Sharp ground at more places. A source link for every place. Starship first. My bases. Play |
 
-The order mattered. Planet first, because if real terrain didn't work in a browser, nothing else was worth building. Then one small loop: place something, check it, save it. Everything after that made the loop deeper.
+The order mattered. Planet first, because if Mars terrain didn't work in a browser, nothing else was worth building. Then one small loop: place something, check it, save it. Everything after that made the loop deeper.
 
 ---
 
@@ -575,7 +577,7 @@ The order mattered. Planet first, because if real terrain didn't work in a brows
 
 **We guessed instead of measuring.** The blurry ground had five causes. The biggest was one setting. We found it only after measuring what was drawn at each height.
 
-**Finished work sat unused.** Sharp ground for the base was built and then forgotten for a day, because our own notes said it wasn't done. Now we look at the real files before we trust a to-do list.
+**Finished work sat unused.** Sharp ground for the base was built and then forgotten for a day, because our own notes said it wasn't done. Now we look at the files before we trust a to-do list.
 
 **We hid good features.** If something isn't easy to find on the first screen, it may as well not exist.
 
@@ -596,7 +598,7 @@ We would rather say this than have you find out:
 - **Some numbers are guesses.** Above all, how fast robots can work on Mars.
 - **The ground is soft up close.** No orbit photo is sharper, and we won't invent the rest.
 
-What comes next: a standard format for our map files, more of Mars Trek's layers, better robot movement in Play, and tests on real phones.
+What comes next: a standard format for our map files, more of Mars Trek's layers, better robot movement in Play, and tests on phones.
 
 ---
 
