@@ -24,3 +24,6 @@ __pycache__/
 /video/out/
 /video/public/shots/
 /video/public/music.wav
+/video/public/cards/
+/video/public/music-tour.wav
+/video/public/voice/

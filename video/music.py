@@ -1,16 +1,23 @@
-"""Makes the soundtrack from nothing but sums, so nobody else owns any of it. Run: python video/music.py video/public/music.wav"""
+"""Makes the soundtrack from nothing but sums, so nobody else owns any of it. 
+Run: python video/music.py video/public/music.wav
+For the longer video: node video/times.ts | python video/music.py video/public/music-tour.wav times"""
+import json
+import math
 import sys
 import wave
 
 import numpy as np
 
-SR, FPS, LONG = 44100, 30, 60.0
+SR, FPS = 44100, 30
+DIVE, SHOW, APP, BASE, END, STOP = 165, 450, 930, 1380, 1590, 1800
+CUTS = [534, 606, 666, 726, 786, 858]
+if "times" in sys.argv:
+    DIVE, SHOW, APP, BASE, END, STOP, *CUTS = json.load(sys.stdin)
+LONG = STOP / FPS
 N = int(SR * LONG)
 t = np.arange(N) / SR
 rng = np.random.default_rng(4)
 at = lambda frame: frame / FPS
-DIVE, SHOW, APP, BASE, END = 165, 450, 930, 1380, 1590
-CUTS = [534, 606, 666, 726, 786, 858]
 hz = lambda n: 440 * 2 ** ((n - 69) / 12)
 dry, wet = np.zeros((N, 2)), np.zeros((N, 2))
 
@@ -41,9 +48,9 @@ def ramp(points):
 # Chords last 3.2 s: D minor, B flat, F, C. The third opens up over the video.
 CHORDS = [(38, 50, 57, 62, 65), (34, 50, 58, 62, 65), (41, 48, 57, 60, 65), (36, 48, 55, 64, 67)]
 BAR = 3.2
-start0 = at(SHOW) - BAR * 5
-level = ramp([(0, 0), (60, .5), (DIVE, .7), (SHOW - 20, .95), (SHOW, .7), (APP, .72), (BASE, .9), (END, 1), (1720, .8), (1795, 0)])
-for i in range(-1, 20):
+start0 = at(SHOW) - BAR * math.ceil(at(SHOW) / BAR)
+level = ramp([(0, 0), (60, .5), (DIVE, .7), (SHOW - 20, .95), (SHOW, .7), (APP, .72), (BASE, .9), (END, 1), (STOP - 80, .8), (STOP - 5, 0)])
+for i in range(-1, int(LONG / BAR) + 2):
     s = start0 + i * BAR
     if s + BAR + 1.5 < 0 or s > LONG:
         continue
@@ -112,7 +119,7 @@ out = np.tanh(high(dry[:, 0], 24) * 1.0), np.tanh(high(dry[:, 1], 24) * 1.0)
 out = np.stack(out, 1)
 out *= np.minimum(1, (LONG - t) / 1.2)[:, None]
 out *= .84 / np.abs(out).max()
-print("loudness by part", [round(float(20 * np.log10(np.sqrt((out[int(at(a) * SR):int(at(b) * SR)] ** 2).mean()))), 1) for a, b in ((0, DIVE), (DIVE, SHOW), (SHOW, APP), (APP, BASE), (BASE, END), (END, 1800))])
+print("loudness by part", [round(float(20 * np.log10(np.sqrt((out[int(at(a) * SR):int(at(b) * SR)] ** 2).mean()))), 1) for a, b in ((0, DIVE), (DIVE, SHOW), (SHOW, APP), (APP, BASE), (BASE, END), (END, STOP))])
 with wave.open(sys.argv[1], "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes((out * 32767).astype("<i2").tobytes())

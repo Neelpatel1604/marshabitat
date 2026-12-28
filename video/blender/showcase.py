@@ -20,15 +20,23 @@ from kit import Q  # noqa: E402
 # Frames, then where the camera looks, its direction in degrees (0 is the front, right is positive), its height angle, its distance and its lens. Each goes from the first value to the second.
 SHOTS = {
     "starship": (84, ((0, 0, 9), (0, 0, 27)), (52, 24), (3, 5), (62, 122), 40),
-    "robot": (72, ((0, 0, 1.25), (0, -.2, .98)), (34, 8), (4, 7), (2.7, 5.4), 50),
-    "digger": (60, ((0, .5, .8), (0, 0, .85)), (62, 30), (9, 16), (5.0, 6.6), 50),
-    "rover": (60, ((0, .6, 1.9), (0, 0, 1.75)), (-64, -30), (6, 11), (9.5, 12.5), 50),
-    "well": (60, ((-2, 0, 4.2), (0, 0, 3.2)), (48, 16), (12, 18), (30, 37), 50),
-    "habitat": (72, ((2, 0, 3.6), (0, 0, 3.0)), (44, 10), (10, 15), (34, 47), 50),
-    "greenhouse": (72, ((3, 2, 1.5), (0, -2, 1)), (46, 14), (16, 27), (34, 54), 50),
+    "robot": (143, ((0, 0, 1.25), (0, -.2, .98)), (34, 8), (4, 7), (2.7, 5.4), 50),
+    "digger": (119, ((0, .5, .8), (0, 0, .85)), (62, 30), (9, 16), (5.0, 6.6), 50),
+    "rover": (119, ((0, .6, 1.9), (0, 0, 1.75)), (-64, -30), (6, 11), (9.5, 12.5), 50),
+    "well": (119, ((-2, 0, 4.2), (0, 0, 3.2)), (48, 16), (12, 18), (30, 37), 50),
+    "habitat": (143, ((2, 0, 3.6), (0, 0, 3.0)), (44, 10), (10, 15), (34, 47), 50),
+    "truck": (95, ((0, .6, 1.9), (0, 0, 1.7)), (58, 26), (6, 11), (10, 14), 50),
+    "reactor": (95, ((0, 0, 7.4), (0, 0, 7)), (50, 18), (6, 10), (40, 49), 50),
+    "solar": (95, ((0, 0, 1.4), (0, 0, 1.2)), (158, 198), (20, 30), (24, 29), 50),
+    "fuel": (95, ((3, 0, 3), (0, 0, 2.6)), (48, 16), (12, 18), (32, 43), 50),
+    "tanks": (95, ((1, 0, 6.4), (0, 0, 6)), (44, 14), (7, 11), (50, 62), 50),
+    "antenna": (95, ((0, 0, 3.6), (0, 0, 3.4)), (44, 14), (4, 8), (17, 22), 50),
+    "garage": (95, ((0, 0, 2.6), (0, 0, 2.2)), (46, 16), (10, 15), (28, 37), 50),
+    "storage": (95, ((0, 0, 2), (0, 0, 1.6)), (46, 16), (12, 18), (22, 30), 50),
+    "greenhouse": (143, ((3, 2, 1.5), (0, -2, 1)), (46, 14), (16, 27), (34, 54), 50),
 }
-SCALE = {"starship": (1.7, 5), "habitat": (1.0, 2.5), "greenhouse": (1.0, 2), "well": (1.0, 2), "rover": (.35, .8), "digger": (.18, .4), "robot": (.12, .16)}
-STANDING = ("rover", "digger", "robot", "starship")
+SCALE = {"truck": (.35, .8), "reactor": (.6, 1.4), "solar": (1.0, 2), "fuel": (1.0, 2), "tanks": (1.0, 2), "antenna": (.35, .8), "garage": (1.0, 2), "storage": (.8, 1.6), "starship": (1.7, 5), "habitat": (1.0, 2.5), "greenhouse": (1.0, 2), "well": (1.0, 2), "rover": (.35, .8), "digger": (.18, .4), "robot": (.12, .16)}
+STANDING = ("rover", "truck", "digger", "robot", "starship")
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, name, want = Path(args[0]).resolve(), args[1], args[2:] or ["all"]
@@ -62,7 +70,7 @@ s.view_settings.exposure = 0
 if "fast" in args:
     want = [w for w in want if w != "fast"] or ["all"]
     s.render.engine = "BLENDER_EEVEE"
-    s.eevee.taa_render_samples = 48
+    s.eevee.taa_render_samples = 24
     s.eevee.use_raytracing = True
 bpy.data.objects.remove(bpy.data.objects["sun"])
 

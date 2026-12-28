@@ -26,6 +26,8 @@ New here? A short tour starts on your first visit. You can skip it, or open it a
 
 It helps you think a plan through. It does not replace professional engineering.
 
+Want the full story? Read [how we built it](docs/blog/building-mars-habitat-planner.md).
+
 ## Run it on your computer
 
 You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or newer.

@@ -336,6 +336,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     if (orbit.moving || going) invalidate()
     ;(window as unknown as { mars: object }).mars = {
       idle: planet.ready && planet.idle && !orbit.moving && !going && lines.settled && plan.settled, tiles: planet.tileCount, failed: planet.failed, altitude: orbit.altitude, draws: gl.info.render.calls, triangles: gl.info.render.triangles,
+      /** The picture is complete, also while Play runs. */
+      sharp: planet.ready && planet.idle && lines.settled && plan.settled,
       fly: (to: View) => orbit.flyTo(to, 0),
       play: usePlay, clock,
       view: orbit.view, sky, path: route.state, shown: () => planet.shownAt(orbit.view.lon, orbit.view.lat),
