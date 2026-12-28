@@ -52,6 +52,22 @@ test('it says when there is no safe way, or an end can’t be reached', async ()
   expect(await go(() => 0, 1, 0)).toBe('near')
 })
 
+test('banks too narrow for a coarse grid are found and walked round', async () => {
+  // A bank 5 m high, 60 degrees steep and 1.7 km long, with one gap. Cells here are over 6 m wide.
+  const r = (await go((e, n) => (e < 1000 ? 0 : Math.abs(n - 300) < 40 ? Math.min(5, (e - 1000) * 0.1) : Math.min(5, (e - 1000) * 1.7)), 2000, 0)) as Route
+  expect(r.steepest).toBeLessThanOrEqual(20)
+  expect(r.length).toBeLessThan(2 * Math.hypot(1000, 300) + 60)
+})
+
+test('a long walk is worked out in legs that join up', async () => {
+  const r = (await go((e, n) => (Math.abs(e - 2500) < 4 && Math.abs(n) > 30 ? 9 : 0) + Math.sin(e / 90) * 3, 5000, 0)) as Route
+  expect(r.steepest).toBeLessThanOrEqual(20)
+  expect(r.length).toBeLessThan(5060)
+  expect(Math.hypot(...offset(r.path[0], o))).toBeLessThan(6)
+  expect(Math.hypot(...offset(r.path.at(-1)!, shift(o, 5000, 0)))).toBeLessThan(12)
+  expect(new Set(r.path.map((s) => `${s.lon} ${s.lat}`)).size).toBe(r.path.length)
+})
+
 test('missing heights are never crossed', async () => {
   const r = (await go((e, n) => (Math.abs(e - 150) < 20 && n < 80 ? null : 0), 300, 0)) as Route
   expect(Math.max(...walk(r.path, 2).map(({ at }) => offset(o, at)[1]))).toBeGreaterThan(78)

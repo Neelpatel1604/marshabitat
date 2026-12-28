@@ -29,7 +29,7 @@ export function RouteCard({ onWalk, onClose }: { onWalk?: () => void; onClose: (
           <dt>Steepest part</dt><dd>{r.rough ? 'About ' : ''}{r.steepest.toFixed(r.rough ? 0 : 1)}°, limit {WALK_SLOPE}°</dd>
           {r.away !== null && <><dt>From a Starship</dt><dd>Up to {metres(r.away)}</dd></>}
         </dl>}
-        {r.steepest > WALK_SLOPE && <p className="warn">Part of it is steeper than {WALK_SLOPE}°, and we found no way round.</p>}
+        {r.steepest > WALK_SLOPE && <p className="warn">This is the best way we found, but part of it is steeper than {WALK_SLOPE}°.</p>}
         {r.away !== null && r.away > FAR && <p className="warn">It goes more than {FAR / 1000} km from a Starship. NASA’s first Moon crews stay within that, so an hour of emergency oxygen gets them back.</p>}
         {r.rough && <p className="warn">An estimate only. Heights here are {r.rough} m apart{r.guessed && r.rough < 100 ? ' and estimated from photos by AI' : ''}, so steep banks can be missed.</p>}
       </>}
@@ -37,7 +37,7 @@ export function RouteCard({ onWalk, onClose }: { onWalk?: () => void; onClose: (
         {r && onWalk && <button className="main" onClick={onWalk}><Icon name="walk" />Walk it</button>}
         <button onClick={() => start(on ? from : null)}>Choose again</button>
       </div>}
-      {r && !going && <details><summary>How this works</summary><p className="soft">It’s the shortest way on foot that keeps to slopes of {WALK_SLOPE}° or less, NASA’s limit for walks on Artemis III, and goes round what you’ve built. Time is at {PACE} m a second. Loose sand and large rocks aren’t checked. The path search comes from <a href="https://github.com/NASASpaceHacks/NASASpaceHacks2026" target="_blank" rel="noopener">Marswalk</a> by Team NASASpaceHacks.</p></details>}
+      {r && !going && <details><summary>How this works</summary><p className="soft">It looks for the shortest way on foot that keeps to slopes of {WALK_SLOPE}° or less, NASA’s limit for walks on Artemis III, and goes round what you’ve built. Time is at {PACE} m a second. Loose sand and large rocks aren’t checked. The path search comes from <a href="https://github.com/NASASpaceHacks/NASASpaceHacks2026" target="_blank" rel="noopener">Marswalk</a> by Team NASASpaceHacks.</p></details>}
     </section>
   )
 }
