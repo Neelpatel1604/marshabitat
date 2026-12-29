@@ -40,6 +40,8 @@ const tap = async (page, e, n) => {
   await page.bringToFront()
   await page.waitForFunction(() => window.mars.idle, { timeout: 20000 }).catch(() => {})
   const { site } = await game(page), [x, y] = await page.evaluate((lo, la) => window.mars.at(lo, la), site.lon + e / 59274 / Math.cos((site.lat * Math.PI) / 180), site.lat + n / 59274)
+  const under = await page.evaluate((x, y) => document.elementFromPoint(x, y)?.closest('canvas, .pins') ? '' : `${document.elementFromPoint(x, y)?.className || 'nothing'} at ${Math.round(x)}, ${Math.round(y)}`, x, y)
+  check('the spot can be reached', !under, under)
   await page.mouse.click(x, y); await wait(700)
 }
 const has = async (page, f) => { for (let i = 0; i < 25; i++) { if (f(await game(page))) return true; await wait(200) } return false }
@@ -50,6 +52,12 @@ check('Bo places the well, and Ann sees it', await has(a, (s) => s.items.some((p
 const spot = (page, kind) => page.evaluate((k) => { const s = window.marsGame.getState().state, p = s.items.find((o) => o.kind === k); return p ? [((p.lon - s.site.lon) * Math.cos((s.site.lat * Math.PI) / 180)) * 59274, (p.lat - s.site.lat) * 59274] : [0, 0] }, kind)
 await a.bringToFront(); await press(a, 'Water pipe'); await wait(300); await tap(a, ...(await spot(a, 'well'))); await shot(a, 'pipe'); await tap(a, ...(await spot(a, 'habitat')))
 check('a pipe joins them', await has(b, (s) => s.links.some((l) => l.kind === 'water')), await text(a))
+// The reactor has to stand 1 km away. That is the first thing the game asks for, and hardest on a phone.
+await b.bringToFront(); await press(b, 'Place it'); await wait(1900); await shot(b, 'phone-far'); await tap(b, 150, 1080)
+check('Bo places the reactor 1 km away', await has(a, (s) => s.items.some((p) => p.kind === 'reactor')), await text(b))
+await a.bringToFront(); await a.evaluate(() => { const v = window.mars.view; window.mars.fly({ ...v, range: 4000, tilt: 15 }) }); await wait(500)
+await press(a, 'Power cable'); await wait(300); await tap(a, ...(await spot(a, 'reactor'))); await tap(a, ...(await spot(a, 'habitat')))
+check('a cable joins it to the habitat', await has(b, (s) => s.links.some((l) => l.kind === 'cable')), await text(a)); await shot(a, 'cable'); await press(a, 'Back to the base'); await wait(2200)
 await press(a, '4×'); await wait(9000)
 check('robots build it', await has(b, (s) => s.items.some((p) => p.kind === 'habitat' && p.built > 0)), JSON.stringify((await game(b)).tasks)); await shot(a, 'building')
 await press(a, 'Order cargo'); await wait(600); await shot(a, 'cargo')

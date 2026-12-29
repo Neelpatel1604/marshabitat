@@ -15,4 +15,4 @@ main.game { grid-template-rows: minmax(0, 1fr); }
   .game .joins button { flex: 1 1 0; padding: 0 4px; font-size: 14px; line-height: 1.15; }
 }
 /* While something is in the hand, only the map and the hint matter. */
-.game.holding :is(.hud-stock, .hud-place, .hud-tabs, .guide) { visibility: hidden; }
+.game.holding :is(.hud-stock, .hud-tabs, .hud-chips, .hud-part, .guide, .guide-open) { visibility: hidden; }

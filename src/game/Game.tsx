@@ -21,7 +21,7 @@ import { Guide } from './ui/Guide'
 import { Hud } from './ui/Hud'
 import { Lobby } from './ui/Lobby'
 import { Robots, useSending } from './ui/Robots'
-import { useSounds } from './ui/sound'
+import { muted, setMuted, useSounds } from './ui/sound'
 import './game.css'
 
 /** The first base stands on the sharpest ground. */
@@ -110,12 +110,13 @@ export function Game() {
     <MarsView src={src} orbit={orbit} onRead={onRead} ground={ground} warnings={warnings} onModelError={onModelError} steep={steep} now={now} light={null} ice={null} onStop={nothing} onFrame={frame} game={live} />
   ), [src, orbit, onRead, ground, warnings, onModelError, steep, now, live])
   /** Leaving gives up the seat, so it takes a second tap. */
-  const [sure, setSure] = useState(false)
+  const [sure, setSure] = useState(false), [quiet, setQuiet] = useState(muted)
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t) }, [sure])
   const choose = (kind: Kind) => {
     pickKind(kind)
-    // Far enough out to see where 1 km ends.
-    if (FAR[kind] && at && orbit.view.range < 3000) orbit.flyTo({ ...orbit.view, lon: at.lon, lat: at.lat, range: 3400, tilt: 30 }, 1400)
+    // Far enough out to see where 1 km ends, also on a tall screen, where the panels at the top take more room.
+    const range = innerWidth < innerHeight ? 6500 : 4000
+    if (FAR[kind] && at && orbit.view.range < range) orbit.flyTo({ ...orbit.view, lon: at.lon, lat: at.lat, range, tilt: 15 }, 1400)
   }
   const leave = () => { leaveRoom(); close() }
   const drawing = tool && 'draw' in tool ? tool : null, playing = phase === 'playing' && !opening, over = phase === 'won' || phase === 'lost'
@@ -136,6 +137,7 @@ export function Game() {
             <button onClick={() => orbit.flyTo({ ...orbit.view, tilt: tilted ? 0 : 62 }, 700)} aria-label={tilted ? 'Look straight down' : 'Tilt the view'}><b>{tilted ? '2D' : '3D'}</b></button>
             <button onClick={() => at && fly(at, 480)} aria-label="Back to the base"><small>Base</small></button>
             <button onClick={show} aria-label="Show friends where you are looking"><small>Point</small></button>
+            <button onClick={() => { setMuted(!quiet); setQuiet(!quiet) }} aria-pressed={!quiet} aria-label="Sound"><small>{quiet ? 'Sound off' : 'Sound'}</small></button>
             <button onClick={() => (sure ? leave() : setSure(true))} aria-label={sure ? 'Tap again to leave the game for good' : 'Leave the game'}><small>{sure ? 'Sure?' : 'Leave'}</small></button>
           </div>
         </nav>}
