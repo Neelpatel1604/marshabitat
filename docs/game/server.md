@@ -82,23 +82,23 @@ Messages sent out are free, and Workers has no charge for data sent. For billing
 
 ### One game: 40 minutes, 4 players
 
-Commands and pointing are our guess: 200 commands each, and a quarter of the time spent pointing. The rest follows from the code.
+Commands and pointing are our guess: 200 commands and 20 points each. Pointing is one press of a button, not a stream. The rest follows from the code.
 
 | | Count | How |
 |---|---|---|
 | States sent for ticks | 19,200 | 2,400 s × 2 × 4 players |
 | States sent for commands | 3,200 | 800 commands × 4 players |
-| Pointing and pongs sent | about 58,600 | 19,200 points × 3 others, and 960 pongs |
-| **Messages out** | **about 81,000** | free |
+| Pointing and pongs sent | about 1,400 | 160 messages × 3 others, and 960 pongs |
+| **Messages out** | **about 24,000** | free |
 | Pings in | 960 | one every 10 s from each player |
 | Commands in | 800 | guess |
-| Pointing in | 19,200 | guess: 8 a second, a quarter of the time |
-| **Messages in** | **about 21,000** | billed as about 1,050 requests |
+| Pointing in | 160 | guess: 20 points each, and one message to take each away |
+| **Messages in** | **about 1,900** | billed as about 100 requests |
 | Time awake | 307 GB-s | 2,400 s × 128 MB, as Cloudflare counts it |
 | Rows written | about 500 | one save every 5 s |
 
 - **Free plan:** time awake allows about 42 games a day (13,000 ÷ 307).
-- **Not certain:** Cloudflare's page doesn't say if 20 messages also count as one for the free daily limit. If each counts in full, it is only about 4 games a day, nearly all of it from pointing. Look at the usage page in the Cloudflare dashboard after the first real games. Pointing less often is the easy fix.
+- **Not certain:** Cloudflare's page doesn't say if 20 messages also count as one for the free daily limit. If each counts in full, it is still about 50 games a day, so time awake stays the limit. Look at the usage page in the Cloudflare dashboard after the first real games.
 - **Over a free limit:** rooms may stop working until 00:00 UTC. Nothing is charged. Saved bases and tiles share the Workers limit of 100,000 requests a day, but a game only adds a handful of those.
 - **Paid plan:** the $5 includes about 1,300 games a month by time awake. After that a game costs about $0.004.
 
