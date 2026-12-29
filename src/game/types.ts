@@ -41,7 +41,7 @@ export interface GameEvent { id: string; kind: EventKind; /** The day it began a
 export interface Manifest { kinds: Partial<Record<Kind, number>>; stores: Partial<Record<Resource, number>>; crew: number }
 export interface GameShip { id: string; /** 0, 1 or 2. */ window: number; lands: number; landed: boolean; manifest: Manifest; /** The placed Starship, once down. */ item: string | null }
 
-export interface Crew { /** People on Mars. */ there: number; lost: number; /** 0 to 1: falls when something they need runs out. */ health: number; /** mSv taken by each person so far. */ dose: number }
+export interface Crew { /** People on Mars. */ there: number; lost: number; /** 0 to 1: falls when something they need runs out. */ health: number; /** mSv taken by each person so far. */ dose: number; /** Days that an emergency reserve has been in use, and calm days since. */ low?: Partial<Record<'oxygen' | 'water' | 'food' | 'heat', { used: number; calm: number }>> }
 
 export interface LogLine { id: number; day: number; tone: 'info' | 'good' | 'warn' | 'bad'; text: string; /** Player id, when somebody did it. */ by?: string }
 
@@ -115,9 +115,12 @@ export interface Rule { step?: (s: GameState, t: Tick) => void; commands?: Handl
 /** One thing that has to be true before people may fly, or to win. */
 export interface Goal { id: string; text: string; ok: boolean; /** 0 to 1. */ part: number; fix?: string }
 
+/** What changed since the last message. whole replaces a value. In lists, set holds new and changed things, and ids is the new order, left out when it is the same. */
+export interface Part { whole?: Partial<GameState>; lists?: Partial<Record<keyof GameState, { ids?: (string | number)[]; set?: { id: string | number }[] }>> }
+
 /** Between browser and server, as JSON text. */
 export type ToServer = { t: 'hello'; /** Kept by the browser to come back as the same player. */ key: string; name: string } | { t: 'do'; n: number; c: Command } | { t: 'point'; at: Spot | null } | { t: 'ping'; at: number }
-export type ToClient = { t: 'welcome'; you: string; state: GameState } | { t: 'state'; state: GameState } | { t: 'no'; n: number; why: string } | { t: 'point'; who: string; at: Spot | null } | { t: 'pong'; at: number } | { t: 'bye'; why: 'full' | 'gone' | 'busy' | 'old' }
+export type ToClient = { t: 'welcome'; you: string; state: GameState } | { t: 'state'; state: GameState } | { t: 'part'; part: Part } | { t: 'no'; n: number; why: string } | { t: 'point'; who: string; at: Spot | null } | { t: 'pong'; at: number } | { t: 'bye'; why: 'full' | 'gone' | 'busy' | 'old' }
 
 /** Checked numbers for one kind of object. */
 export interface Spec {
