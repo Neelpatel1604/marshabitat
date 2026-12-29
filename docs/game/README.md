@@ -10,10 +10,14 @@
 
 A game takes about 40 minutes at speed 1.
 
+Difficulty, measured with a scripted player over 12 games each: with repairs and an order it always wins, without repairs it lost 11 of 12, and without an order it always loses. `src/game/engine.test.ts` plays whole games.
+
+To check two players in a browser: start `npm run dev` and the local server from [server.md](server.md), then run `node scripts/rooms.mjs` and `node scripts/game.mjs`.
+
 ## How it fits together
 
 - `src/game/types.ts` is the contract. **Only the lead changes it.**
-- The server (`cloudflare/room.ts`, a Durable Object) owns the state. It runs `apply` and `tick` from `src/game/engine.ts` and sends the state to everybody. Browsers only send commands.
+- The server (`cloudflare/room.ts`, a Durable Object) owns the state. It runs `apply` and `tick` from `src/game/engine.ts` and sends everybody what changed (`net/patch.ts`). Browsers only send commands.
 - Playing alone uses the same engine inside the browser.
 - Each file in `src/game/rules/` exports a `Rule`. A tick runs them in this order: economy, shipping, work, events, crew.
 - Rules are plain TypeScript: no browser, no `Date`, no `Math.random` (use `t.random`), so the server and every test give the same result.

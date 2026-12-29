@@ -1,6 +1,16 @@
 # Pending: start here next time
 
-Updated on 27 December 2026. The app is online and works. The phone needs no more work: the user took it off the list.
+Updated on 29 December 2026. The app is online and works. The phone needs no more work: the user took it off the list.
+
+## The game, next steps
+
+The game for 2 to 4 friends works: [docs/game](../game/README.md). Still to do, in this order:
+
+1. Correct the 3D models in Blender. Lists with sizes: [movers](../game/accuracy-movers.md), [supplies](../game/accuracy-supplies.md), [landing](../game/accuracy-landing.md), [buildings](../game/accuracy-buildings.md).
+2. Decide on the planner's numbers those lists question: 1,600 t of fuel for a newer Starship, tank size and cooling, rover, storage and habitat mass.
+3. Play it with friends and adjust the pace: after day 300 there may be too little to do until the order closes.
+4. Count repairs for the last screen, and show names at friends' pointers.
+5. Teams against each other.
 
 ## Small faults, none urgent
 

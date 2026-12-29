@@ -12,6 +12,7 @@ Plan a Mars base in your browser, on the real planet. The ground is made from sp
 - **Land a Starship first,** anywhere on Mars. Choose its launch year, its crew and how many tonnes it carries.
 - **Build a base** from that cargo, in any order: habitats, solar panels, ice wells, robots and more, all at real size. Drag things to move them, and join them with roads, cables and pipes.
 - **Check that it works.** See if there is enough water, air, food and power, and whether it is safe to send people. Robots go first.
+- **Play with friends.** Make a room, send the link, and build one base together, live. Robots land first. Get power, water and food going, then keep four people alive to win. You can also play alone.
 - **Watch it grow.** Send as many Starships as you like, over the next 1,000 years, and press **Play** (beta) to watch it like a film: Starships land, a lift brings robots and cargo down, trucks drive to the base, and robots build it. The example follows SpaceX's plan from May 2025, moved one launch window later.
 - **Keep your bases.** Save several in your browser, open, rename or delete them, or save one online and share its link. No login. See [what is stored](docs/bases.md).
 
