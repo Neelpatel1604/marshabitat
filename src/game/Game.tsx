@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { maxTilt, OrbitView } from '../mars/camera'
 import { openSources, type Sources } from '../mars/sources'
 import { PLACES } from '../places'
-import { CATALOG } from '../plan/catalog'
+import { CATALOG, type Kind } from '../plan/catalog'
 import { check, type Warning } from '../plan/checks'
 import { LINK_KINDS, LINKS, type Spot } from '../plan/links'
 import { checkLink } from '../plan/route'
@@ -28,6 +28,8 @@ import './game.css'
 const HOME = PLACES[0].view
 const site = { lon: HOME.lon, lat: HOME.lat }
 const nothing = () => {}
+/** Said before placing, so that nobody has to be refused first. The distances come from plan/checks. */
+const FAR: Partial<Record<Kind, string>> = { reactor: 'Keep it 1 km from where people live.', pad: 'Keep it 1 km from every building, as landings blast the ground.' }
 
 /** The moving parts of the game, for the map. */
 function liveMap(): Live {
@@ -51,7 +53,7 @@ function liveMap(): Live {
 export function Game() {
   const orbit = useMemo(() => { const o = new OrbitView(); o.view = { ...HOME, range: 2600, tilt: 58, heading: 0 }; return o }, [])
   const [src, setSrc] = useState<Sources | null>(null), [error, setError] = useState(''), [read, setRead] = useState<Reading | null>(null)
-  const [panel, setPanel] = useState<'cargo' | 'robots' | null>(null), [seen, setSeen] = useState(false), [noModels, setNoModels] = useState(false)
+  const [panel, setPanel] = useState<'cargo' | 'robots' | null>(null), [opening, setOpening] = useState<(() => void) | null>(null), [seen, setSeen] = useState(false), [noModels, setNoModels] = useState(false)
   const phase = useGame((g) => g.state?.phase ?? 'lobby'), at = useGame((g) => g.state?.site), code = useGame((g) => g.state?.code)
   const sending = useSending((s) => s.unit), { items, links, tool, note, pick, undo, finish } = usePlan(), close = useMode((m) => m.close)
   const ground = useGround(src, items), steep = useRoads(src, links, items), frame = useRef<((f: Frame) => void) | null>(null)
@@ -63,10 +65,25 @@ export function Game() {
     const s = src && (await siteOf(src).under({ kind, ...spot }))
     return s ? s.slope : undefined
   }), [src])
+  // Opening a panel puts down what was in the hand.
+  useEffect(() => { if (panel) usePlan.getState().pick(null) }, [panel])
   useEffect(() => { setSeen(false); setPanel(null) }, [code, phase])
   const fly = useCallback((to: Spot, range = 260) => orbit.flyTo({ ...orbit.view, lon: to.lon, lat: to.lat, range, tilt: 62 }, 1800), [orbit])
   const lon = at?.lon, lat = at?.lat
-  useEffect(() => { if (lon !== undefined && lat !== undefined) orbit.flyTo({ ...orbit.view, lon, lat, range: 1500, tilt: 55 }, 2500) }, [orbit, lon, lat, code])
+  useEffect(() => {
+    if (lon === undefined || lat === undefined) return
+    const base = () => orbit.flyTo({ ...orbit.view, lon, lat, range: 480, tilt: 55, heading: 0 }, 3500)
+    const s = useGame.getState().state, ship = s?.phase === 'playing' && s.day < 10 ? s.items.find((p) => p.kind === 'starship') : null
+    if (!ship) { base(); return }
+    // A new game opens with the first Starship coming down. Then the view moves to where the base goes, unless the player already looks around.
+    orbit.flyTo({ ...orbit.view, lon: ship.lon, lat: ship.lat, range: 420, tilt: 74, heading: 250 }, 0)
+    const end = (go: boolean) => { clearTimeout(then); setOpening(null); orbit.onUser = was; if (go) base() }
+    const then = setTimeout(() => end(true), 9000), was = orbit.onUser
+    orbit.onUser = () => { end(false); was() }
+    // The panels stay away while it lands.
+    setOpening(() => () => end(true))
+    return () => { clearTimeout(then); setOpening(null); orbit.onUser = was }
+  }, [orbit, lon, lat, code, phase])
 
   // A unit that waits for a place takes the next tap on the ground.
   useEffect(() => {
@@ -95,14 +112,20 @@ export function Game() {
   /** Leaving gives up the seat, so it takes a second tap. */
   const [sure, setSure] = useState(false)
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t) }, [sure])
+  const choose = (kind: Kind) => {
+    pickKind(kind)
+    // Far enough out to see where 1 km ends.
+    if (FAR[kind] && at && orbit.view.range < 3000) orbit.flyTo({ ...orbit.view, lon: at.lon, lat: at.lat, range: 3400, tilt: 30 }, 1400)
+  }
   const leave = () => { leaveRoom(); close() }
-  const drawing = tool && 'draw' in tool ? tool : null, playing = phase === 'playing', over = phase === 'won' || phase === 'lost'
+  const drawing = tool && 'draw' in tool ? tool : null, playing = phase === 'playing' && !opening, over = phase === 'won' || phase === 'lost'
   const tilted = read ? Math.min(read.tilt, maxTilt(read.range)) > 20 : false
   /** Friends see where this player points. */
-  const show = () => { if (read) point({ lon: read.lon, lat: read.lat }) }
+  const unpoint = useRef(0)
+  const show = () => { if (!read) return; point({ lon: read.lon, lat: read.lat }); clearTimeout(unpoint.current); unpoint.current = window.setTimeout(() => point(null), 8000) }
 
   return (
-    <main className={`game ${phase}`}>
+    <main className={tool || sending ? 'game holding' : 'game'} data-phase={phase}>
       <div className="stage">
         {map}
         {!read?.ready && <div className="notice" role="status">{error ? <>The Mars map couldn’t load. Check your connection, then <button onClick={() => location.reload()}>reload</button></> : 'Loading Mars…'}</div>}
@@ -111,15 +134,16 @@ export function Game() {
           <div><button onClick={() => orbit.zoomBy(0.45)} aria-label="Zoom in"><b>+</b></button><button onClick={() => orbit.zoomBy(2.2)} aria-label="Zoom out"><b>−</b></button></div>
           <div>
             <button onClick={() => orbit.flyTo({ ...orbit.view, tilt: tilted ? 0 : 62 }, 700)} aria-label={tilted ? 'Look straight down' : 'Tilt the view'}><b>{tilted ? '2D' : '3D'}</b></button>
-            <button onClick={() => at && fly(at, 1500)} aria-label="Back to the base"><small>Base</small></button>
+            <button onClick={() => at && fly(at, 480)} aria-label="Back to the base"><small>Base</small></button>
             <button onClick={show} aria-label="Show friends where you are looking"><small>Point</small></button>
             <button onClick={() => (sure ? leave() : setSure(true))} aria-label={sure ? 'Tap again to leave the game for good' : 'Leave the game'}><small>{sure ? 'Sure?' : 'Leave'}</small></button>
           </div>
         </nav>}
-        {playing && !panel && <Hud onPick={pickKind} onFly={(s) => fly(s)} onOpen={setPanel} />}
-        {playing && !panel && !tool && !sending && <div className="joins" role="group" aria-label="Connect">{LINK_KINDS.map((k) => <button key={k} onClick={() => drawKind(k)}>{LINKS[k].name}</button>)}</div>}
+        {opening && <div className="hold" role="status"><p>The first Starship is landing with your robots and cargo.</p><button onClick={opening}>Skip</button></div>}
+        {playing && !panel && <Hud onPick={choose} onFly={(s) => fly(s)} onOpen={setPanel} />}
+        {playing && !panel && !tool && !sending && <div className="joins" role="group" aria-label="Connect"><b>Connect</b>{LINK_KINDS.map((k) => <button key={k} onClick={() => drawKind(k)}>{LINKS[k].name}</button>)}</div>}
         {playing && (tool || sending) && <div className="hold" role="status">
-          <p>{sending ? 'Tap the ground where it should go.' : drawing ? (drawing.from || drawing.pts.length ? 'Tap the next building, or the ground for a bend.' : `${LINKS[drawing.draw].name}: tap where it starts.`) : tool && 'place' in tool ? `Tap the ground to place the ${CATALOG[tool.place].name.toLowerCase()}.` : 'Tap where it should go.'}</p>
+          <p>{sending ? 'Tap the ground where it should go.' : drawing ? (drawing.from || drawing.pts.length ? 'Tap the next building, or the ground for a bend.' : `${LINKS[drawing.draw].name}: tap where it starts.`) : tool && 'place' in tool ? `Tap the ground to place the ${CATALOG[tool.place].name.toLowerCase()}. ${FAR[tool.place] ?? ''}` : 'Tap where it should go.'}</p>
           {note && <p className="bad" role="alert">{note}</p>}
           {drawing && (drawing.from || drawing.pts.length > 0) && <button onClick={undo}>Undo</button>}
           {drawing?.draw === 'road' && drawing.pts.length + Number(!!drawing.from) > 1 && <button onClick={finish}>End here</button>}
@@ -128,7 +152,7 @@ export function Game() {
         {playing && panel === 'cargo' && <Cargo onClose={() => setPanel(null)} />}
         {playing && panel === 'robots' && <Robots onClose={() => setPanel(null)} onFly={(s: Spot) => { setPanel(null); fly(s) }} />}
         {playing && !panel && <Guide />}
-        {!playing && !over && <Lobby site={site} onClose={leave} />}
+        {phase === 'lobby' && <Lobby site={site} onClose={leave} />}
         {over && !seen && <Ending onClose={() => setSeen(true)} />}
       </div>
     </main>

@@ -123,7 +123,7 @@
   .hud-tabs [aria-expanded=true] b { color: var(--rust); }
 }
 @media (max-width: 700px) {
-  .hud { --hud-low: calc(106px + env(safe-area-inset-bottom)); gap: 6px; }
+  .hud { --hud-low: calc(64px + env(safe-area-inset-bottom)); gap: 6px; }
   .hud-top { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .hud-clock { padding: 3px 4px 5px 10px; gap: 0 4px; }
   .hud-clock > b { font-size: 16px; }

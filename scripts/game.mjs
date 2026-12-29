@@ -33,8 +33,36 @@ check('both are in the lobby', (await says(a, /Bo/)) && (await says(b, /Ann/)), 
 await b.bringToFront(); await press(b, 'Ready').catch((e) => check('there is a Ready button', false, e.message)); await wait(500)
 await a.bringToFront(); await press(a, 'Start'); await a.waitForFunction(() => window.marsGame.getState().state.phase === 'playing', { timeout: 8000 })
 check('the game starts for both', (await b.waitForFunction(() => window.marsGame.getState().state.phase === 'playing', { timeout: 8000 }).then(() => true, () => false)))
-await wait(6000); await shot(a, 'play'); await shot(b, 'phone-play')
-console.log(await text(a)); console.log('PHONE', await text(b))
+await wait(4200); await shot(a, 'landing'); await wait(9000); await shot(a, 'play'); await shot(b, 'phone-play')
+
+/** Taps the ground a number of metres east and north of the middle. */
+const tap = async (page, e, n) => {
+  await page.bringToFront()
+  await page.waitForFunction(() => window.mars.idle, { timeout: 20000 }).catch(() => {})
+  const { site } = await game(page), [x, y] = await page.evaluate((lo, la) => window.mars.at(lo, la), site.lon + e / 59274 / Math.cos((site.lat * Math.PI) / 180), site.lat + n / 59274)
+  await page.mouse.click(x, y); await wait(700)
+}
+const has = async (page, f) => { for (let i = 0; i < 25; i++) { if (f(await game(page))) return true; await wait(200) } return false }
+await press(a, 'Place: Habitat, 1 unpacked'); await wait(300); await tap(a, 0, 0)
+check('Ann places the habitat, and Bo sees it', await has(b, (s) => s.items.some((p) => p.kind === 'habitat')), await text(a))
+await b.bringToFront(); await press(b, 'Place: Ice well, 1 unpacked').catch(async () => { await b.evaluate(() => [...document.querySelectorAll('[role=tab], button')].find((e) => /^Place\s*\d/.test(e.textContent)).click()) }); await wait(300); await shot(b, 'phone-stock'); await press(b, 'Place: Ice well, 1 unpacked').catch((e) => check('Bo finds the well', false, e.message)); await wait(300); await tap(b, 60, -60)
+check('Bo places the well, and Ann sees it', await has(a, (s) => s.items.some((p) => p.kind === 'well')), await text(b)); await shot(a, 'placed')
+const spot = (page, kind) => page.evaluate((k) => { const s = window.marsGame.getState().state, p = s.items.find((o) => o.kind === k); return p ? [((p.lon - s.site.lon) * Math.cos((s.site.lat * Math.PI) / 180)) * 59274, (p.lat - s.site.lat) * 59274] : [0, 0] }, kind)
+await a.bringToFront(); await press(a, 'Water pipe'); await wait(300); await tap(a, ...(await spot(a, 'well'))); await shot(a, 'pipe'); await tap(a, ...(await spot(a, 'habitat')))
+check('a pipe joins them', await has(b, (s) => s.links.some((l) => l.kind === 'water')), await text(a))
+await press(a, '4×'); await wait(9000)
+check('robots build it', await has(b, (s) => s.items.some((p) => p.kind === 'habitat' && p.built > 0)), JSON.stringify((await game(b)).tasks)); await shot(a, 'building')
+await press(a, 'Order cargo'); await wait(600); await shot(a, 'cargo')
+await b.bringToFront(); await press(b, 'Work').catch(() => {}); await wait(400); await shot(b, 'phone-work')
 const s = await game(b); check('time passes and cargo is there', s.day > 1 && s.items.length > 5, JSON.stringify(s).slice(0, 300))
+// Alone, close to the end: the last day brings the last screen.
+const c = await open('laptop', url); await c.waitForFunction(() => window.mars?.idle, { timeout: 60000 })
+await press(c, 'Play with friends'); await c.waitForSelector('input'); await c.type('input', 'Cy'); await press(c, 'Play alone')
+check('one person can play alone', await has(c, (s) => s?.phase === 'playing')); await wait(5600)
+await c.goto('about:blank'); await c.goto(url)
+await c.evaluate(() => { const s = JSON.parse(localStorage.getItem('mars-game-alone')); s.day = 1557; s.crew.there = 4; s.stores.food = s.stores.water = s.stores.oxygen = 5000; localStorage.setItem('mars-game-alone', JSON.stringify(s)) })
+await c.waitForFunction(() => window.mars?.idle, { timeout: 60000 }); await press(c, 'Play with friends'); await c.waitForSelector('input'); await press(c, 'Play alone')
+check('the game can be won', await has(c, (s) => s?.phase === 'won') || await has(c, (s) => s?.phase === 'won'), JSON.stringify((await game(c)))?.slice(0, 400)); await wait(500); await shot(c, 'won')
+check('your own plan is untouched', await c.evaluate(() => !JSON.parse(localStorage.getItem('mars-plan') ?? '{"items":[]}').items.length))
 check('no errors', !errors.length, errors.slice(0, 5).join('\n'))
 console.log(bad ? `${bad} failed` : 'all passed'); await browser.close(); process.exit(bad ? 1 : 0)
