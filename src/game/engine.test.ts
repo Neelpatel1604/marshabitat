@@ -48,6 +48,11 @@ it('can be won by building the starter kit, ordering supplies and keeping up rep
     expect([s.phase, s.ending, s.crew.there], `seed ${seed}`).toEqual(['won', s.ending, CREW])
   }
 }, 60000)
+it('refuses ground steeper than the limits the planner uses', () => {
+  const s = tick(ask(begun(1), { type: 'start' }), 0.5), put = (kind: Kind, slope: number) => apply(s, 'a', { type: 'place', kind, ...at(0, 0), heading: 0, slope }).why
+  expect(put('habitat', 14.9)).toBeUndefined(); expect(put('habitat', 15.1)).toContain('Too steep')
+  expect(put('pad', 4.9)).toBeUndefined(); expect(put('pad', 5.1)).toContain('Too steep')
+})
 it('is lost when nobody does anything', () => {
   const s = run(ask(begun(1), { type: 'start' }), 2000)
   expect(s.phase).toBe('lost'); expect(s.day).toBeLessThan(900)

@@ -106,7 +106,7 @@ const commands: Rule['commands'] = {
     // A pad is made from Mars soil, so it needs nothing from a ship.
     const have = s.stock[c.kind] ?? 0, { slope, mobile, name } = CATALOG[c.kind]
     if (have < 1 && c.kind !== 'pad') return `You have no ${name.toLowerCase()} to place. Order one for the next ships.`
-    if (slope && Number.isFinite(c.slope) && c.slope! > slope.over) return `Too steep: about ${c.slope!.toFixed(1)}°. ${slope.why}`
+    if (slope && Number.isFinite(c.slope) && c.slope! > slope.limit) return `Too steep: about ${c.slope!.toFixed(1)}°. ${slope.why}`
     const p: GameItem = {
       id: nextId(s, c.kind), kind: c.kind, n: numbered(s.items, c.kind),
       ...tidy({ lon: wrapLon(c.lon), lat: c.lat }), heading: turn(c.heading), built: mobile ? 1 : 0, health: 1, ...(c.kind === 'solar' && { dust: 0 }),
