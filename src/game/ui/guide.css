@@ -1,0 +1,32 @@
+/* The first steps of a game: a strip in the middle, under the top bar. --guide-top is where that bar ends. */
+.guide, .guide-open { position: absolute; z-index: 2; top: var(--guide-top, 76px); left: 50%; transform: translateX(-50%); background: var(--ground); box-shadow: 0 4px 18px #0009; pointer-events: auto; }
+.guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; width: 400px; max-width: calc(100% - 24px); padding: 10px 8px 12px 12px; border-radius: 16px; }
+.guide i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: var(--rust); color: #fff; }
+.guide small { display: block; font-size: 14px; line-height: 1.3; color: var(--soft); }
+.guide h2 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.25; }
+.guide p { margin: 2px 0 0; font-size: 15px; line-height: 1.35; }
+.guide-acts { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; }
+.guide-acts button { border-radius: 10px; background: none; }
+.guide-acts .x { display: grid; place-items: center; width: 44px; }
+.guide-acts .x:hover { background: #ffffff1c; }
+.guide-acts .ok { padding: 0 12px; background: var(--rust); font-weight: 700; white-space: nowrap; }
+.guide-acts .ok:hover { background: #bd5534; }
+.guide-dots { grid-column: 1 / -1; display: flex; gap: 5px; margin: 10px 4px 0 0; }
+.guide-dots span { flex: 1; height: 4px; border-radius: 2px; background: #ffffff26; }
+.guide-dots .on { background: var(--amber); }
+.guide-dots .now { background: var(--soft); }
+.guide-open { padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 700; }
+.guide-open:hover { background: #33211a; }
+/* Phones: a thin strip that leaves the buttons at the right side free. */
+@media (max-width: 700px) {
+  .guide, .guide-open { left: 12px; transform: none; }
+  .guide { width: auto; max-width: calc(100% - 84px); padding: 6px 4px 8px 12px; border-radius: 14px; }
+  .guide i { display: none; }
+  .guide { grid-template-columns: minmax(0, 1fr) auto; }
+  .guide small { font-size: 13px; }
+  .guide h2 { font-size: 16px; }
+  .guide p { font-size: 14px; }
+  .guide-dots { margin-top: 6px; }
+}
+/* A phone on its side has no height to spare. */
+@media (max-height: 480px) { .guide p, .guide-dots { display: none; } }

@@ -1,0 +1,81 @@
+/* The lobby and the end screen. Colours and the font come from app.css. */
+.lobby { width: min(560px, 100% - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 20px 22px; border: 0; border-radius: 16px; background: var(--ground); color: var(--ink); box-shadow: 0 6px 28px #000a; overflow: auto; overscroll-behavior: contain; }
+.lobby::backdrop { background: #000a; }
+.lobby-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lobby h2 { outline: none; }
+.lobby h3 { margin: 18px 0 8px; font-size: 17px; line-height: 1.2; }
+.lobby p { margin: 8px 0; overflow-wrap: anywhere; }
+.lobby ul { margin: 0; padding: 0; list-style: none; }
+.lobby .x { width: 44px; margin: -6px -10px -6px 0; border-radius: 10px; }
+.lobby button:not(.x) { padding: 0 16px; border-radius: 10px; background: #ffffff1c; font-weight: 600; }
+.lobby button:hover:enabled { background: #ffffff30; }
+.lobby button:disabled { opacity: .5; cursor: default; }
+.lobby button.lobby-main { min-height: 48px; background: var(--rust); font-weight: 700; }
+.lobby button.lobby-main:hover:enabled { background: #bd5534; }
+.lobby .lobby-what { margin: 10px 0 16px; color: var(--soft); }
+.lobby-soft, .lobby small { color: var(--soft); font-size: 14px; }
+.lobby .lobby-soft { margin: 0 0 8px; }
+.lobby .lobby-soft:empty { display: none; }
+.lobby .lobby-bad { padding: 8px 12px; border-radius: 9px; background: #f2b54a24; color: var(--amber); }
+.lobby-field { display: block; flex: 1; font-size: 14px; color: var(--soft); }
+.lobby-field input { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; border: 1px solid #ffffff40; border-radius: 10px; background: #ffffff12; color: var(--ink); font: inherit; font-size: 16px; }
+.lobby-field input::placeholder { color: var(--soft); }
+.lobby-field input[aria-invalid=true] { border-color: var(--amber); }
+.lobby form .lobby-main { width: 100%; margin-top: 10px; }
+.lobby .lobby-join { display: flex; align-items: end; gap: 8px; margin: 16px 0; padding-top: 14px; border-top: 1px solid #ffffff24; }
+.lobby-join button { min-height: 46px; }
+.lobby-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lobby-row .lobby-main { flex: 1; }
+
+.lobby-invite { display: flex; flex-wrap: wrap; align-items: end; gap: 0 8px; margin-top: 12px; padding: 10px 14px 14px; border-radius: 12px; background: #ffffff0f; }
+.lobby-invite p { flex-basis: 100%; }
+.lobby .lobby-invite .lobby-soft { margin: 8px 0 0; }
+.lobby-invite p strong { display: block; font-size: 38px; font-weight: 800; line-height: 1.15; letter-spacing: .12em; color: var(--amber); }
+.lobby-invite .lobby-field { flex: 1 1 150px; }
+.lobby-invite button { min-height: 46px; }
+
+/* The same as SEATS in view/GameView.ts, which colours the pointers on the map. */
+.lobby [data-seat='0'] { --seat: #4fc3f7; }
+.lobby [data-seat='1'] { --seat: #ffd54f; }
+.lobby [data-seat='2'] { --seat: #81c784; }
+.lobby [data-seat='3'] { --seat: #f48fb1; }
+.lobby-seats, .lobby-jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lobby-seats li { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 12px 6px 8px; border-radius: 12px; background: #ffffff14; }
+.lobby-seats span { flex: 1; line-height: 1.25; overflow-wrap: anywhere; }
+.lobby :is(b, small) { display: block; }
+.lobby i { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--seat); color: var(--ground); font-style: normal; font-weight: 800; }
+.lobby-seats em { flex: none; font-size: 14px; font-style: normal; color: var(--soft); }
+.lobby-seats em.ok { color: var(--sky); }
+.lobby-seats .free { background: none; box-shadow: inset 0 0 0 1px #ffffff2e; color: var(--soft); }
+.lobby-seats .free i { background: none; box-shadow: inset 0 0 0 2px var(--seat); opacity: .6; }
+.lobby .lobby-jobs button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; text-align: left; line-height: 1.25; }
+.lobby-jobs .icon { color: var(--amber); }
+.lobby-jobs small { font-weight: 500; }
+.lobby .lobby-jobs [aria-pressed=true], .lobby .lobby-jobs [aria-pressed=true]:hover:enabled { background: var(--ink); color: var(--ground); }
+.lobby-jobs [aria-pressed=true] .icon { color: var(--rust); }
+.lobby-jobs [aria-pressed=true] small { color: #5d4334; }
+/* Start stays in sight while the rest scrolls. */
+.lobby-go { position: sticky; bottom: -20px; margin: 14px -22px -20px; padding: 6px 22px 18px; background: var(--ground); border-top: 1px solid #ffffff24; }
+.lobby-go .lobby-row { margin-top: 0; }
+
+.lobby .ending-why { font-size: 18px; }
+.lobby .ending-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 14px 0 0; }
+.ending-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 10px 12px; border-radius: 12px; background: #ffffff14; }
+.ending-facts dt { font-size: 14px; font-weight: 500; color: var(--soft); }
+.lobby .ending-facts dd { margin: 0; color: var(--ink); font-size: 26px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ending-who > li { display: flex; gap: 10px; }
+.ending-who > li + li { margin-top: 12px; }
+.ending-who div { flex: 1; overflow-wrap: anywhere; }
+.lobby .ending-who ul { color: var(--soft); font-size: 15px; }
+
+@media (max-width: 520px) {
+  .lobby { padding: 16px; }
+  .lobby-seats, .lobby-jobs { grid-template-columns: 1fr; }
+  .lobby-go { bottom: -16px; margin: 14px -16px -16px; padding: 4px 16px 14px; }
+}
+/* On low windows the whole page scrolls, as a bar would cover too much. */
+@media (max-height: 520px) { .lobby-go { position: static; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lobby[open] { animation: lobby-in .2s ease-out; }
+  @keyframes lobby-in { from { opacity: 0; translate: 0 10px; } }
+}
