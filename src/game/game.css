@@ -1,0 +1,8 @@
+/* The game's page. Each screen brings its own styles. */
+main.game { grid-template-rows: minmax(0, 1fr); }
+.game .tools { z-index: 2; }
+.game .joins, .game .hold { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.game .hold { padding: 10px 14px; border-radius: 14px; background: var(--ground); box-shadow: 0 6px 28px #000a; max-width: calc(100% - 24px); }
+.game .hold p { margin: 0; }
+.game :is(.joins, .hold) button { min-height: 44px; }
+.game .hold .bad { flex-basis: 100%; }

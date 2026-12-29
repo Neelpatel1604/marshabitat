@@ -6,7 +6,7 @@ import type { IceMap } from '../mars/ice'
 import { localFrame, overlaps, lonLatToTile, RADIUS, toXYZ } from '../mars/geo'
 import { PathView } from '../missions/PathView'
 import { useMissions } from '../missions/store'
-import { skyAt, type Light } from '../mars/light'
+import { daylight, skyAt, type Light } from '../mars/light'
 import { Planet, sunFor } from '../mars/planet'
 import type { Sources } from '../mars/sources'
 import { CATALOG, title, type Placed } from '../plan/catalog'
@@ -15,7 +15,7 @@ import { useHand, type Hand } from '../plan/hand'
 import { type Link } from '../plan/links'
 import { LinkView } from '../plan/LinkView'
 import { NEW, PlanView } from '../plan/PlanView'
-import { blend, camAt, clock, posed, sceneOf, usePlay, type Cam } from '../plan/play'
+import { blend, camAt, clock, posed, sceneOf, usePlay, type Cam, type Posed } from '../plan/play'
 import type { Profile } from '../plan/route'
 import { usePlan } from '../plan/store'
 import { siteOf } from '../plan/useGround'
@@ -23,6 +23,16 @@ import type { Frame } from './Markers'
 
 /** Which part of the plan has landed, for the year being looked at. */
 export interface Now { later: Map<string, number>; links: Link[]; building: Set<string>; /** What isn't there yet has no name either. */ quiet?: boolean }
+
+/** A game that runs on the map. It says where things are now, and draws more over them. */
+export interface Live {
+  group: THREE.Group
+  onChange: () => void
+  /** Where everything is now, or null while there is no game yet. */
+  things(now: number): Posed[] | null
+  draw(planet: Planet, eye: [number, number, number], now: number, chosen: string | null, light: number): void
+  dispose(): void
+}
 
 const FOV = 48
 /** Left, top, right and bottom, in pixels on the map. */
@@ -38,10 +48,10 @@ const GRIP = 14
 
 export interface Reading { lon: number; lat: number; height: number; slope: number; level: number; range: number; heading: number; tilt: number; busy: boolean; ready: boolean; failed: number }
 
-interface Props { /** Double-clicking an object or its name. */ onNear?: (p: Placed) => void; src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; /** Told where things are on every frame, for the markers. */ onFrame: RefObject<((f: Frame) => void) | null>; children: ReactNode }
+interface Props { game?: Live; /** Double-clicking an object or its name. */ onNear?: (p: Placed) => void; src: Sources; orbit: OrbitView; onRead: (r: Reading) => void; ground: GroundOf; warnings: Map<string, Warning[]>; onModelError: () => void; steep: (l: Link) => Profile | null | undefined; ice: { map: IceMap; depth: number } | null; now: Now; /** A chosen time of day at a place, or null for the usual light. */ light: { at: Light; lon: number; lat: number; haze: number } | null; onStop: (i: number) => void; /** Told where things are on every frame, for the markers. */ onFrame: RefObject<((f: Frame) => void) | null>; children?: ReactNode }
 type Boxes = { pins: React.RefObject<HTMLDivElement | null>; marks: React.RefObject<HTMLDivElement | null> }
 
-function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks }: Omit<Props, 'children'> & Boxes) {
+function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, light, now: { later, links }, onStop, onFrame, pins, marks, game }: Omit<Props, 'children'> & Boxes) {
   const { camera, gl, scene, size, invalidate } = useThree()
   const items = usePlan((s) => s.items), selected = usePlan((s) => s.selected), tool = usePlan((s) => s.tool), hand = useHand((s) => s.hand)
   const hidden = useMemo(() => new Set(later.keys()), [later])
@@ -65,6 +75,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
   useEffect(() => {
     planet.onChange = orbit.onChange = plan.onChange = lines.onChange = route.onChange = () => invalidate()
     plan.onError = lines.onError = onModelError
+    if (game) game.onChange = () => invalidate()
     orbit.ground = (lon, lat) => planet.groundAt(lon, lat)?.height ?? null
     orbit.minRange = (lon, lat) => {
       const t = lonLatToTile(lon, lat, 14)
@@ -74,8 +85,8 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     }
     const off = orbit.attach(gl.domElement, FOV)
     invalidate()
-    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose() }
-  }, [planet, plan, lines, route, orbit, gl, invalidate, src, onModelError])
+    return () => { off(); planet.dispose(); plan.dispose(); lines.dispose(); route.dispose(); game?.dispose() }
+  }, [game, planet, plan, lines, route, orbit, gl, invalidate, src, onModelError])
 
   useEffect(() => {
     if (ice) planet.marks.uIce.value = ice.map.texture
@@ -244,10 +255,11 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
     const focus = tool && 'place' in tool ? tool.place : items.find((p) => p.id === chosen)?.kind ?? null
     // The clock may just have moved on to a step that the page has not drawn yet.
     const scene = sceneOf(usePlay.getState()), going = !!show.list && usePlay.getState().running, moment = still && scene ? scene.ms : clock.ms
-    const things = scene ? posed(items, usePlay.getState().list!, usePlay.getState().at, moment) : items, unseen = scene ? new Set(items.filter((p) => !scene.shown.has(p.id)).map((p) => p.id)) : hidden
+    const things = scene ? posed(items, usePlay.getState().list!, usePlay.getState().at, moment) : game?.things(now) ?? items, unseen = scene ? new Set(items.filter((p) => !scene.shown.has(p.id)).map((p) => p.id)) : hidden
     const nearest = plan.update(planet, eye, sun, sky, things, ground, focus, chosen, unseen, held)
     if (scene?.marks.length) plan.ring(planet, eye, scene.marks, Math.min(260, Math.max(45, orbit.view.range / 45)))
     lines.update(planet, eye, sky, orbit.altitude, items, unseen.size || held ? plan.shown.filter((s) => !unseen.has(s.p.id) && s.p.id !== NEW) : plan.shown, scene && moment < scene.linesAt ? older : links, steep, selected, tool && 'draw' in tool ? { kind: tool.draw, from: tool.from, pts: tool.pts } : null)
+    game?.draw(planet, eye, now, selected, sky ? daylight(sky.high) : 1)
     route.update(planet, eye, open ? trip : null, range, size, gl.getPixelRatio())
     // Objects can stand much closer to the camera than the ground below it.
     cam.near = Math.max(0.3, Math.min(alt * (links.length ? 0.06 : 0.12), Math.max(0.5, nearest - 70)))
@@ -353,7 +365,7 @@ function Scene({ onNear, src, orbit, onRead, ground, onModelError, ice, steep, l
       },
     }
   })
-  return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /><primitive object={route.group} /></>
+  return <><primitive object={planet.group} /><primitive object={plan.group} /><primitive object={lines.group} /><primitive object={route.group} />{game && <primitive object={game.group} />}</>
 }
 
 export function MarsView({ children, ...props }: Props) {

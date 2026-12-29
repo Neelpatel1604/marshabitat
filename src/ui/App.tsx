@@ -9,6 +9,7 @@ import { check, metresApart, type Warning } from '../plan/checks'
 import { apart, type Mission } from '../missions/missions'
 import { useMissions } from '../missions/store'
 import { useExplore } from '../explore/store'
+import { useMode } from '../game/mode'
 import type { Item } from '../explore/places'
 import { scenes, sceneOf, usePlay } from '../plan/play'
 import { wavesOf } from '../plan/example'
@@ -294,6 +295,7 @@ export function App() {
       <header>
         <h1>Mars habitat planner</h1>
         <button className="open-explore" ref={opener} onClick={() => openExplore()} disabled={!read?.ready}><i><Icon name="explore" /></i><span>Explore Mars<small>Rovers, landing places and ice</small></span></button>
+        <button className="open-explore open-game" onClick={useMode.getState().open}><i><Icon name="robots" /></i><span>Play with friends<small>Build one base together</small></span></button>
       </header>
 
       {!read?.ready && (
