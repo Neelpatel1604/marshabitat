@@ -104,4 +104,4 @@ Commands and pointing are our guess: 200 commands each, and a quarter of the tim
 
 ### Size
 
-The whole state goes out every time, as the contract has no message for changes only. Numbers are rounded to 7 decimals (6 mm on the ground) to save space. We expect 20 to 40 KB for a big base, which is an estimate and not measured. That would be 100 to 190 MB for each player in a 40 minute game, before any compression. If that is too much on phones, sending only what changed is the next step.
+Everybody gets the whole state when they come in, and after that only what changed (`src/game/net/patch.ts`). Places are rounded to 7 decimals (6 mm on the ground), other numbers to 4. Measured with `scripts/rooms.mjs` on a new, small base: about 2.7 kB a second for each player, or 6 MB in 40 minutes. A big base will need more.
