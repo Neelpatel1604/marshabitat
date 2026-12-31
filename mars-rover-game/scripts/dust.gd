@@ -20,7 +20,7 @@ varying float v_age; varying float v_seed;
 """
 const GRAIN := """
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled, specular_disabled;
+render_mode skip_vertex_transform, cull_disabled, shadows_disabled, specular_disabled;
 """ + COMMON + """
 void vertex() {
 	vec3 p = MODEL_MATRIX[3].xyz, v = INSTANCE_CUSTOM.xyz;
@@ -40,7 +40,7 @@ void fragment() {
 """
 const PUFF := """
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled, specular_disabled, depth_draw_never;
+render_mode skip_vertex_transform, cull_disabled, shadows_disabled, specular_disabled, depth_draw_never;
 """ + COMMON + """
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying float v_strong;
