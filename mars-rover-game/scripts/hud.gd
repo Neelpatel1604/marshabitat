@@ -3,7 +3,7 @@ class_name Hud extends CanvasLayer
 
 const LIMIT := 20.0                     # degrees of slope the rover is made for
 const SHARED := [["Tab", "Choose another machine"], ["E", "Do what the line at the bottom says"], ["C", "Change camera"], ["Mouse", "Look around, wheel to zoom"], ["L", "Lights"], ["[  ]", "Time of day"],
-	["H", "Show or hide this"], ["F11", "Full screen"], ["Esc", "Free the mouse, then quit"]]
+	["M", "Go to the other place"], ["H", "Show or hide this"], ["F11", "Full screen"], ["Esc", "Free the mouse, then quit"]]
 const INK := Color(0.97, 0.94, 0.90)
 const SOFT := Color(0.97, 0.94, 0.90, 0.68)
 const BACK := Color(0.085, 0.06, 0.05, 0.66)
@@ -70,6 +70,10 @@ func _paint() -> void:
 			var n := _wide(w, 19, true)
 			_panel(Rect2(W * 0.5 - n * 0.5 - 18, 66, n + 36, 38), Color(BACK, 0.88) if _s.get("calm", false) else Color(0.42, 0.10, 0.06, 0.88))
 			_text(Vector2(W * 0.5 - n * 0.5, 92), w, 19, INK, true)
+	if _wait != "":
+		_panel(Rect2(W * 0.5 - 220, 300, 440, 92), Color(BACK, 0.9)); var row := 0
+		for part in _wait.split("\n"): _text(Vector2(W * 0.5 - 220, 338 + row * 28), part, 20 - row * 5, INK if row == 0 else SOFT, row == 0, HORIZONTAL_ALIGNMENT_CENTER, 440); row += 1
+	if _s.has("ground"): _source(W)
 	if _help and _menu.is_empty():
 		_keys(W, H)
 	if not _menu.is_empty(): _choose(W, H)
@@ -146,8 +150,19 @@ func _top(W: float) -> void:
 		_panel(Rect2(20, 16, 84, 32))
 		_text(Vector2(32, 38), "H: keys", 15, SOFT)
 
+var _wait := ""
+
+func wait(text: String) -> void: _wait = text; _c.queue_redraw()
+
+## Where the ground under the machine comes from. Yellow is an estimate, green is measured.
+func _source(W: float) -> void:
+	var t: String = _s.ground; var n := maxf(_wide(t, 16, true) + 22, _wide(_s.spot, 13)); n = maxf(n, _wide("V: " + _s.use, 13))
+	_panel(Rect2(W - n - 44, 56, n + 24, 74))
+	_c.draw_circle(Vector2(W - n - 26, 73), 5.5, WARN if _s.guess else GOOD)
+	_text(Vector2(W - n - 12, 79), t, 16, INK, true); _text(Vector2(W - n - 32, 99), _s.spot, 13, SOFT); _text(Vector2(W - n - 32, 119), "V: " + _s.use, 13, SOFT)
+
 func _keys(_W: float, _H: float) -> void:
-	var all: Array = _s.get("keys", []) + SHARED
+	var all: Array = _s.get("keys", []) + SHARED + ([["V", "Compare ground sources"]] if _s.has("ground") else [])
 	var r := Rect2(20, 16, 420, 52 + all.size() * 24)
 	_panel(r, Color(BACK, 0.8))
 	_text(r.position + Vector2(18, 31), _s.get("title", "Controls"), 19, INK, true)
