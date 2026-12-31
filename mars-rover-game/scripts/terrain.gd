@@ -15,10 +15,21 @@ var _chunks: Array[MeshInstance3D] = []
 var _middles := PackedVector3Array()
 var _levels := PackedInt32Array()
 
+## The work area, where the ground can be dug and heaped up. It is exactly one drawn square.
+const SITE := Vector2(128, -512)                  # its north-west corner
+const FINE := 0.25                                # metres between its points
+const LINE := 513
+var dug := PackedFloat32Array()                   # height added to the measured ground, m
+var _soft := PackedFloat32Array()                 # height added and how fresh the soil is, in pairs, for the picture
+var _patch: ImageTexture
+var _stale := false
+var _form: HeightMapShape3D
+
 func _init(collide := true) -> void:
 	info = JSON.parse_string(FileAccess.get_file_as_string("res://ground/ground.json"))
 	size = int(info.size); side = size + 1
 	heights = FileAccess.get_file_as_bytes("res://ground/heights.bin").to_float32_array()
+	dug.resize(LINE * LINE); _soft.resize(LINE * LINE * 2)
 	if collide: _solid()
 
 ## Height in metres at any place, straight lines between the measured points.
@@ -31,7 +42,53 @@ func height(x: float, z: float) -> float:
 	var a := heights[k]; var c := heights[k + side]
 	a += (heights[k + 1] - a) * u
 	c += (heights[k + side + 1] - c) * u
-	return a + (c - a) * v
+	return a + (c - a) * v + _extra(x, z)
+
+func _extra(x: float, z: float) -> float:
+	var u := (x - SITE.x) / FINE; var v := (z - SITE.y) / FINE
+	if u < 0.0 or v < 0.0 or u >= LINE - 1 or v >= LINE - 1: return 0.0
+	var i := int(u); var j := int(v); u -= i; v -= j
+	var k := j * LINE + i
+	return lerpf(lerpf(dug[k], dug[k + 1], u), lerpf(dug[k + LINE], dug[k + LINE + 1], u), v)
+
+## Whether a place can be dug.
+func in_site(x: float, z: float) -> bool:
+	return x > SITE.x + 3 and z > SITE.y + 3 and x < SITE.x + CHUNK - 3 and z < SITE.y + CHUNK - 3
+
+## Adds soil (more than 0) or takes it away, in a smooth round spot. Gives the volume in cubic metres.
+## deepest: how far below the measured ground it may go.
+func change(x: float, z: float, wide: float, by: float, deepest := 2.0) -> float:
+	var sum := 0.0; var n := int(ceil(wide / FINE)); var ci := roundi((x - SITE.x) / FINE); var cj := roundi((z - SITE.y) / FINE)
+	for j in range(maxi(cj - n, 8), mini(cj + n, LINE - 9) + 1):
+		for i in range(maxi(ci - n, 8), mini(ci + n, LINE - 9) + 1):
+			var d := Vector2(SITE.x + i * FINE - x, SITE.y + j * FINE - z).length() / wide
+			if d >= 1.0: continue
+			var k := j * LINE + i; var was := dug[k]
+			dug[k] = maxf(was + by * (1.0 - d * d) * (1.0 - d * d), -deepest)
+			sum += dug[k] - was; _soft[k * 2] = dug[k]; _soft[k * 2 + 1] = minf(_soft[k * 2 + 1] + 0.25, 1.0)
+	if sum != 0.0: _stale = true
+	return absf(sum) * FINE * FINE
+
+## Loose soil slides until no side is steeper than about 35 degrees.
+func settle(x: float, z: float, wide: float) -> void:
+	const MOST := FINE * 0.7
+	var n := int(ceil(wide / FINE)); var ci := roundi((x - SITE.x) / FINE); var cj := roundi((z - SITE.y) / FINE)
+	for j in range(maxi(cj - n, 8), mini(cj + n, LINE - 10) + 1):
+		for i in range(maxi(ci - n, 8), mini(ci + n, LINE - 10) + 1):
+			var k := j * LINE + i
+			for m in [k + 1, k + LINE]:
+				var over := dug[k] - dug[m]
+				if absf(over) > MOST:
+					var move := (absf(over) - MOST) * 0.25 * signf(over)
+					dug[k] -= move; dug[m] += move
+					_soft[k * 2] = dug[k]; _soft[m * 2] = dug[m]; _soft[m * 2 + 1] = minf(_soft[m * 2 + 1] + 0.1, 1.0)
+					_stale = true
+
+## Sends changed ground to the graphics card. Call once a frame.
+func refresh() -> void:
+	if not _stale or _patch == null: return
+	_stale = false
+	_patch.update(Image.create_from_data(LINE, LINE, false, Image.FORMAT_RGF, _soft.to_byte_array()))
 
 ## The way the ground faces, over about the size of a wheel's footprint.
 func normal(x: float, z: float) -> Vector3:
@@ -58,6 +115,9 @@ func draw() -> void:
 	mat.set_shader_parameter("heights", ImageTexture.create_from_image(im))
 	mat.set_shader_parameter("photo", load("res://ground/photo.png"))
 	mat.set_shader_parameter("size", float(size))
+	_patch = ImageTexture.create_from_image(Image.create_from_data(LINE, LINE, false, Image.FORMAT_RGF, _soft.to_byte_array()))
+	mat.set_shader_parameter("patch_map", _patch)
+	mat.set_shader_parameter("site", SITE)
 	for s: int in STEPS: _meshes.append(_grid(s))
 	var n := size / CHUNK
 	for j in n:
@@ -70,19 +130,23 @@ func draw() -> void:
 			var m := MeshInstance3D.new()
 			m.mesh = _meshes[3]; m.material_override = mat
 			m.position = Vector3(i * CHUNK - size * 0.5, 0, j * CHUNK - size * 0.5)
-			m.custom_aabb = AABB(Vector3(0, lo - 6, 0), Vector3(CHUNK, hi - lo + 12, CHUNK))
+			m.custom_aabb = AABB(Vector3(0, lo - 8, 0), Vector3(CHUNK, hi - lo + 20, CHUNK))
 			add_child(m); _chunks.append(m); _levels.append(3)
 			_middles.append(m.position + Vector3(CHUNK * 0.5, (lo + hi) * 0.5, CHUNK * 0.5))
+	_site = int((SITE.y + size * 0.5) / CHUNK) * n + int((SITE.x + size * 0.5) / CHUNK)
+	_meshes.append(_grid(FINE))
 	_far()
 
+var _site := -1
+
 ## A flat grid that the shader lifts to the measured heights, with a hanging edge that hides gaps between steps.
-func _grid(step: int) -> ArrayMesh:
-	var n := CHUNK / step
+func _grid(step: float) -> ArrayMesh:
+	var n := int(CHUNK / step)
 	var v := PackedVector3Array(); var t := PackedInt32Array()
 	for j in range(-1, n + 2):
 		for i in range(-1, n + 2):
 			var edge := i < 0 or j < 0 or i > n or j > n
-			v.append(Vector3(clampi(i, 0, n) * step, -float(step) if edge else 0.0, clampi(j, 0, n) * step))
+			v.append(Vector3(clampi(i, 0, n) * step, -maxf(step, 1.0) if edge else 0.0, clampi(j, 0, n) * step))
 	var w := n + 3
 	for j in n + 2:
 		for i in n + 2:
@@ -140,4 +204,5 @@ func look_from(p: Vector3) -> void:
 		var d := Vector2(maxf(absf(p.x - q.x) - CHUNK * 0.5, 0), maxf(absf(p.z - q.z) - CHUNK * 0.5, 0)).length()
 		var l := 0
 		while l < 3 and d > REACH[l]: l += 1
+		if k == _site and l < 2: l = 4
 		if l != _levels[k]: _levels[k] = l; _chunks[k].mesh = _meshes[l]
