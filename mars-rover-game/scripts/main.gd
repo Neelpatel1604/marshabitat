@@ -34,11 +34,15 @@ func _ready() -> void:
 	sky = MarsSky.new(); add_child(sky)
 	# Name, what it does, and where it stands: x, z and compass heading. The work area is x 128 to 256, z -512 to -384.
 	add("Robot", "Walk, run, jump, carry and throw tool boxes", Robot.new(), 226, -408, 150)
-	add("Crew rover", "Explore, 80 km on one charge", Rover.new(), 232, -420, 150)
+	add("Crew rover", "Explore, 80 km on one charge", Rover.new(), 215, -407, 240)
 	for p in [[223.5, -406.0, 0.3], [222.6, -407.2, 1.1], [228.4, -404.8, 2.0], [220.5, -410.0, 0.7]]: _box(p[0], p[1], p[2])
+	add("Digger", "Dig up soil and fill the truck with it", Digger.new(), 205, -430, 0)
+	add("Truck", "Haul 4 tonnes of soil and tip it out", Truck.new(), 214, -440, 150)
+	add("Scout helicopter", "Fly, look around, lift a tool box", Heli.new(), 240, -434, 150)
+	add("Starship", "Fly the last minute of a landing, or let the computer do it", Starship.new(), -700, 100, 0)
 	hud = Hud.new(); add_child(hud)
 	sound = RoverSound.new(); add_child(sound)
-	add_child(cam); cam.current = true; cam.far = 40000; cam.near = 0.1; cam.fov = 60
+	add_child(cam); cam.current = true; cam.far = 400000; cam.near = 0.1; cam.fov = 60
 	take(0); _sun()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -50,7 +54,7 @@ func add(title: String, about: String, m: Node, x: float, z: float, heading: flo
 	m.stand(x, z, heading); m.keep(0.0); m.keep(0.0)
 
 func _box(x: float, z: float, turn: float) -> void:
-	var b := RigidBody3D.new(); b.mass = 6.0; b.collision_layer = 4; b.collision_mask = 7
+	var b := RigidBody3D.new(); b.mass = 4.5; b.collision_layer = 4; b.collision_mask = 7
 	b.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; b.angular_damp = 0.3
 	var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = Vector3(0.37, 0.28, 0.31); c.shape = s; b.add_child(c)
 	var m := MeshInstance3D.new(); m.mesh = (machines[0] as Robot)._parts.meshes.box; m.position = -m.mesh.get_aabb().get_center(); b.add_child(m)
@@ -61,7 +65,7 @@ func machine() -> Node: return machines[now]
 ## Hands the controls to another machine. The one before stops and waits.
 func take(i: int) -> void:
 	if i < 0 or i >= machines.size(): return
-	_rest(); _until = 0.0
+	_rest(); machine().release(KEY_X); machine().release(KEY_CTRL); _until = 0.0
 	now = i; view = 0; yaw = 0.0; tilt = -0.22; zoom = 1.0
 	var f: Vector3 = -machine().global_basis.z; facing = atan2(-f.x, -f.z)
 
@@ -127,7 +131,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_Y: _key(KEY_C)
 			JOY_BUTTON_X: _key(KEY_E)
 			JOY_BUTTON_LEFT_SHOULDER: _key(KEY_F)
-			JOY_BUTTON_B: _key([KEY_2, KEY_3, KEY_1][machine().mode] if "mode" in machine() else KEY_G)
+			JOY_BUTTON_B: _key([KEY_2, KEY_3, KEY_1][machine().mode] if "mode" in machine() and not machine().modes.is_empty() else KEY_G)
 			JOY_BUTTON_START: _key(KEY_TAB)
 			JOY_BUTTON_BACK: _key(KEY_R)
 			JOY_BUTTON_DPAD_UP: _key(KEY_L)
@@ -190,7 +194,7 @@ func _tell(dt: float) -> void:
 	var m := machine(); var s: Dictionary = m.state(); var p: Vector3 = m.global_position
 	var warn := _note if _until > 0.0 else ""
 	if warn == "": warn = m.warning()
-	if warn == "" and maxf(absf(p.x), absf(p.z)) > terrain.size * 0.5 - 40.0: warn = "End of the measured ground"
+	if warn == "" and not m is Starship and maxf(absf(p.x), absf(p.z)) > terrain.size * 0.5 - 40.0: warn = "End of the measured ground"
 	s.title = m.title; s.keys = m.keys; s.hint = m.hint; s.warning = warn; s.calm = _until > 0.0
 	s.camera = "Outside" if view == 0 else m.views[view - 1][0]
 	s.sun = "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60)]

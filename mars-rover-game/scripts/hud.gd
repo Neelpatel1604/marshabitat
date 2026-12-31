@@ -68,7 +68,7 @@ func _paint() -> void:
 		var w: String = _s.get("warning", "")
 		if w != "":
 			var n := _wide(w, 19, true)
-			_panel(Rect2(W * 0.5 - n * 0.5 - 18, 66, n + 36, 38), Color(0.42, 0.10, 0.06, 0.88))
+			_panel(Rect2(W * 0.5 - n * 0.5 - 18, 66, n + 36, 38), Color(BACK, 0.88) if _s.get("calm", false) else Color(0.42, 0.10, 0.06, 0.88))
 			_text(Vector2(W * 0.5 - n * 0.5, 92), w, 19, INK, true)
 	if _help and _menu.is_empty():
 		_keys(W, H)
@@ -78,7 +78,7 @@ func _paint() -> void:
 func _drive(p: Vector2) -> void:
 	_panel(Rect2(p, Vector2(236, 128)))
 	var v := absf(_s.get("speed", 0.0)) * 3.6
-	var t := "%.1f" % v
+	var t := ("%.1f" if v < 99.5 else "%.0f") % v
 	_text(p + Vector2(16, 58), t, 52, INK, true)
 	_text(p + Vector2(24 + _wide(t, 52, true), 58), "km/h", 17, SOFT)
 	var b := clampf(_s.get("battery", 0.0), 0.0, 1.0)
@@ -86,8 +86,8 @@ func _drive(p: Vector2) -> void:
 	var r := Rect2(p + Vector2(16, 76), Vector2(204, 9))
 	_c.draw_rect(r, Color(1, 1, 1, 0.16))
 	_c.draw_rect(Rect2(r.position, Vector2(r.size.x * b, r.size.y)), col)
-	_text(p + Vector2(16, 109), "%d%%   %d km left" % [roundi(b * 100), roundi(_s.get("range_km", 0.0))], 15)
-	_text(p + Vector2(130, 109), ("%.1f kW" if absf(_s.get("power_kw", 0.0)) < 9.95 else "%.0f kW") % _s.get("power_kw", 0.0), 15, SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, 90)
+	_text(p + Vector2(16, 109), "%d%%   %s" % [roundi(b * 100), _s.get("left", "%d km left" % roundi(_s.get("range_km", 0.0)))], 15)
+	if not _s.has("left"): _text(p + Vector2(130, 109), ("%.1f kW" if absf(_s.get("power_kw", 0.0)) < 9.95 else "%.0f kW") % _s.get("power_kw", 0.0), 15, SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, 90)
 
 func _slope(c: Vector2) -> void:
 	var pitch: float = _s.get("pitch", 0.0)
