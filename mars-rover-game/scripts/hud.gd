@@ -2,9 +2,8 @@ class_name Hud extends CanvasLayer
 ## The driving display. Everything is drawn in one control, in units of 1/720 of the screen height.
 
 const LIMIT := 20.0                     # degrees of slope the rover is made for
-const KEYS := [["W  S", "Drive, reverse"], ["A  D", "Steer"], ["Space", "Brake"], ["1  2  3", "Steering: normal, crab, spin on the spot"],
-	["C", "Change camera"], ["Mouse", "Look around, wheel to zoom"], ["T", "Driving help on or off"], ["L", "Lights"], ["[  ]", "Time of day"],
-	["R", "Put the rover upright"], ["H", "Show or hide this"], ["Esc", "Free the mouse, then quit"], ["Gamepad", "Triggers drive, left stick steers, right stick looks"]]
+const SHARED := [["Tab", "Choose another machine"], ["E", "Do what the line at the bottom says"], ["C", "Change camera"], ["Mouse", "Look around, wheel to zoom"], ["L", "Lights"], ["[  ]", "Time of day"],
+	["H", "Show or hide this"], ["F11", "Full screen"], ["Esc", "Free the mouse, then quit"]]
 const INK := Color(0.97, 0.94, 0.90)
 const SOFT := Color(0.97, 0.94, 0.90, 0.68)
 const BACK := Color(0.085, 0.06, 0.05, 0.66)
@@ -58,15 +57,22 @@ func _paint() -> void:
 	if not _s.is_empty():
 		_drive(Vector2(20, H - 148))
 		_slope(Vector2(W * 0.5, H - 84))
-		_wheels(Vector2(W - 194, H - 200))
+		if _s.get("wheels", []).size() > 0: _wheels(Vector2(W - 194, H - 200))
+		_job(W, H)
+		var e: String = _s.get("hint", "")
+		if e != "":
+			var m := _wide(e, 18, true)
+			_panel(Rect2(W * 0.5 - m * 0.5 - 16, H - 192, m + 32, 34))
+			_text(Vector2(W * 0.5 - m * 0.5, H - 169), e, 18, WARN, true)
 		_top(W)
 		var w: String = _s.get("warning", "")
 		if w != "":
 			var n := _wide(w, 19, true)
 			_panel(Rect2(W * 0.5 - n * 0.5 - 18, 66, n + 36, 38), Color(0.42, 0.10, 0.06, 0.88))
 			_text(Vector2(W * 0.5 - n * 0.5, 92), w, 19, INK, true)
-	if _help:
+	if _help and _menu.is_empty():
 		_keys(W, H)
+	if not _menu.is_empty(): _choose(W, H)
 	_c.draw_set_transform(Vector2.ZERO)
 
 func _drive(p: Vector2) -> void:
@@ -132,7 +138,7 @@ func _top(W: float) -> void:
 	var t := "%s  %d°" % [POINTS[int(round(h / 45.0)) % 8], roundi(h) % 360]
 	_panel(Rect2(W * 0.5 - 62, 16, 124, 36))
 	_text(Vector2(W * 0.5 - 62, 41), t, 19, INK, true, HORIZONTAL_ALIGNMENT_CENTER, 124)
-	var line := "%s   ·   %s   ·   Driving help %s" % [_s.get("sun", ""), _s.get("camera", ""), "on" if _s.get("assist", false) else "off"]
+	var line := "%s   ·   %s   ·   %s" % [_s.get("sun", ""), _s.get("camera", ""), _s.get("title", "") + ("   ·   Driving help off" if not _s.get("assist", true) else "")]
 	var n := _wide(line, 15)
 	_panel(Rect2(W - n - 44, 16, n + 24, 32))
 	_text(Vector2(W - n - 32, 38), line, 15)
@@ -141,10 +147,47 @@ func _top(W: float) -> void:
 		_text(Vector2(32, 38), "H: keys", 15, SOFT)
 
 func _keys(_W: float, _H: float) -> void:
-	var r := Rect2(20, 16, 420, 52 + KEYS.size() * 25)
+	var all: Array = _s.get("keys", []) + SHARED
+	var r := Rect2(20, 16, 420, 52 + all.size() * 24)
 	_panel(r, Color(BACK, 0.8))
-	_text(r.position + Vector2(18, 31), "Controls", 19, INK, true)
-	for i in KEYS.size():
-		var y := r.position.y + 60 + i * 25
-		_text(Vector2(38, y), KEYS[i][0], 15, WARN, true)
-		_text(Vector2(118, y), KEYS[i][1], 15)
+	_text(r.position + Vector2(18, 31), _s.get("title", "Controls"), 19, INK, true)
+	for i in all.size():
+		var y := r.position.y + 58 + i * 24
+		_text(Vector2(38, y), all[i][0], 15, WARN, true)
+		_text(Vector2(124, y), all[i][1], 15)
+
+## What the machine is busy with: load, best jump and so on.
+func _job(W: float, H: float) -> void:
+	var rows: Array = _s.get("job", [])
+	if rows.is_empty(): return
+	var tall := 14 + rows.size() * 36
+	var p := Vector2(W - 254, H - 20 - tall - (190 if _s.get("wheels", []).size() > 0 else 0))
+	_panel(Rect2(p, Vector2(234, tall)))
+	for i in rows.size():
+		var y := p.y + 25 + i * 36
+		_text(Vector2(p.x + 14, y), rows[i][0], 15, SOFT)
+		_text(Vector2(p.x + 14, y), str(rows[i][1]), 15, INK, true, HORIZONTAL_ALIGNMENT_RIGHT, 206)
+		if float(rows[i][2]) >= 0.0:
+			_c.draw_rect(Rect2(p.x + 14, y + 6, 206, 5), Color(1, 1, 1, 0.16))
+			_c.draw_rect(Rect2(p.x + 14, y + 6, 206 * clampf(rows[i][2], 0, 1), 5), GOOD)
+
+var _menu := []
+var _at := 0
+
+## Shows the list of machines: [[name, what it does], ...]. An empty list closes it.
+func menu(rows: Array, at := 0) -> void:
+	_menu = rows; _at = at
+	_c.queue_redraw()
+
+func _choose(W: float, H: float) -> void:
+	var tall := 74 + _menu.size() * 56
+	var p := Vector2(W * 0.5 - 250, H * 0.5 - tall * 0.5 - 30)
+	_panel(Rect2(p, Vector2(500, tall)), Color(BACK, 0.92))
+	_text(p + Vector2(24, 38), "Choose a machine", 23, INK, true)
+	_text(p + Vector2(24, 38), "Number, or W S and Enter", 14, SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, 452)
+	for i in _menu.size():
+		var y := p.y + 58 + i * 56
+		if i == _at: _panel(Rect2(p.x + 12, y, 476, 50), Color(WARN, 0.24))
+		_text(Vector2(p.x + 28, y + 32), str(i + 1), 21, WARN, true)
+		_text(Vector2(p.x + 60, y + 22), _menu[i][0], 18, INK, true)
+		_text(Vector2(p.x + 60, y + 42), _menu[i][1], 14, SOFT)
