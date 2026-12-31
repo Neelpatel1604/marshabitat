@@ -22,6 +22,7 @@ var zoom := 1.0
 var idle := 9.0
 var facing := 0.0
 var choosing := false
+var boxes: Array = []                               # tool boxes that can be carried
 var _pick := 0
 var _pad := false
 var _note := ""
@@ -34,6 +35,7 @@ func _ready() -> void:
 	# Name, what it does, and where it stands: x, z and compass heading. The work area is x 128 to 256, z -512 to -384.
 	add("Robot", "Walk, run, jump, carry and throw tool boxes", Robot.new(), 226, -408, 150)
 	add("Crew rover", "Explore, 80 km on one charge", Rover.new(), 232, -420, 150)
+	for p in [[223.5, -406.0, 0.3], [222.6, -407.2, 1.1], [228.4, -404.8, 2.0], [220.5, -410.0, 0.7]]: _box(p[0], p[1], p[2])
 	hud = Hud.new(); add_child(hud)
 	sound = RoverSound.new(); add_child(sound)
 	add_child(cam); cam.current = true; cam.far = 40000; cam.near = 0.1; cam.fov = 60
@@ -47,14 +49,24 @@ func add(title: String, about: String, m: Node, x: float, z: float, heading: flo
 	machines.append(m); add_child(m)
 	m.stand(x, z, heading); m.keep(0.0); m.keep(0.0)
 
+func _box(x: float, z: float, turn: float) -> void:
+	var b := RigidBody3D.new(); b.mass = 6.0; b.collision_layer = 4; b.collision_mask = 7
+	b.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; b.angular_damp = 0.3
+	var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = Vector3(0.37, 0.28, 0.31); c.shape = s; b.add_child(c)
+	var m := MeshInstance3D.new(); m.mesh = (machines[0] as Robot)._parts.meshes.box; m.position = -m.mesh.get_aabb().get_center(); b.add_child(m)
+	b.position = Vector3(x, terrain.height(x, z) + 0.2, z); b.rotation.y = turn; add_child(b); boxes.append(b)
+
 func machine() -> Node: return machines[now]
 
 ## Hands the controls to another machine. The one before stops and waits.
 func take(i: int) -> void:
 	if i < 0 or i >= machines.size(): return
-	machine().drive(0, 0, 1, 0, false)
+	_rest(); _until = 0.0
 	now = i; view = 0; yaw = 0.0; tilt = -0.22; zoom = 1.0
 	var f: Vector3 = -machine().global_basis.z; facing = atan2(-f.x, -f.z)
+
+## Nobody drives it now. The robot jumps with this brake key, so it only lets go.
+func _rest() -> void: machine().drive(0, 0, 0 if machine() is Robot else 1, facing + yaw, false)
 
 func say(text: String) -> void:
 	if text != "": _note = text; _until = 2.5
@@ -73,7 +85,7 @@ func _process(dt: float) -> void:
 
 func _controls(dt: float) -> void:
 	if _pad: return
-	if choosing: machine().drive(0, 0, 1, 0, false); return
+	if choosing: _rest(); return
 	var go := _keys(KEY_W, KEY_UP) - _keys(KEY_S, KEY_DOWN)
 	var side := _keys(KEY_D, KEY_RIGHT) - _keys(KEY_A, KEY_LEFT)
 	var stop := _keys(KEY_SPACE, KEY_SPACE)
@@ -160,7 +172,7 @@ func _camera(t: Transform3D, dt: float) -> void:
 			var f := -t.basis.z
 			facing = lerp_angle(facing, atan2(-f.x, -f.z), 1.0 - exp(-dt * 2.2))
 			if idle > 3.0 and absf(m.speed) > 0.7: yaw = lerp_angle(yaw, 0.0, 1.0 - exp(-dt * 1.2))
-		var at := t.origin + Vector3.UP * m.aim
+		var at: Vector3 = t.origin + Vector3.UP * m.aim
 		var b := Basis.from_euler(Vector3(tilt, facing + yaw, 0))
 		var p: Vector3 = at + b.z * m.gap * zoom
 		p.y = maxf(p.y, terrain.height(p.x, p.z) + 0.5)
@@ -179,7 +191,7 @@ func _tell(dt: float) -> void:
 	var warn := _note if _until > 0.0 else ""
 	if warn == "": warn = m.warning()
 	if warn == "" and maxf(absf(p.x), absf(p.z)) > terrain.size * 0.5 - 40.0: warn = "End of the measured ground"
-	s.title = m.title; s.keys = m.keys; s.hint = m.hint; s.warning = warn
+	s.title = m.title; s.keys = m.keys; s.hint = m.hint; s.warning = warn; s.calm = _until > 0.0
 	s.camera = "Outside" if view == 0 else m.views[view - 1][0]
 	s.sun = "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60)]
 	hud.update_state(s)

@@ -87,7 +87,7 @@ func _drive(p: Vector2) -> void:
 	_c.draw_rect(r, Color(1, 1, 1, 0.16))
 	_c.draw_rect(Rect2(r.position, Vector2(r.size.x * b, r.size.y)), col)
 	_text(p + Vector2(16, 109), "%d%%   %d km left" % [roundi(b * 100), roundi(_s.get("range_km", 0.0))], 15)
-	_text(p + Vector2(130, 109), "%d kW" % roundi(_s.get("power_kw", 0.0)), 15, SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, 90)
+	_text(p + Vector2(130, 109), ("%.1f kW" if absf(_s.get("power_kw", 0.0)) < 9.95 else "%.0f kW") % _s.get("power_kw", 0.0), 15, SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, 90)
 
 func _slope(c: Vector2) -> void:
 	var pitch: float = _s.get("pitch", 0.0)
@@ -161,15 +161,15 @@ func _job(W: float, H: float) -> void:
 	var rows: Array = _s.get("job", [])
 	if rows.is_empty(): return
 	var tall := 14 + rows.size() * 36
-	var p := Vector2(W - 254, H - 20 - tall - (190 if _s.get("wheels", []).size() > 0 else 0))
-	_panel(Rect2(p, Vector2(234, tall)))
+	var p := Vector2(W - 314, H - 20 - tall - (190 if _s.get("wheels", []).size() > 0 else 0))
+	_panel(Rect2(p, Vector2(294, tall)))
 	for i in rows.size():
 		var y := p.y + 25 + i * 36
 		_text(Vector2(p.x + 14, y), rows[i][0], 15, SOFT)
-		_text(Vector2(p.x + 14, y), str(rows[i][1]), 15, INK, true, HORIZONTAL_ALIGNMENT_RIGHT, 206)
+		_text(Vector2(p.x + 14, y), str(rows[i][1]), 15, INK, true, HORIZONTAL_ALIGNMENT_RIGHT, 266)
 		if float(rows[i][2]) >= 0.0:
-			_c.draw_rect(Rect2(p.x + 14, y + 6, 206, 5), Color(1, 1, 1, 0.16))
-			_c.draw_rect(Rect2(p.x + 14, y + 6, 206 * clampf(rows[i][2], 0, 1), 5), GOOD)
+			_c.draw_rect(Rect2(p.x + 14, y + 6, 266, 5), Color(1, 1, 1, 0.16))
+			_c.draw_rect(Rect2(p.x + 14, y + 6, 266 * clampf(rows[i][2], 0, 1), 5), GOOD)
 
 var _menu := []
 var _at := 0
