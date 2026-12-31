@@ -13,7 +13,7 @@ var cabin_eye := EYE
 var _parts := {}
 var _wheels: Array[Node3D] = []
 var _lamps: Array[SpotLight3D] = []
-var _materials := {}
+var _file: Parts
 var _head := {}
 
 func _init() -> void:
@@ -35,13 +35,11 @@ func _init() -> void:
 func lights(on: bool) -> void:
 	for l in _lamps:
 		l.visible = on
-	for m: ShaderMaterial in _materials.values():
-		m.set_shader_parameter("lamps", 1.0 if on else 0.0)
+	_file.set_all("lamps", 1.0 if on else 0.0)
 
 ## 0 is clean, 1 is after a storm.
 func dust(amount: float) -> void:
-	for m: ShaderMaterial in _materials.values():
-		m.set_shader_parameter("extra_dust", amount)
+	_file.set_all("extra_dust", amount)
 
 ## travel: metres up from rest. steer: radians, left is positive. spin: radians rolled forward.
 func pose(travel: PackedFloat32Array, steer: PackedFloat32Array, spin: PackedFloat32Array) -> void:
@@ -93,29 +91,13 @@ func _link(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> Transform3D:
 	return Transform3D(m, c - m * a)
 
 func _read() -> void:
-	var raw := FileAccess.get_file_as_bytes(FILE)
-	var at := 4 + raw.decode_u32(0)
-	_head = JSON.parse_string(raw.slice(4, at).get_string_from_utf8())
+	_file = Parts.new(FILE)
+	_head = _file.head
 	for part: String in _head.groups:
-		var mesh := ArrayMesh.new()
-		var solid := true
-		for piece: Array in _head.groups[part]:
-			var n := int(piece[1])
-			var corners := int(piece[2])
-			var a := []
-			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = raw.slice(at, at + n * 12).to_vector3_array(); at += n * 12
-			a[Mesh.ARRAY_NORMAL] = raw.slice(at, at + n * 12).to_vector3_array(); at += n * 12
-			a[Mesh.ARRAY_TEX_UV] = raw.slice(at, at + n * 8).to_vector2_array(); at += n * 8
-			a[Mesh.ARRAY_COLOR] = raw.slice(at, at + n * 16).to_color_array(); at += n * 16
-			a[Mesh.ARRAY_CUSTOM0] = raw.slice(at, at + n * 4); at += n * 4
-			a[Mesh.ARRAY_INDEX] = raw.slice(at, at + corners * 4).to_int32_array(); at += corners * 4
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, _surface(piece[0]))
 		for i in (6 if part == "wheel" else 1):
 			var node := MeshInstance3D.new()
 			node.name = part + (str(i) if part == "wheel" else "")
-			node.mesh = mesh
+			node.mesh = _file.meshes[part]
 			add_child(node)
 			if part == "wheel":
 				_wheels.append(node)
@@ -123,35 +105,3 @@ func _read() -> void:
 				_parts[part] = node
 	var none := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 	pose(none, none, none)
-
-func _surface(kind: String) -> ShaderMaterial:
-	if kind in _materials:
-		return _materials[kind]
-	var s: Dictionary = _head.surfaces[kind]
-	var modes := "blend_mix"
-	var defs := "#define METRES %.4f\n#define DUSTY %.4f\n#define WEAR %.4f\n#define METAL %.4f\n#define ROUGH %.4f\n#define BUMP %.4f\n" % [s.metres, s.dust, s.wear, s.metal, s.rough, s.bump]
-	if s.map: defs += "#define PATTERN\n"
-	if s.map and s.bump > 0: defs += "#define BUMPY\n"
-	if s.has("glow"): defs += "#define LIT\n"
-	if s.has("holes"):
-		defs += "#define HOLES\n"
-		modes += ", cull_disabled"
-	if s.has("label"):
-		defs += "#define LABEL\n"
-		modes += ", depth_draw_never"
-	if s.has("see"):
-		defs += "#define SEE %.4f\n" % s.see
-		modes += ", depth_draw_never"
-	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode %s;\n%s#include \"res://rover/surface.gdshaderinc\"\n" % [modes, defs]
-	var m := ShaderMaterial.new()
-	m.shader = shader
-	if s.map:
-		m.set_shader_parameter("pattern_map", load("res://rover/surfaces/%s-c.webp" % s.map))
-		if s.bump > 0:
-			m.set_shader_parameter("bump_map", load("res://rover/surfaces/%s-n.webp" % s.map))
-	m.set_shader_parameter("grunge", load("res://rover/surfaces/grunge.webp"))
-	if s.has("label"):
-		m.render_priority = 1
-	_materials[kind] = m
-	return m
