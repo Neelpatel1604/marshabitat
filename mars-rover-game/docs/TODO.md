@@ -7,3 +7,7 @@
 - Dust storms and dust devils.
 - Motor heat and damage.
 - Tune the rover's grip, springs and motors by driving (`docs/rover.md`, the lines marked E).
+- The hole a landing Starship blows in the ground.
+- The robot riding in the other machines, not only the rover.
+- Digging speed is about 50 times faster than our estimate, so that it's fun. Maybe a true-speed choice.
+- Try a gamepad, and set the loudness of the sounds.

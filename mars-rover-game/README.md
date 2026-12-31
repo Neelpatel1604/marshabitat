@@ -1,11 +1,22 @@
-# Mars Rover
+# Mars machines
 
-A test drive of a six-wheel crew rover on measured Mars ground, in Mars gravity. Made with Godot 4.8 for Windows.
+Drive, walk, dig, haul, fly and land on measured Mars ground, in Mars gravity. Made with Godot 4.8 for Windows.
 
 - Play: open `build/MarsRover.exe`, or run `godot --path .`
-- Drive W/S, steer A/D, brake Space, steering kinds 1 2 3, camera C, all keys H. A gamepad works too.
-- Check the driving: `godot --headless --fixed-fps 120 --path . --script test/drive.gd`
-- Make pictures: `godot --path . --script test/shots.gd -- <folder>`
-- How it drives and where the numbers come from: `docs/rover.md`
+- Tab chooses a machine. H shows the keys of the one you control. A gamepad works for most of it.
 
-The rover model comes from the Mars base planner (`../mars-habitat-simulator/models`), split up by `tools/rover.py`.
+| Machine | What you do | Notes and sources |
+|---|---|---|
+| Robot | Walk, run, jump, fall, carry and throw boxes, get in the rover | `docs/robot.md` |
+| Crew rover | Explore | `docs/rover.md` |
+| Digger | Dig soil and fill the truck | `docs/digger.md` |
+| Truck | Haul soil and tip it out | `docs/truck.md` |
+| Scout helicopter | Fly, lift a box | `docs/heli.md` |
+| Starship | Fly the end of a landing | `docs/starship.md` |
+
+Soil can be dug in one marked work area of 128 by 128 m, where all but the Starship stand.
+
+- Measure one machine: `godot --headless --fixed-fps 120 --path . --script test/drive.gd` (or robot, digger, truck, heli, starship)
+- Use every machine with the keys and save pictures: `godot --path . --script test/all.gd -- <folder>`
+
+The models come from the Mars base planner (`../mars-habitat-simulator/models`), split into moving parts by the scripts in `tools/`.
