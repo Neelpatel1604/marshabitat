@@ -187,7 +187,7 @@ func _far() -> void:
 	for i in n: ring.append(n * w + n - i)
 	for j in n: ring.append((n - j) * w)
 	var first := v.size()
-	for k in ring: v.append(Vector3(v[k].x * 12.0, v[k].y, v[k].z * 12.0)); nor.append(Vector3.UP)
+	for k in ring: v.append(Vector3(v[k].x * 50.0, v[k].y, v[k].z * 50.0)); nor.append(Vector3.UP)
 	for k in ring.size():
 		var q := (k + 1) % ring.size()
 		t.append_array([ring[k], first + k, ring[q], first + k, first + q, ring[q]])
