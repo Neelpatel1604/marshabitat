@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-FROM = ROOT.parent / "mars-habitat-simulator"
+FROM = ROOT.parent
 sys.path.insert(0, str(FROM / "models"))
 sys.dont_write_bytecode = True
 import kit                                   # noqa: E402

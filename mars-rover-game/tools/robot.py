@@ -1,7 +1,7 @@
 """Splits the planner's humanoid robot into limbs for the game, and makes a tool box for it to carry.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/robot.py
-Reads ../mars-habitat-simulator/models without changing it. Writes robot/robot.bin. Each limb is measured from its own joint.
+Reads ../models without changing it. Writes robot/robot.bin. Each limb is measured from its own joint.
 """
 import math, sys
 from pathlib import Path

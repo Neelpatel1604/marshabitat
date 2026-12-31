@@ -1,6 +1,6 @@
 """Cuts the driving area out of the measured PM-1 heights and orbit photos.
 
-Usage: python tools/ground.py [folder with the source files]      (default ../mars-data/close)
+Usage: python tools/ground.py [folder with the source files]      (default ../../mars-data/close)
 Writes ground/: heights.bin and far.bin (float32 metres, north row first), photo.png, far.png, ground.json.
 Source: HiRISE stereo heights DTEEC_059507_2155_058795_2155_A01 with its orthophoto, and the 25 cm
 photo ESP_059507_2155 (NASA/JPL/University of Arizona). Nothing is drawn in. What is changed: heights are
@@ -15,7 +15,7 @@ from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parent.parent
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "mars-data" / "close"
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent.parent / "mars-data" / "close"
 OUT = ROOT / "ground"; OUT.mkdir(exist_ok=True)
 R, SIZE, FAR = 3396190.0, 2048, 6144
 CX, CY = 9718194.0, 2087241.0                       # middle of the area, in the files' own metres

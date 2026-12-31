@@ -1,7 +1,7 @@
 """Splits the planner's digging robot into moving parts for the game.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/digger.py
-Reads ../mars-habitat-simulator/models without changing it. Writes digger/digger.bin. tools/parts.py says what is in it.
+Reads ../models without changing it. Writes digger/digger.bin. tools/parts.py says what is in it.
 Groups: body, rockerL and rockerR (the beams that carry the wheels), armF and armB, drumF and drumB, and one wheel.
 """
 import sys

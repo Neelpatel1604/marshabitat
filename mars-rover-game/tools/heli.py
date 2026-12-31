@@ -1,7 +1,7 @@
 """Builds the six-rotor scout helicopter for the game. Our own design, with sizes from docs/heli.md.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/heli.py
-Uses ../mars-habitat-simulator/models (read only) for shapes and surfaces. Writes heli/heli.bin with the groups
+Uses ../models (read only) for shapes and surfaces. Writes heli/heli.bin with the groups
 body, leg0 to leg3 (measured from the hip, so they can fold), rotor (turns left seen from above),
 rotorb (its mirror image) and eye (the camera ball, measured from its own middle).
 """

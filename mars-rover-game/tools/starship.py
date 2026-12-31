@@ -1,7 +1,7 @@
 """Splits the planner's Starship into moving parts for the game: flaps, middle engines, legs and the cargo door.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/starship.py
-Reads ../mars-habitat-simulator/models without changing it. Writes starship/starship.bin. Origin: on the ground, in the middle.
+Reads ../models without changing it. Writes starship/starship.bin. Origin: on the ground, in the middle.
 """
 import math, sys
 from pathlib import Path

@@ -1,7 +1,7 @@
 """Splits the planner's truck into moving parts for the game, and gives it a tub that tips in place of the cargo deck.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/truck.py
-Reads ../mars-habitat-simulator/models without changing it. Writes truck/truck.bin (tools/parts.py says what is in it).
+Reads ../models without changing it. Writes truck/truck.bin (tools/parts.py says what is in it).
 One right-hand corner is written. The game uses it six times, mirrored for the left. The origin is on the ground.
 """
 import math, sys

@@ -1,7 +1,7 @@
 """Splits the planner's rover into moving parts for the game.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python tools/rover.py
-Reads ../mars-habitat-simulator/models without changing it. Writes rover/rover.bin and rover/surfaces/.
+Reads ../models without changing it. Writes rover/rover.bin and rover/surfaces/.
 The origin is on the ground under the middle. tools/parts.py says what is in the file.
 """
 import sys

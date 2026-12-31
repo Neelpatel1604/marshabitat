@@ -19,4 +19,4 @@ Soil can be dug in one marked work area of 128 by 128 m, where all but the Stars
 - Measure one machine: `godot --headless --fixed-fps 120 --path . --script test/drive.gd` (or robot, digger, truck, heli, starship)
 - Use every machine with the keys and save pictures: `godot --path . --script test/all.gd -- <folder>`
 
-The models come from the Mars base planner (`../mars-habitat-simulator/models`), split into moving parts by the scripts in `tools/`.
+The models come from the Mars base planner (`../models`), split into moving parts by the scripts in `tools/`.
