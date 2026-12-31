@@ -15,7 +15,7 @@ func say(what: String, ok: bool) -> void: bad += int(not ok); print("ok    " if 
 func go() -> void:
 	r = m.machines[0]; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(2.5); await shot("1-start")
 	await tap(KEY_TAB); say("Tab opens the menu", m.choosing); await shot("2-menu"); await tap(KEY_2); say("2 takes the rover", m.machine() is Rover); await wait(0.5); await tap(KEY_TAB); await tap(KEY_1); say("1 takes the robot", m.machine() == r); await tap(KEY_H)
-	m.yaw = 1.2; m.zoom = 0.7; m.tilt = -0.1; m.facing = 0.5; key(KEY_W, true); await wait(2.2); say("W walks", r.speed > 1.0); m.yaw = 1.2 ; await shot("3-walk")
+	r.stand(226, -385, 270); await wait(0.3); m.yaw = 1.2; m.zoom = 0.7; m.tilt = -0.1; m.facing = 0.5; key(KEY_W, true); await wait(2.2); say("W walks", r.speed > 1.0); m.yaw = 1.2 ; await shot("3-walk")
 	key(KEY_SHIFT, true); await wait(2.5); say("Shift runs", r.speed > 2.5); await shot("4-run-a"); await wait(0.2); await shot("4-run-b"); await wait(0.25); await shot("4-run-c")
 	key(KEY_SPACE, true); await wait(0.45); await shot("5-crouch"); key(KEY_SPACE, false); await wait(0.75); await shot("6-jump"); await wait(1.7); say("jumped high", r.last_high > 1.0); await shot("7-landed"); key(KEY_W, false); key(KEY_SHIFT, false); await wait(1.5)
 	var b: RigidBody3D = m.boxes[0]; r.stand(b.global_position.x, b.global_position.z + 0.8, 0); await wait(0.6); await shot("8-by-box"); await tap(KEY_E); say("E picks up", r.held == b); await wait(0.8); m.yaw = 0; m.facing = r.face + 2.4; await shot("9-carry")
