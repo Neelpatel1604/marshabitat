@@ -12,7 +12,7 @@ func check(what: String, v: float, lo: float, hi: float) -> void:
 	print("%s  %s: %.2f  (%.2f to %.2f)" % ["ok  " if ok else "BAD ", what, v, lo, hi])
 func fresh(rise := 0.0, ground: Object = null) -> void:
 	if r: r.free()
-	g.rise = rise; r = Rover.new(); r.ground = ground if ground else g; root.add_child(r); r.stand(0, 0, 0)
+	g.rise = rise; r = Rover.new(false); r.ground = ground if ground else g; root.add_child(r); r.stand(0, 0, 0)
 	await run(3)
 func run(sec: float, f := Callable()) -> void:
 	for i in int(sec * 120):
@@ -23,7 +23,7 @@ func go() -> void:
 	await fresh()
 	check("stands still, m/s", r.linear_velocity.length(), 0, 0.005)
 	check("height after settling, m", r.global_position.y, -0.03, 0.03)
-	check("weight on wheels, part", (r.load[0] + r.load[1] + r.load[2] + r.load[3] + r.load[4] + r.load[5]) / (Rover.MASS * Rover.G), 0.98, 1.02)
+	check("weight on wheels, part", (r.load[0] + r.load[1] + r.load[2] + r.load[3] + r.load[4] + r.load[5]) / (r.mass * 3.71), 0.98, 1.02)
 	r.throttle = 1; await run(1.0); check("speed after 1 s, m/s", r.speed, 0.3, 1.3)
 	await run(9); check("top speed, m/s", r.speed, 4.0, 4.3)
 	check("power at top speed, kW", r.power / 1000, 22, 40)
@@ -42,7 +42,7 @@ func go() -> void:
 	await fresh(-tan(deg_to_rad(15))); r.throttle = 1; await run(12); check("downhill keeps the top speed, m/s", r.linear_velocity.length(), 3.6, 4.6)
 	var t := Terrain.new(); root.add_child(t)
 	var worst := 0.0; var air := 0; var steps := 0
-	r.free(); r = Rover.new(); r.ground = t; root.add_child(r); r.stand(230, -420, 150); await run(3)
+	r.free(); r = Rover.new(false); r.ground = t; root.add_child(r); r.stand(230, -420, 150); await run(3)
 	for k in 4: print("   resting: ", r.global_position, r.linear_velocity, " turn ", r.turn, " used ", r.used, " load ", r.load); await run(2)
 	check("rests on measured ground, m/s", r.linear_velocity.length(), 0, 0.02)
 	r.stand(400, 300, 90); await run(4); check("put down somewhere else, m off", Vector2(r.global_position.x - 400, r.global_position.z - 300).length(), 0, 0.5)
