@@ -63,3 +63,6 @@ func set_sun(elevation_deg: float, azimuth_deg: float) -> void:
 	environment.ambient_light_energy = lerpf(0.55, 0.9, day)
 	environment.fog_light_color = Color(0.10, 0.08, 0.075).lerp(Color(0.80, 0.48, 0.24), day)
 	environment.fog_light_energy = 1.0
+
+## Thinner haze for places where far land is drawn: about what is measured on a clear day, half the light lost in 13 km.
+func clear_air() -> void: environment.fog_density = 0.00005

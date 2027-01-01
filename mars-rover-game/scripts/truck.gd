@@ -46,7 +46,6 @@ var _lights: Array[SpotLight3D] = []
 var _heap: MeshInstance3D
 var _mat: ShaderMaterial
 var _fall: CPUParticles3D
-var _photo: Image
 var _noise := FastNoiseLite.new()
 
 func _init(seen := true) -> void:
@@ -261,8 +260,6 @@ func _draw() -> void:
 	_file.set_all("lamps", 0.0)
 	_heap = MeshInstance3D.new(); _heap.mesh = ArrayMesh.new(); _node.tub.add_child(_heap)
 	_mat = ShaderMaterial.new(); var sh := Shader.new(); sh.code = SOIL_CODE; _mat.shader = sh; _heap.material_override = _mat
-	_photo = (load("res://ground/photo.png") as Texture2D).get_image()
-	if _photo.is_compressed(): _photo.decompress()
 	_fall = CPUParticles3D.new(); _fall.emitting = false; _fall.amount = 2200; _fall.lifetime = 0.85; _fall.local_coords = false; _fall.top_level = true
 	_fall.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; _fall.emission_box_extents = Vector3(1.1, 0.07, 0.10)
 	_fall.spread = 7.0; _fall.initial_velocity_min = 0.9; _fall.initial_velocity_max = 1.4; _fall.gravity = Vector3(0, -G, 0); _fall.direction = Vector3.BACK
@@ -298,8 +295,8 @@ void fragment() {
 
 ## Fresh soil has the colour of the ground it came from, a bit darker.
 func _colour(at: Vector3) -> void:
-	if _photo == null: return
-	var n := _photo.get_width(); var c := _photo.get_pixel(clampi(int((at.x / 2048.0 + 0.5) * n), 0, n - 1), clampi(int((at.z / 2048.0 + 0.5) * n), 0, n - 1)).srgb_to_linear()
+	if _mat == null or ground == null or not ground.has_method("colour"): return
+	var c: Color = ground.colour(at.x, at.z).srgb_to_linear()
 	_mat.set_shader_parameter("soil", Color(c.r * 0.74, c.g * 0.68, c.b * 0.64).linear_to_srgb())
 
 func _draw_soil() -> void:
