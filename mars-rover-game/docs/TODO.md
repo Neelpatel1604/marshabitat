@@ -11,3 +11,4 @@
 - The robot riding in the other machines, not only the rover.
 - Digging speed is about 50 times faster than our estimate, so that it's fun. Maybe a true-speed choice.
 - Try a gamepad, and set the loudness of the sounds.
+- Whole planet: pick any spot on a globe, move the middle of the world along on long trips, and limit how much ground is kept on the computer (`docs/ground.md`).
